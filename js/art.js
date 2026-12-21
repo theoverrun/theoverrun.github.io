@@ -1080,7 +1080,27 @@ function drawRacket(g, hx, hy, ang, swing) {
 }
 
 // ---------------------------------------------------------------- enemies
-export function drawDroneShape(g, x, y, t, alert, s = 1, parked = false, kind = 'wasp') {
+// v2.22: the armour plates on a drone. Each hit knocks one off, so you can see how close it is to breaking
+export const DRONE_PLATES = [[-14, -6, 9, 6, -0.25], [5, -6, 9, 6, 0.25], [-16, 0, 7, 6, 0], [9, 0, 7, 6, 0], [-5, -13, 10, 4, 0]];
+export function drawDroneArmor(g, armor, t, seed = 0) {
+  const n = DRONE_PLATES.length, keep = Math.ceil(armor * n - 0.001);
+  for (let i = 0; i < n; i++) {
+    const [px, py, pw, ph, r] = DRONE_PLATES[i];
+    g.save(); g.translate(px + pw / 2, py + ph / 2); g.rotate(r);
+    if (i < keep) {
+      g.fillStyle = '#5c6670'; g.strokeStyle = INK; g.lineWidth = 1.6; g.beginPath(); g.rect(-pw / 2, -ph / 2, pw, ph); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(-pw / 2 + 1, -ph / 2 + 1, pw - 2, 1.2);
+      g.fillStyle = '#2a2f35'; g.fillRect(-pw / 2 + 1.2, ph / 2 - 2, 1.4, 1.4); g.fillRect(pw / 2 - 2.6, ph / 2 - 2, 1.4, 1.4);
+    } else {
+      // the plate is gone: torn edge, wires and a spark now and then
+      g.fillStyle = '#1a1d22'; g.fillRect(-pw / 2 + 1, -ph / 2 + 1, pw - 2, ph - 2);
+      g.strokeStyle = (i % 2) ? '#e2a03a' : '#c0392b'; g.lineWidth = 1; g.beginPath(); g.moveTo(-pw / 2 + 2, 0); g.quadraticCurveTo(0, ph / 2, pw / 2 - 2, -1); g.stroke();
+      if (Math.sin(t * 13 + i * 2.3 + seed) > 0.93) { g.fillStyle = '#fff3a0'; g.fillRect(-1, -1, 2.4, 2.4); g.fillStyle = 'rgba(255,220,120,0.5)'; g.fillRect(-2.5, -2.5, 5, 5); }
+    }
+    g.restore();
+  }
+}
+export function drawDroneShape(g, x, y, t, alert, s = 1, parked = false, kind = 'wasp', armor = 1) {
   g.save(); g.translate(x, y); g.scale(s, s);
   // arms + rotors
   for (const sd of [-1, 1]) {
@@ -1116,6 +1136,7 @@ export function drawDroneShape(g, x, y, t, alert, s = 1, parked = false, kind = 
     g.fillStyle = '#2b2f36'; g.strokeStyle = INK; g.lineWidth = 1.4;
     for (const sd of [-1, 1]) { g.fillRect(sd * 7 - 2, 8, 4, 6); g.strokeRect(sd * 7 - 2, 8, 4, 6); }
   }
+  if (!parked && armor != null) drawDroneArmor(g, armor, t, x * 0.01);
   g.restore();
 }
 

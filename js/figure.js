@@ -124,6 +124,29 @@ function legIK(hip, foot, T, S) {
   return { k, a, ang: Math.atan2(a.x - k.x, a.y - k.y) };
 }
 const lerpP = (p, q, k) => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
+// v2.22: reach an arm from the shoulder to a spot, with the elbow bending the natural way
+function armIK(s, tgt, UA, FA) {
+  let dx = tgt.x - s.x, dy = tgt.y - s.y, d = Math.hypot(dx, dy); const mx = UA + FA - 0.05;
+  if (d > mx) { dx *= mx / d; dy *= mx / d; d = mx; }
+  if (d < 1) return null;
+  const base = Math.atan2(dx, dy), al = Math.acos(Math.max(-1, Math.min(1, (UA * UA + d * d - FA * FA) / (2 * UA * d))));
+  for (const a of [base - al, base + al]) {
+    const e = { x: s.x + Math.sin(a) * UA, y: s.y + Math.cos(a) * UA }, h = { x: s.x + dx, y: s.y + dy };
+    let el = Math.atan2(h.x - e.x, h.y - e.y) - a; while (el > Math.PI) el -= Math.PI * 2; while (el < -Math.PI) el += Math.PI * 2;
+    if (el >= 0) return { e, h, a };
+  }
+  return null;
+}
+// v2.22: a closed hand around a handle: a rounded fist across the grip with two finger creases
+function drawFist(g, x, y, dir, col, ink, big) {
+  const r = big ? 3.4 : 3.0;
+  g.save(); g.translate(x, y); g.rotate(dir);
+  g.fillStyle = col; g.strokeStyle = ink; g.lineWidth = 2;
+  g.beginPath(); g.ellipse(0.4, 0, r * 0.95, r * 1.12, 0, 0, 7); g.fill(); g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 0.9;
+  g.beginPath(); g.moveTo(-0.9, -r * 0.75); g.lineTo(-0.9, r * 0.75); g.moveTo(1.4, -r * 0.7); g.lineTo(1.4, r * 0.7); g.stroke();
+  g.restore();
+}
 
 function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   const s = st.scale || 1, f = st.f || 1, t = st.t || 0;
@@ -255,14 +278,17 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     else if (anim === 'rope' || st.carry) { a = back ? -2.85 : -2.6; el = 0.25; }
     else if (anim === 'stun') { a = Math.sin(t * 12 + (back ? 2 : 0)) * 1.3 + (back ? 2.1 : -2.1); el = 0.6; }
     else if (st.laugh) { a = back ? 0.5 : 0.4; el = -2.1 + Math.sin(t * 20) * 0.2; }
-    else { a = back ? -0.12 : 0.22; el = -0.38 + Math.sin(t * 2.4 + seed) * 0.06; }
+    else { a = back ? -0.06 : 0.1; el = 0.34 + Math.sin(t * 2.4 + seed) * 0.06; }
     // v2.19: crouched, the arms come in close and forward, ready
     if (crK > 0 && !st.carry && kk < 0 && !(shK > 0) && anim !== 'search') {
       const ca = 0.78 + (crWalk ? Math.sin(ph * 0.7 + (back ? 0 : Math.PI)) * 0.18 : Math.sin(t * 2.2 + seed) * 0.03) + (back ? -0.12 : 0);
       a = a * (1 - crK) + ca * crK; el = el * (1 - crK) + 0.95 * crK;
     }
-    const ox = back ? -SW * 0.35 : -SW * 0.05;
-    const s0 = { x: sh.x + ox * Math.cos(lean), y: sh.y + 2 - ox * Math.sin(lean) };
+    // v2.22: elbows only bend forward (toward the inside of the arm), never backward
+    el = Math.max(0.05, Math.abs(el));
+    // v2.22: both shoulders sit at the top corner of the torso, a little below the neck, the far one just behind the near one
+    const ox = back ? -SW * 0.16 : SW * 0.06, oy = 3.2;
+    const s0 = { x: sh.x + ox * Math.cos(lean) + Math.sin(lean) * oy, y: sh.y + Math.cos(lean) * oy - ox * Math.sin(lean) };
     const e = { x: s0.x + Math.sin(a) * UA, y: s0.y + Math.cos(a) * UA };
     const h = { x: e.x + Math.sin(a + el) * FA, y: e.y + Math.cos(a + el) * FA };
     return { s: s0, e, h, a };
@@ -301,19 +327,37 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
       return;
     }
     const sk = back ? shade(skin, -0.18) : skin;
-    stroke2([A.s, A.e, A.h], sk, big ? 5.6 : 5.0);
+    // v2.22: a slightly thicker upper arm tapering to the wrist, with a rounded elbow so the bend reads
+    stroke2([A.s, A.e], sk, big ? 6 : 5.4);
+    stroke2([A.e, A.h], sk, big ? 5 : 4.5);
+    if (!flat) { g.fillStyle = C(sk); g.beginPath(); g.arc(A.e.x, A.e.y, (big ? 5 : 4.5) / 2 + 0.2, 0, 7); g.fill(); }
     // short sleeve over the upper arm
     const mx = A.s.x + (A.e.x - A.s.x) * 0.62, my = A.s.y + (A.e.y - A.s.y) * 0.62;
     const sc = back ? shade(shirt, -0.3) : shirt;
     g.strokeStyle = ink; g.lineWidth = (big ? 6.6 : 5.9) + 3 * LINE_K; g.beginPath(); g.moveTo(A.s.x, A.s.y); g.lineTo(mx, my); g.stroke();
     g.strokeStyle = C(sc); g.lineWidth = big ? 6.6 : 5.9; g.beginPath(); g.moveTo(A.s.x, A.s.y); g.lineTo(mx, my); g.stroke();
+    // v2.22: a rounded shoulder so the sleeve grows out of the body instead of being stuck on
+    g.fillStyle = C(sc); g.beginPath(); g.arc(A.s.x, A.s.y, (big ? 6.6 : 5.9) / 2 + 0.6, 0, 7); g.fill();
     // hand (mitten)
     g.fillStyle = C(sk); g.strokeStyle = ink; g.lineWidth = 2.2;
     g.beginPath(); g.ellipse(A.h.x, A.h.y, big ? 3.2 : 2.75, big ? 3.5 : 3.0, A.a || 0, 0, 7); g.fill(); g.stroke();
     if (red && chase && !back) { g.lineWidth = 1.6; for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(A.h.x + 2, A.h.y + k * 2.2); g.lineTo(A.h.x + 6.5, A.h.y + k * 3); g.stroke(); } }
   };
 
-  const LB = legPose(true), LF = legPose(false), AB = armPose(true), AF = armPose(false);
+  const LB = legPose(true), LF = legPose(false), AF = armPose(false);
+  let AB = armPose(true);
+  // v2.22: where the weapon points while it is not swinging, and the grip for a second hand on two-handed weapons
+  const holdW = !red && !st.noRacket && anim !== 'down' && anim !== 'hide' && anim !== 'dangle' && !st.carry && !st.rifle;
+  const restAng = (anim === 'jump' || anim === 'fall' || anim === 'wall' || anim === 'rope' ? -0.55 : 0.45) + (moving ? Math.sin(ph) * 0.12 : 0);
+  const wAng = st.swing > 0 ? Math.atan2(AF.h.y - AF.e.y, AF.h.x - AF.e.x) : restAng;
+  const wDir = wAng + (st.swing > 0 ? 0 : 0.4);
+  const twoH = holdW && SWP.two && swK < 0 && !(shK > 0) && !['wall', 'rope', 'lift', 'search', 'stun'].includes(anim);
+  let grip2 = null;
+  if (twoH) {
+    grip2 = { x: AF.h.x + Math.cos(wDir) * 6, y: AF.h.y + Math.sin(wDir) * 6 };
+    const ik = armIK(AB.s, grip2, UA, FA);
+    if (ik) AB = { s: AB.s, e: ik.e, h: ik.h, a: ik.a };
+  }
 
   // ---- things behind the body
   if (look.extra === 'cape' && !red) {
@@ -472,7 +516,11 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
         g.save(); g.globalAlpha *= al; drawRacket(g, P.h.x, P.h.y, a2, st.swing, C, ink, null, toolBase(look.tool), 0.74); g.restore();
       }
     }
+    // v2.22: the far hand comes round in front of the body to hold the handle too
+    if (grip2 && !flat) { const sk2 = shade(skin, -0.18); stroke2([AB.e, AB.h], sk2, big ? 5 : 4.5); }
     drawRacket(g, AF.h.x, AF.h.y, st.swing > 0 ? ang : (anim === 'jump' || anim === 'fall' || anim === 'wall' || anim === 'rope' ? -0.55 : 0.45) + (moving ? Math.sin(ph) * 0.12 : 0), st.swing, C, ink, null, toolBase(look.tool), 0.74);
+    // v2.22: fingers close over the handle, so the hand holds the grip instead of the handle sitting on top of it
+    if (!flat || flash) { if (grip2) drawFist(g, AB.h.x, AB.h.y, wDir, C(shade(skin, -0.18)), ink, big); drawFist(g, AF.h.x, AF.h.y, wDir, C(skin), ink, big); }
   }
   g.restore();
 

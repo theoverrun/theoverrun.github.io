@@ -277,7 +277,9 @@ export class Game {
     if (mode === 'player' && pids.length < 2) mode = 'bot';
     const seed = (Math.random() * 1e9) | 0;
     const diboy = mode === 'player' ? pids[Math.floor(Math.random() * pids.length)] : null;
-    const cfg = { chapter: ch, seed, mode, diboy, players: pids, diff: this.lobby.diff ?? this.sv.diff ?? 1 };
+    // v2.22: Free Roam opens after Chapter 1, so its soldiers and drones get tougher as your campaign goes on (full strength once it is done)
+    const tier = this.sv.campaignDone ? 4 : Math.max(1, Math.min(4, (this.sv.chapters | 0) - 1));
+    const cfg = { chapter: ch, seed, mode, diboy, players: pids, diff: this.lobby.diff ?? this.sv.diff ?? 1, tier };
     this.net.broadcast({ t: 'ev', e: { k: 'start', cfg } });
     this.applyEvent({ k: 'start', cfg });
   }
@@ -560,7 +562,7 @@ export class Game {
     const ep = w.toGlobal(...ch.enforcer);
     const E = {
       enf: cfg.mode === 'bot' ? { x: ep.tx * TILE + 2, y: ep.ty * TILE - ENF.h, w: ENF.w, h: ENF.h, vx: 0, f: -1, st: 'wait', stun: 0, immune: 0, path: null, seg: null, leap: null, target: null, lastSeen: null, searchT: 0, replan: 0, a: 'idle', rx: 0, ry: 0, alertT: 0, catchCd: 0 } : null,
-      drones: ch.drones.map((d, i) => { const p = w.toGlobal(d[0], d[1], d[2]); return { id: i, kind: i % 3 === 1 ? 'snitch' : 'wasp', hx: (p.tx + 0.5) * TILE, hy: (p.ty + 0.5) * TILE, x: (p.tx + 0.5) * TILE, y: (p.ty + 0.5) * TILE, hp: droneHp(ch), mhp: droneHp(ch), dead: 0, alert: 0, fireT: 1, ph: i * 1.7, f: 1, rx: 0, ry: 0, target: null, bombT: 2 }; }),
+      drones: ch.drones.map((d, i) => { const p = w.toGlobal(d[0], d[1], d[2]); return { id: i, kind: i % 3 === 1 ? 'snitch' : 'wasp', hx: (p.tx + 0.5) * TILE, hy: (p.ty + 0.5) * TILE, x: (p.tx + 0.5) * TILE, y: (p.ty + 0.5) * TILE, hp: droneHp(ch, cfg.tier ?? 4), mhp: droneHp(ch, cfg.tier ?? 4), dead: 0, alert: 0, fireT: 1, ph: i * 1.7, f: 1, rx: 0, ry: 0, target: null, bombT: 2 }; }),
       grunts: ch.grunts.map((g, i) => { const p = w.toGlobal(g[0], g[1], g[2]); return { id: i, x: p.tx * TILE, y: p.ty * TILE - 44, w: 22, h: 44, f: -1, ko: 0, fireT: 1.5, home: p.tx * TILE, aim: 0, rx: 0, ry: 0, type: ch.n >= 2 && i % 2 === 1 ? 'shield' : 'rifle' }; }),
       proj: [],
       turrets: [],
@@ -814,6 +816,7 @@ export class Game {
         if (who !== 'You') this.toast(`${who} cut ${dd.name} free.`);
         break;
       }
+      case 'bodyc': if (R && R.caches) R.caches.push({ id: R.caches.length, kind: 'chest', body: e.g != null ? 'soldier' : 'drone', gid: e.g, did: e.d, x: e.x, y: e.y, open: false }); break;
       case 'chest': if (R && R.caches) { R.caches.push({ id: R.caches.length, kind: 'chest', drop: 1, x: e.x, y: e.y, open: false }); this.burst(e.x, e.y - 12, '#ffc83d', 8); } break;
       case 'cache': { const c = R && R.caches[e.id]; if (!c || c.open) break; c.open = true; sfx('pickup', this.hearing(c.x, c.y)); this.burst(c.x, c.y - 14, '#ff9d3d', 12); if (e.pid === m.pid) this.lootCache(c); break; }
       case 'patrol': sfx('radio', this.hearing(e.x, e.y)); if (this.hearing(e.x, e.y) > 0.15) { this.voice(['A Korp patrol just dropped in nearby. Careful.', 'Hear that? A patrol just landed close by.']); this.burst(e.x, e.y + 44, '#9aa0b8', 12); } break;
@@ -964,7 +967,7 @@ export class Game {
       }
       case 'cache': {
         const c = (R.caches || [])[r.id | 0];
-        if (!c || c.open || pl.dib || pl.dn || !near(c.x, c.y - 16, 100)) return;
+        if (!c || c.open || pl.dib || pl.dn || !near(c.x, c.y - 16, c.body ? 170 : 100)) return;
         this.hostEvent({ k: 'cache', id: c.id, pid });
         break;
       }
@@ -1191,7 +1194,7 @@ export class Game {
   damageDrone(d, n) {
     d.hp -= n;
     this.hostEvent({ k: 'fx', text: d.hp <= 0 ? 'KRSSH!' : 'TINK', x: d.x, y: d.y - 20, c: '#2aa198', s: d.hp <= 0 ? 'boom' : 'clink' });
-    if (d.hp <= 0) { d.dead = 40; d.alert = 0; d.hitT = 0; this.robotScrap(d.x, d.y, 2 + ((d.id | 0) % 2)); this.hostEvent({ k: 'boom2', x: Math.round(d.x), y: Math.round(d.y), s: d.kind === 'snitch' ? 0.8 : 1 }); }
+    if (d.hp <= 0) { d.dead = 40; d.alert = 0; d.hitT = 0; this.robotScrap(d.x, d.y, 2 + ((d.id | 0) % 2)); { const gy = this.world.groundBelow(d.x, d.y); if (gy != null && gy - d.y < 14 * TILE) this.hostEvent({ k: 'bodyc', d: d.id, x: Math.round(d.x), y: Math.round(gy) }); } this.hostEvent({ k: 'boom2', x: Math.round(d.x), y: Math.round(d.y), s: d.kind === 'snitch' ? 0.8 : 1 }); }
     else { d.hitT = 5; d.blind = 1.2; } // v2.18: a hit also knocks its light out for a moment. v2.12: hurt and then left alone for 5 seconds, it radios for backup
   }
 
@@ -1615,7 +1618,13 @@ export class Game {
       else for (const p of c.pris) if (p.freed && p.by === m.pid && !(p.safe > 0)) add({ kind: 'pris', id: c.id, p: p.k, label: p.role ? `E: talk to ${PRISONERS[p.n].name}` : `E: give ${PRISONERS[p.n].name} scrap for cover`, pen: 40 }, p.x, p.y - 22, 46);
     }
     if (R.dealer && !R.dealer.freed && !R.dealer.have && !m.isDiboy) { const dd = dealerById(R.dealer.id); add({ kind: 'dealer', label: `E: cut ${dd.name} free (${dd.role})`, pen: 30 }, R.dealer.x, R.dealer.y - 22, 64); }
-    for (const c of R.caches || []) if (!c.open) add({ kind: 'cache', id: c.id, label: c.kind === 'chest' ? `Hold E: search the ${BOX_NAMES[boxKind(c)]}` : 'Hold E: crack open the Korp cache', pen: 20 }, c.x, c.y - 16, 58);
+    for (const c of R.caches || []) if (!c.open && c.body) {
+      const E = this.enemies, gr = c.gid != null && E && E.grunts[c.gid], dr = c.did != null && E && E.drones[c.did];
+      if (gr ? !(gr.ko > 0.5) : !(dr && dr.dead > 0)) continue;
+      const pv = gr && gr._rd ? gr._rd.pts[2] : null, bx = pv ? pv.x : gr ? gr.x + 11 : (dr._wr ? dr._wr.x : c.x), by = pv ? Math.max(pv.y, gr._rd.pts[8].y) : c.y;
+      add({ kind: 'cache', id: c.id, label: `Hold E: search the ${c.body === 'drone' ? 'drone wreck' : 'soldier'}`, pen: 20 }, bx, by - 16, 58);
+    }
+    for (const c of R.caches || []) if (!c.open && !c.body) add({ kind: 'cache', id: c.id, label: c.kind === 'chest' ? `Hold E: search the ${BOX_NAMES[boxKind(c)]}` : 'Hold E: crack open the Korp cache', pen: 20 }, c.x, c.y - 16, 58);
     return opts.sort((a, b) => a.d + (a.pen || 0) - b.d - (b.pen || 0))[0] || null;
   }
 
@@ -2615,6 +2624,8 @@ export class Game {
   // v2.13: a knocked-out soldier goes limp for 30 to 47 seconds and drops his rifle and radio beside him
   koGrunt(g) {
     g.ko = 30 + Math.random() * 17; g.koMax = g.ko; g.kos = (g.kos || 0) + 1; g.aim = 0; g.help = null;
+    // v2.22: a knocked-out soldier can be searched, once per raid
+    if (!g.bodyC && this.net.isHost && this.R) { g.bodyC = 1; this.hostEvent({ k: 'bodyc', g: g.id, x: Math.round(g.x + 11), y: Math.round(g.y + g.h) }); }
     const f = g.f || 1, feet = g.y + g.h, w = this.world;
     const spotOk = (x) => { const gy = w.groundBelow(x, g.y + 20); return gy != null && Math.abs(gy - feet) < 40 ? gy : null; };
     const gx1 = g.x + 11 - f * 26, gx2 = g.x + 11 + f * 20;
@@ -3181,7 +3192,7 @@ export class Game {
       if (E.enf) { const e = E.enf; m.E = [Math.round(e.x), Math.round(e.y), e.f, e.a, e.st === 'chase' ? 1 : 0, e.stun > 0 ? 1 : 0]; }
       m.D = E.drones.map((d) => [Math.round(d.x), Math.round(d.y), d.dead > 0 ? 1 : 0, d.alert > 0 ? 1 : 0, d.f, d.fl > 0 ? 1 : 0, d.hp, Math.round((d.call || 0) * 10)]);
       m.G = E.grunts.map((g) => [Math.round(g.x), Math.round(g.y), g.f, g.ko > 0 ? 1 : 0, g.aim > 0 ? 1 : 0, g.fl > 0 ? 1 : 0, g.hp ?? 3, g.guardT > 0 ? 1 : 0, g.type === 'shield' ? 1 : 0]);
-      m.T = (E.turrets || []).map((tu) => [Math.round(tu.a * 100), tu.off > 0 ? 1 : 0, tu.st === 'scan' ? 0 : tu.st === 'lock' ? 1 : 2, tu.fl > 0 ? 1 : 0]);
+      m.T = (E.turrets || []).map((tu) => [Math.round(tu.a * 100), tu.off > 0 ? 1 : 0, tu.st === 'scan' ? 0 : tu.st === 'lock' ? 1 : 2, tu.fl > 0 ? 1 : 0, tu.hp ?? 3]);
       m.K = (E.ticks || []).map((tk) => [Math.round(tk.x), Math.round(tk.y), ['idle', 'hunt', 'leap', 'cling', 'ko'].indexOf(tk.st), tk.f]);
       m.J = E.proj.map((p) => [p.id, p.k, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy)]);
       m.I = this.R.items.map((i) => [i.id, Math.round(i.x), Math.round(i.y), i.carrier]);
@@ -3198,7 +3209,7 @@ export class Game {
     if (m.D) m.D.forEach((a, i) => { const d = E.drones[i]; if (d) { d.x = a[0]; d.y = a[1]; d.dead = a[2]; d.alert = a[3]; d.f = a[4]; d.fl = a[5] ? 0.1 : 0; d.hp = a[6] ?? d.hp; d.call = (a[7] || 0) / 10; } });
     if (m.G) m.G.forEach((a, i) => { if (!E.grunts[i]) E.grunts[i] = { id: i, x: a[0], y: a[1], w: 22, h: 44, f: a[2], ko: 0, fireT: 1.5, home: a[0], aim: 0, rx: a[0], ry: a[1], hp: this.gruntHp(), drop: 1 }; const g = E.grunts[i]; if (g) { g.x = a[0]; g.y = a[1]; g.f = a[2]; g.ko = a[3]; g.aim = a[4]; g.fl = a[5] ? 0.1 : 0; g.hp = a[6] ?? 3; g.guardT = a[7] ? 1 : 0; g.type = a[8] ? 'shield' : 'rifle'; } });
     if (m.K) m.K.forEach((a, i) => { const tk = E.ticks && E.ticks[i]; if (tk) { tk.x = a[0]; tk.y = a[1]; tk.st = ['idle', 'hunt', 'leap', 'cling', 'ko'][a[2]] || 'idle'; tk.f = a[3]; } });
-    if (m.T) m.T.forEach((a, i) => { const tu = E.turrets && E.turrets[i]; if (tu) { tu.a = a[0] / 100; tu.off = a[1]; tu.st = ['scan', 'lock', 'fire'][a[2]]; tu.fl = a[3] ? 0.1 : 0; } });
+    if (m.T) m.T.forEach((a, i) => { const tu = E.turrets && E.turrets[i]; if (tu) { tu.a = a[0] / 100; tu.off = a[1]; tu.st = ['scan', 'lock', 'fire'][a[2]]; tu.fl = a[3] ? 0.1 : 0; tu.hp = a[4] ?? tu.hp; } });
     if (m.J) E.proj = m.J.map((a) => ({ id: a[0], k: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5] }));
     if (m.I) {
       for (const a of m.I) {
@@ -3590,7 +3601,7 @@ export class Game {
     const sv = this.sv; sv.found = sv.found || [];
     const R = this.R, corp = c.kind !== 'chest';
     // every chest gives some scrap; most also roll an item on the rarity scale (Korp caches roll better)
-    const n = Math.round((corp ? 12 + Math.floor(Math.random() * 14) : 4 + Math.floor(Math.random() * 9)) * diffOf(R.cfg).scrap);
+    const n = Math.round((corp ? 12 + Math.floor(Math.random() * 14) : c.body ? 2 + Math.floor(Math.random() * 5) : 4 + Math.floor(Math.random() * 9)) * diffOf(R.cfg).scrap);
     this.me.scrapsRound += n; sv.scraps += n;
     let first = null;
     // the four Free Roam weapons still come first from Korp caches, so old saves keep their path
@@ -3599,6 +3610,7 @@ export class Game {
     if (corp && legacy.length && (Math.random() < 0.45 || !R.lootedWeapon)) { const it = kitItem('tool', legacy[0]); roll = { slot: 'tool', it, r: it.r }; }
     // v2.16: a little more gear in plain containers, and a weapon a bit more often than the rest
     // v2.19: rare crates always hold an item, rolled higher, and 4 times in 5 it is their own kind
+    else if (c.body) { if (Math.random() < (c.body === 'drone' ? 0.1 : 0.14)) roll = rollLoot(Math.random, 0, c.body === 'drone' ? 'gadget' : (Math.random() < 0.5 ? 'gun' : null)); }
     else if (c.rare) roll = rollLoot(Math.random, 1, Math.random() < 0.8 ? c.rare : null) || rollLoot(Math.random, 1, c.rare);
     else if (Math.random() < (corp ? 0.5 : 0.27)) roll = rollLoot(Math.random, corp ? 0.6 : 0, Math.random() < 0.4 ? 'tool' : null);
     if (roll) {
@@ -3632,7 +3644,7 @@ export class Game {
       if (c.rare === 'armor' && m.hp < m.maxHp) { m.hp = Math.min(m.maxHp, m.hp + 2); rows.push({ kind: 'pick', name: 'Patch kit', val: '+2 hearts', sub: 'HEALTH' }); }
       if (m.hp < m.maxHp && Math.random() < 0.18) { m.hp += 1; rows.push({ kind: 'pick', name: 'Juice box', val: '+1 heart', sub: 'HEALTH' }); }
     }
-    const mats = corp ? ['Korp alloy', 'Circuit board', 'Copper wire', 'Battery cells'] : ['Scrap plate', 'Copper wire', 'Fuses', 'Rubber hose', 'Metal springs', 'Duct tape'];
+    const mats = c.body === 'drone' ? ['Circuit board', 'Rotor blade', 'Battery cells', 'Copper wire'] : c.body ? ['Korp ration', 'Spare clip', 'Rifle sling', 'Korp badge'] : corp ? ['Korp alloy', 'Circuit board', 'Copper wire', 'Battery cells'] : ['Scrap plate', 'Copper wire', 'Fuses', 'Rubber hose', 'Metal springs', 'Duct tape'];
     const nm = n >= 8 ? 2 : 1, i0 = Math.floor(Math.random() * mats.length);
     let left = n;
     for (let i = 0; i < nm; i++) {
@@ -3691,7 +3703,7 @@ export class Game {
   }
   // v2.16: soldiers get tougher chapter by chapter (3 hits early on with the racket, more later); shield troopers a bit more
   gruntHp(g) {
-    const R = this.R, ch = R && R.ch; const base = !ch ? 3 : ch.free ? 6 : 2 + (ch.n || 1);
+    const R = this.R, ch = R && R.ch; const tier = R && R.cfg && R.cfg.tier != null ? R.cfg.tier : 4; const base = !ch ? 3 : ch.free ? (tier >= 4 ? 6 : 2 + tier) : 2 + (ch.n || 1);
     return Math.max(1, base + (g && g.type === 'shield' ? 1 : 0) + (R ? diffOf(R.cfg).hp : 0));
   }
   // v2.16: a story moment is said by a character instead of a pop-up: a friend with you says it, otherwise you do
@@ -3792,7 +3804,7 @@ export class Game {
 
   focusTarget() {
     const m = this.me;
-    if (m.ext && m.ext.t < 3.6) return m.ext.mode === 'drive' ? { x: m.ext.cx, y: m.ext.feet - 70 } : { x: m.ext.x, y: m.ext.feet - 70 - Math.min(140, extRise(m.ext.t) * 0.5) };
+    if (m.ext && m.ext.t < 3.6) return m.ext.mode === 'drive' ? { x: (m.ext.slot ? m.ext.sx : m.ext.cx) + (m.ext.slot ? extDrive(Math.min(m.ext.t, 2.2)) * (m.ext.slot === 's_car' ? -1 : 1) : 0), y: m.ext.feet - 70 } : { x: m.ext.x, y: m.ext.feet - 70 - Math.min(140, extRise(m.ext.t) * 0.5) };
     if ((m.escaped || m.out) && m.spectate) {
       const p = this.players.get(m.spectate);
       if (p) return { x: p.rx + p.w / 2, y: p.ry + p.h / 2 };
@@ -3853,7 +3865,7 @@ export const TRINKETS = [
   { id: 'record', name: 'Vinyl Record', ch: 5, col: '#2b2b2b' }, { id: 'lamp', name: 'Lava Lamp', ch: 5, col: '#c79bff' },
 ];
 // v2.12: supply chests became ordinary searchable things that fit where they sit
-export const BOX_NAMES = { crate: 'supply crate', locker: 'locker', toolbox: 'toolbox', duffel: 'duffel bag', cabinet: 'filing cabinet', wcrate: 'weapon crate', acrate: 'armour crate', gcrate: 'gadget crate' };
+export const BOX_NAMES = { crate: 'supply crate', locker: 'locker', toolbox: 'toolbox', duffel: 'duffel bag', cabinet: 'filing cabinet', wcrate: 'weapon crate', acrate: 'armour crate', gcrate: 'gadget crate', body: 'Korp soldier', wreck: 'drone wreck' };
 // v2.19: chance that a container is one of the rare crates
 export const RARE_CRATE_CHANCE = 0.1;
 // v2.19: what a freed prisoner needs for a camouflage cover at the exit, and how long it takes them to build
@@ -3863,9 +3875,9 @@ export const QUIET_FX = new Set(['DODGE!', 'WHOOSH', 'POP!', 'BONK!', 'WHAM!', '
 export function searchTime(R, id) {
   const c = R && (R.caches || []).find((q) => q.id === id); if (!c) return 0.9;
   if (c.kind !== 'chest') return 0.9;
-  return { wcrate: 1.3, acrate: 1.3, gcrate: 1.3, duffel: 0.55, toolbox: 0.65, crate: 0.85, locker: 1.05, cabinet: 1.15 }[boxKind(c)] || 0.9;
+  return { body: 0.7, wreck: 0.8, wcrate: 1.3, acrate: 1.3, gcrate: 1.3, duffel: 0.55, toolbox: 0.65, crate: 0.85, locker: 1.05, cabinet: 1.15 }[boxKind(c)] || 0.9;
 }
-export function boxKind(c) { if (c.rare) return ({ tool: 'wcrate', armor: 'acrate', gadget: 'gcrate' })[c.rare]; if (c.drop) return 'duffel'; const k = ['crate', 'locker', 'toolbox', 'cabinet', 'crate', 'duffel']; return k[((c.id | 0) * 7 + Math.round(c.x / 32)) % k.length]; }
+export function boxKind(c) { if (c.body) return c.body === 'drone' ? 'wreck' : 'body'; if (c.rare) return ({ tool: 'wcrate', armor: 'acrate', gadget: 'gcrate' })[c.rare]; if (c.drop) return 'duffel'; const k = ['crate', 'locker', 'toolbox', 'cabinet', 'crate', 'duffel']; return k[((c.id | 0) * 7 + Math.round(c.x / 32)) % k.length]; }
 // v2.12: drones are tougher, and tougher again in each later chapter (Free Roam is the toughest)
 // hiding spots big enough for you and a friend
 export const TWO_HIDE = new Set(['dumpster', 'shed']);
@@ -3887,7 +3899,7 @@ export function rarCd(it) { return RAR_CD[Math.max(0, Math.min(5, (it && it.r) |
 
 export const CHARGE_BASES = new Set(['bat', 'pan', 'wrench', 'golf', 'sledge']);
 export const CHARGE_TIME = 0.5;
-export function droneHp(ch) { return ch.free ? 9 : 3 + Math.round((ch.n | 0) * 1.5); } // v2.16: tougher, and more so each chapter
+export function droneHp(ch, tier = 4) { return ch.free ? 3 + Math.round(Math.max(1, Math.min(4, tier)) * 1.5) : 3 + Math.round((ch.n | 0) * 1.5); } // v2.16: tougher, and more so each chapter
 export function extDrive(t) { const k = Math.max(0, t - 0.95); return k * k * 230; }
 export function extRise(t) { const k = Math.max(0, Math.min(1, (t - 0.7) / 2.1)); return k * k * 360; }
 

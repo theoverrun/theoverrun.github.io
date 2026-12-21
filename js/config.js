@@ -1,9 +1,27 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.21.0';
-export const VERSION_LABEL = 'v2.21';
+export const VERSION = '2.22.0';
+export const VERSION_LABEL = 'v2.22';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.22.0', date: '2026-12-21', title: 'Limp',
+    summary: 'Knocked-out soldiers go limp like ragdolls and can be searched, robots lose armour with every hit, extracts play out properly, arms join the body and hold weapons, and the Free Roam map is easier to read.',
+    items: [
+      'Knocked-out soldiers go limp like a ragdoll: they fly with the hit, bounce, tumble and flop to rest in a different pose every time',
+      'Hold E on a knocked-out soldier to search him for scrap, ammo and the odd sidearm',
+      'Destroyed drones fall out of the air, bounce and roll to a stop. Search the wreck for parts and the odd gadget',
+      'Drones lose an armour plate with every hit, and the plate tumbles to the ground, so you can see how close one is to breaking',
+      'Turrets lose a plate with every hit too',
+      'Extracting by car: you run to the door, climb in, the door shuts, the engine catches, the car rocks, the wheels spin and the camera follows it away',
+      'Extracting by rope: you crouch, jump up to the hook and kick your legs as the line hauls you up',
+      'The exit marker and part icons get out of the way while you extract',
+      'Arms come out of the shoulders, not the neck, and elbows only bend the way real elbows do',
+      'Hands close around the grip of every weapon, and bats, sticks, golf clubs and sledgehammers are held with both hands',
+      'The Free Roam map fills the screen, every place has its name, and names no longer sit on top of each other',
+      'Free Roam soldiers and drones are a bit softer until you finish the campaign, so it is fair right after Chapter 1',
+    ],
+  },
   {
     version: '2.21.0', date: '2026-12-21', title: 'Sit Tight',
     summary: 'Moving no longer pops you out of a hiding spot. Pick a side and throw a lure out from inside to pull them away, then make your escape.',

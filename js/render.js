@@ -9,6 +9,7 @@ import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
 import { kitOf, rarityOf, kitItem } from './kit.js';
 import { rarCd, LURE_COST as LURE_COST_R } from './game.js';
+import { makeRagdoll, stepRagdoll, drawRagdoll, ragHead, ragPelvis } from './ragdoll.js';
 import { DECOR, decorById, drawDecor } from './decor.js';
 import { DEALERS, dealerById, PRISONERS, PRISON_LINES } from './dealers.js';
 
@@ -205,14 +206,31 @@ export class Renderer {
     if (game.R) this.drawRoundProps(lg, game, cam);
     const E = game.enemies, t = this.t;
     if (E) for (const d of E.drones) {
-      if (d.dead) { lg.save(); lg.globalAlpha = 0.7; A.drawDroneShape(lg, d.rx, d.ry, 0, false, 1, true); lg.restore(); this.smokePuff(lg, d.rx, d.ry - 10, t); continue; }
-      A.drawDroneShape(lg, d.rx, d.ry, t + d.id, d.alert, d.kind === 'snitch' ? 0.95 : 1.1, false, d.kind);
+      // v2.22: a destroyed drone drops out of the air, bounces, rolls to a stop and smokes where it lies
+      if (d.dead) {
+        if (!d._wr) d._wr = { x: d.rx, y: d.ry, vx: (Math.random() - 0.5) * 140, vy: -90, r: 0, vr: (Math.random() - 0.5) * 10, rest: 0, lt: t };
+        const W = d._wr, n = Math.min(4, Math.round((t - W.lt) * 60)); if (n > 0) W.lt = t;
+        for (let i = 0; i < n && !W.rest; i++) {
+          const dt = 1 / 60; W.vy += 1300 * dt; W.x += W.vx * dt; W.y += W.vy * dt; W.r += W.vr * dt;
+          const gy = game.world.groundBelow(W.x, W.y - 12); const fl = gy != null ? gy - 9 : null;
+          if (fl != null && W.y >= fl) { W.y = fl; if (W.vy > 140) { W.vy *= -0.34; W.vx *= 0.7; W.vr = W.vx / 9; this.addShake && this.addShake(1, W.x, W.y); } else { W.vy = 0; W.vx *= 0.9; W.vr = W.vx / 9; if (Math.abs(W.vx) < 6) { W.rest = 1; W.r = Math.round(W.r / Math.PI) * Math.PI; } } }
+          if (game.world.solidAt(Math.floor(W.x / TILE), Math.floor((W.y - 4) / TILE))) { W.vx *= -0.4; W.x += W.vx * dt * 2; }
+        }
+        lg.save(); lg.translate(W.x, W.y); lg.rotate(W.r); lg.globalAlpha = 0.85; A.drawDroneShape(lg, 0, 0, 0, false, 1, true, d.kind, null); lg.restore(); this.smokePuff(lg, W.x, W.y - 10, t); continue;
+      }
+      if (d._wr) d._wr = null;
+      // v2.22: armour plates come off as it takes hits, and the plate that came off tumbles down
+      const arm = d.mhp ? Math.max(0, Math.min(1, d.hp / d.mhp)) : 1;
+      if (d._hp0 != null && d.hp < d._hp0) { const n = A.DRONE_PLATES.length, k0 = Math.ceil(d._hp0 / d.mhp * n - 0.001), k1 = Math.ceil(arm * n - 0.001); for (let i = k1; i < k0; i++) this.addDebris(d.rx + A.DRONE_PLATES[i][0] * 1.1, d.ry + A.DRONE_PLATES[i][1] * 1.1, '#5c6670', A.DRONE_PLATES[i][2] * 1.1, A.DRONE_PLATES[i][3] * 1.1); }
+      d._hp0 = d.hp;
+      A.drawDroneShape(lg, d.rx, d.ry, t + d.id, d.alert, d.kind === 'snitch' ? 0.95 : 1.1, false, d.kind, arm);
       const ec = d.alert ? '#ff3a24' : '#ff9a4a';
       this.glow(lg, d.rx, d.ry + 2.2, d.alert ? 22 : 14, d.alert ? 'rgba(255,50,30,' : 'rgba(255,150,70,', 0.8);
       this.later.push((gg) => { gg.fillStyle = ec; gg.beginPath(); gg.arc(d.rx, d.ry + 2.2, 3.4, 0, 7); gg.fill(); gg.fillStyle = '#fff'; gg.beginPath(); gg.arc(d.rx - 1, d.ry + 1.2, 1.1, 0, 7); gg.fill(); });
       if (d.fl > 0) this.later.push((gg) => { gg.save(); gg.globalCompositeOperation = 'lighter'; this.glow(gg, d.rx, d.ry, 34, 'rgba(255,245,220,', 0.9); gg.restore(); });
       if (d.mhp && d.hp < d.mhp && d.hp > 0) this.later.push((gg) => this.pips(gg, d.rx, d.ry - 26, d.hp, d.mhp));
     }
+    this.drawDebris(lg, game);
     const defer = this.defer, later = this.later;
     this.defer = null; this.later = null;
     lg.setTransform(1, 0, 0, 1, 0, 0);
@@ -578,7 +596,7 @@ export class Renderer {
     const R = game.R, t = this.t;
     const inView = (x, y, m = 120) => x > cam.x - m && x < cam.x + WVW + m && y > cam.y - m && y < cam.y + WVH + m;
     // exit zone
-    if (R.exitOpen) for (const e of R.exits || [R.exit]) {
+    if (R.exitOpen && !(game.me.ext && !game.me.out)) for (const e of R.exits || [R.exit]) {
       if (!inView((e.gx + e.w / 2) * TILE, (e.gy + e.h / 2) * TILE, 260)) continue;
       const x = e.gx * TILE, y = e.gy * TILE, w = e.w * TILE, h = e.h * TILE;
       g.save(); g.globalCompositeOperation = 'lighter';
@@ -601,6 +619,8 @@ export class Renderer {
       const me0 = game.me, prog = me0 && me0.searchId === c.id && !c.open ? Math.min(1, (me0.searchT || 0) / searchTime(game.R, c.id)) : 0;
       if (c.open && c._oa == null) c._oa = t;
       const openK = c.open ? 1 - Math.pow(1 - Math.min(1, (t - c._oa) / 0.32), 3) : 0;
+      // v2.22: a body or a wreck you search: no box drawn, just the ring while you search it
+      if (c.body) { if (prog > 0) { const E2 = game.enemies, gr = c.gid != null && E2 && E2.grunts[c.gid], pv = gr && gr._rd ? gr._rd.pts[1] : null, dr = c.did != null && E2 && E2.drones[c.did]; const bx = pv ? pv.x : dr && dr._wr ? dr._wr.x : c.x, by = pv ? pv.y : dr && dr._wr ? dr._wr.y : c.y - 20; g.save(); g.translate(bx, by - 30); g.fillStyle = 'rgba(10,12,16,0.8)'; g.beginPath(); g.arc(0, 0, 11, 0, 7); g.fill(); g.strokeStyle = 'rgba(244,234,214,0.2)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.stroke(); g.strokeStyle = '#ffc83d'; g.beginPath(); g.arc(0, 0, 8, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2); g.stroke(); g.restore(); } continue; }
       if (c.kind === 'chest') { this.chest(g, c, t, prog, openK); continue; }
       g.save(); g.translate(c.x, c.y);
       if (!c.open) { g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, 0, -16, 40 + Math.sin(t * 3) * 4, 'rgba(255,150,60,', 0.32); g.restore(); }
@@ -668,8 +688,16 @@ export class Renderer {
     if (s.art === 'car' || s.id === 's_van') {
       const col = s.art === 'car' ? '#5b9bd5' : '#e8e0d0';
       const cy = y - 6;
+      // v2.22: when you drive off in it: the car rocks as the engine catches, squats back as it pulls away and bobs as it goes
+      const X = game.me.ext, drv = X && X.mode === 'drive' && X.slot === s.id ? X : null, xt = drv ? drv.t : 0, fD = s.art === 'car' ? -1 : 1;
       g.save();
       if (!done) { g.translate(0, 4); }
+      if (drv) {
+        const jit = xt > 0.72 && xt < 1.05 ? Math.sin(xt * 70) * 1.6 : 0, bob = xt > 1.05 ? Math.sin(xt * 17) * 0.8 : 0;
+        const squat = xt > 0.95 && xt < 1.8 ? Math.sin((xt - 0.95) / 0.85 * Math.PI) * 0.045 : 0;
+        const rearX = fD > 0 ? x + w * 0.2 : x + w * 0.8;
+        g.translate(0, jit + bob); g.translate(rearX, y); g.rotate(-squat * fD); g.translate(-rearX, -y);
+      }
       const h = 64, by = cy - 30;
       g.fillStyle = 'rgba(10,5,20,0.3)'; g.beginPath(); g.ellipse(x + w / 2, y, w / 2, 6, 0, 0, 7); g.fill();
       g.beginPath();
@@ -686,11 +714,15 @@ export class Renderer {
         g.save(); g.translate(x + 16, by + 4); g.rotate(-0.06); g.font = 'italic 700 15px Pop'; g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillText("Stan's", 1.5, 1.5); g.fillStyle = '#7a4a22'; g.fillText("Stan's", 0, 0); g.restore();
       }
       else { A.roundRect(g, x + w * 0.36, by - 21, w * 0.16, 17, 2); g.fill(); g.lineWidth = 2; g.stroke(); A.roundRect(g, x + w * 0.55, by - 21, w * 0.16, 17, 2); g.fill(); g.stroke(); }
-      for (const wx of [x + w * 0.2, x + w * 0.8]) { g.fillStyle = '#26232b'; g.beginPath(); g.arc(wx, by + 24, 13, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = INK; g.stroke(); g.fillStyle = '#9a9aa6'; g.beginPath(); g.arc(wx, by + 24, 5, 0, 7); g.fill(); }
+      // v2.22: the driver in the window once you're in, and the door that swings open for you
+      if (drv && xt > 0.66) { const wx0 = s.id === 's_van' ? x + w * 0.8 : x + w * 0.44, wy0 = s.id === 's_van' ? by - 9 : by - 13; g.fillStyle = 'rgba(14,16,22,0.85)'; g.beginPath(); g.arc(wx0, wy0, 5.5, 0, 7); g.fill(); g.fillRect(wx0 - 6, wy0 + 3, 12, 6); }
+      if (drv && xt > 0.38 && xt < 0.78) { const k = Math.sin((xt - 0.38) / 0.4 * Math.PI), dx0 = s.id === 's_van' ? x + w * 0.72 : x + w * 0.36, dw = w * 0.2; g.save(); g.fillStyle = '#0d0f14'; g.fillRect(dx0, by - 20, dw, 42); g.translate(dx0 + (fD > 0 ? dw : 0), 0); g.scale(1 - k * 0.75, 1); g.fillStyle = A.shade(col, -0.15); g.strokeStyle = INK; g.lineWidth = 2.4; g.fillRect(fD > 0 ? -dw : 0, by - 20, dw, 42); g.strokeRect(fD > 0 ? -dw : 0, by - 20, dw, 42); g.restore(); }
+      const spin = drv ? extDrive(xt) / 13 * -fD : 0;
+      for (const wx of [x + w * 0.2, x + w * 0.8]) { g.fillStyle = '#26232b'; g.beginPath(); g.arc(wx, by + 24, 13, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = INK; g.stroke(); if (drv) { g.strokeStyle = '#5c5c68'; g.lineWidth = 2; for (let k = 0; k < 3; k++) { const a = spin + k * 2.094; g.beginPath(); g.moveTo(wx, by + 24); g.lineTo(wx + Math.cos(a) * 10, by + 24 + Math.sin(a) * 10); g.stroke(); } } g.fillStyle = '#9a9aa6'; g.beginPath(); g.arc(wx, by + 24, 5, 0, 7); g.fill(); }
       if (done) { g.fillStyle = '#fff4b0'; g.fillRect(x + w - 10, by + 4, 7, 7); g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, x + w + 20, by + 8, 60, 'rgba(255,240,170,', 0.5); g.restore(); }
       else { g.save(); g.globalAlpha = 0.7; this.smokePuff(g, x + w - 20, by - 10, t); g.restore(); }
       g.restore();
-      this.after(g, (gg) => this.slotNeeds(gg, s, x + w / 2, by - 60));
+      if (!drv) this.after(g, (gg) => this.slotNeeds(gg, s, x + w / 2, by - 60));
       return;
     }
     // machines: fusebox, radio, generator, terminal, bank
@@ -846,10 +878,16 @@ export class Renderer {
       if (gr.gunAt) { g.save(); g.translate(gr.gunAt.x, gr.gunAt.y - 2); g.rotate(0.06); g.fillStyle = '#1d1f22'; g.strokeStyle = '#0a0a0c'; g.lineWidth = 1.4; g.beginPath(); g.rect(-13, -3, 22, 4); g.fill(); g.stroke(); g.beginPath(); g.rect(4, -1, 5, 6); g.fill(); g.stroke(); g.fillStyle = '#e2453c'; g.fillRect(-9, -2.4, 3, 1.4); g.restore(); }
       if (gr.radioAt) { g.save(); g.translate(gr.radioAt.x, gr.radioAt.y - 4); g.fillStyle = '#2b2f36'; g.strokeStyle = '#0a0a0c'; g.lineWidth = 1.3; g.beginPath(); g.rect(-3.5, -4, 7, 8); g.fill(); g.stroke(); g.beginPath(); g.moveTo(2, -4); g.lineTo(2, -11); g.stroke(); g.fillStyle = (t * 2) % 1 < 0.5 ? '#ff4a3a' : '#5a1a14'; g.fillRect(-2, -2.5, 2, 2); g.restore(); }
       if (gr.ko > 0) {
-        this.fig(g, x, feet, {}, { anim: 'down', t, f: gr.f, red: true, soldier: true, seed: gr.id, noRacket: true }); this.stars(g, x, feet - 30);
+        // v2.22: knocked out, he goes limp like a ragdoll: flies with the hit, bounces and flops to rest
+        if (!gr._rd) { const mb = game.me.body, side = Math.sign(x - (mb.x + mb.w / 2)) || -(gr.f || 1); gr._rd = makeRagdoll(x, feet, gr.f || 1, Math.abs(x - (mb.x + mb.w / 2)) < 160 ? side : -(gr.f || 1), (gr.id + 1) * 0.137 + (gr.kos || 0) * 0.31); }
+        const rd = gr._rd, now = this.t; const n = Math.min(4, Math.round(((now - (rd._lt ?? now - 1 / 60)) * 60))); rd._lt = now; if (n > 0) stepRagdoll(rd, game.world, n);
+        // once he lands, the host moves him to where his body is, so he gets up there
+        if (rd.sleep && !rd._moved && game.net.isHost) { rd._moved = 1; const pv = ragPelvis(rd), gy = game.world.groundBelow(pv.x, gr.y + 10); if (gy != null && Math.abs(gy - (gr.y + gr.h)) < 34) gr.x = pv.x - 11; }
+        drawRagdoll(g, rd); const hd = ragHead(rd); this.stars(g, hd.x, hd.y - 4);
         // v2.16: no wake-up ring over knocked-out soldiers (fimi asked)
         continue;
       }
+      if (gr._rd) gr._rd = null;
       const hitk = gr.fl > 0 ? Math.min(1, gr.fl / 0.12) : 0;
       // v2.15: soldiers walk and run with their legs when they move, instead of sliding along standing still
       const gdx = gr._lx == null ? 0 : gr.rx - gr._lx; gr._lx = gr.rx;
@@ -1021,7 +1059,10 @@ export class Renderer {
     if (a > 0) {
       const grabbed = t >= 0.45;
       const sway = grabbed ? Math.sin(t * 5) * Math.min(1, (t - 0.45) * 2) * 2 : 0;
-      this.fig(g, x + sway, feet - rise, E.look || {}, { anim: grabbed ? 'rope' : 'idle', t, f: E.f, alpha: a, seed: 2, noRacket: grabbed }, charDef((E.look || {}).char));
+      // v2.22: a crouch before the grab, a jump up to the hook, then legs kicking as the line hauls you up
+      const crK = t < 0.45 ? Math.min(1, t / 0.3) * 0.7 : 0, hop = t >= 0.45 && t < 0.7 ? Math.sin((t - 0.45) / 0.25 * Math.PI) * 10 : 0;
+      const an = t < 0.45 ? 'idle' : t < 0.7 ? 'jump' : 'dangle';
+      this.fig(g, x + sway, feet - rise - hop, E.look || {}, { anim: an, crouch: crK, t, f: E.f, alpha: a, seed: 2, noRacket: grabbed }, charDef((E.look || {}).char));
     }
   }
 
@@ -1029,13 +1070,15 @@ export class Renderer {
   drawDriveOff(g, game, E) {
     const back = E.slot === 's_car', t = E.t, feet = E.feet, dx = E.slot ? extDrive(t) * (back ? -1 : 1) : 0, cx = (E.slot ? E.sx : E.cx) + dx, f = E.slot ? (back ? -1 : 1) : (E.f || 1);
     const hw = E.slot ? E.sw / 2 : E.hw * 0.48;
-    const a = Math.max(0, 1 - t / 0.55);
+    // v2.22: run to the door, duck and climb in (the door swings open on the car itself), then you're gone from view
+    const a = t < 0.48 ? 1 : Math.max(0, 1 - (t - 0.48) / 0.24);
     if (a > 0) {
-      const k = Math.min(1, t / 0.5), x = E.x + (cx - dx - E.x) * k * k;
-      this.fig(g, x, feet, E.look || {}, { anim: t < 0.45 ? 'run' : 'idle', t, f: cx >= E.x ? 1 : -1, alpha: a, seed: 2 }, charDef((E.look || {}).char));
+      const doorX = E.slot ? (E.slot === 's_van' ? E.sx + E.sw * 0.32 : E.sx - E.sw * 0.06) : cx;
+      const k = Math.min(1, t / 0.42), x = E.x + (doorX - E.x) * (1 - (1 - k) * (1 - k));
+      const inK = Math.max(0, Math.min(1, (t - 0.48) / 0.24));
+      this.fig(g, x, feet - inK * 10, E.look || {}, { anim: t < 0.42 ? 'run' : 'idle', crouch: inK, t, f: doorX >= E.x ? 1 : -1, alpha: a, seed: 2, scale: 1 - inK * 0.15 }, charDef((E.look || {}).char));
     }
     g.save(); g.globalCompositeOperation = 'lighter';
-    if (t > 0.5 && t < 0.9) this.glow(g, cx, feet - 30, 60, 'rgba(255,250,230,', (1 - (t - 0.5) / 0.4) * 0.7);
     const on = t < 0.75 ? 0 : Math.min(1, (t - 0.75) / 0.15) * (Math.sin(t * 40) > -0.6 || t > 1.1 ? 1 : 0.3) * (t > 3 ? Math.max(0, 1 - (t - 3) / 0.6) : 1);
     if (on > 0) {
       const hx = cx + f * hw, hy = E.slot ? E.sy - 28 : feet - 22, len = 320;
@@ -1590,7 +1633,32 @@ export class Renderer {
     g.beginPath(); g.arc(0, 6, 2.6, 0, 7); g.fill();
     if (on) { g.globalCompositeOperation = 'lighter'; this.glow(g, 0, 6, tu.st === 'scan' ? 10 : 18, 'rgba(255,70,40,', 0.6); }
     else if (Math.floor(t * 9 + tu.id) % 7 === 0) { g.fillStyle = '#9fe8ff'; g.fillRect(-6 + Math.random() * 12, 4 + Math.random() * 8, 2, 2); }
+    // v2.22: three armour plates on the dome; each hit knocks one off
+    const TP = [[-12, 1, 6, 8], [6, 1, 6, 8], [-5, 12, 10, 4]];
+    const keep = on ? Math.max(0, Math.min(3, tu.hp ?? 3)) : 0;
+    if (tu._hp0 != null && on && keep < tu._hp0) for (let i = keep; i < tu._hp0; i++) this.addDebris(tu.x + TP[i][0] + 3, tu.y + TP[i][1] + 3, '#3a404d', TP[i][2], TP[i][3]);
+    tu._hp0 = keep;
+    for (let i = 0; i < 3; i++) {
+      const [px, py, pw, ph] = TP[i];
+      if (i < keep) { g.globalCompositeOperation = 'source-over'; g.fillStyle = '#3f4552'; g.strokeStyle = '#06070a'; g.lineWidth = 1.4; g.fillRect(px, py, pw, ph); g.strokeRect(px, py, pw, ph); g.fillStyle = 'rgba(255,255,255,0.16)'; g.fillRect(px + 1, py + 1, pw - 2, 1); }
+      else if (on) { g.globalCompositeOperation = 'source-over'; g.fillStyle = '#121419'; g.fillRect(px + 1, py + 1, pw - 2, ph - 2); if (Math.sin(t * 11 + i * 2 + tu.id) > 0.92) { g.fillStyle = '#fff3a0'; g.fillRect(px + pw / 2 - 1, py + ph / 2 - 1, 2.2, 2.2); } }
+    }
     g.restore();
+  }
+  // v2.22: armour plates knocked off robots tumble to the ground and fade
+  addDebris(x, y, col, w, h) { (this.debris = this.debris || []).push({ x, y, vx: (Math.random() - 0.5) * 120, vy: -120 - Math.random() * 80, r: 0, vr: (Math.random() - 0.5) * 14, t: 0, col, w, h }); if (this.debris.length > 40) this.debris.shift(); }
+  drawDebris(g, game) {
+    const D = this.debris; if (!D || !D.length) return;
+    const now = this.t, dt = Math.min(0.05, Math.max(0, now - (this._debT ?? now))); this._debT = now;
+    const w = game.world;
+    for (let i = D.length - 1; i >= 0; i--) {
+      const p = D[i]; p.t += dt;
+      if (!p.rest) { p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; const gy = w && w.groundBelow ? w.groundBelow(p.x, p.y - 4) : null; if (gy != null && p.y >= gy - 1 && p.vy > 0) { if (Math.abs(p.vy) > 160) { p.vy *= -0.3; p.vx *= 0.5; p.vr *= 0.5; } else { p.y = gy - 1; p.rest = 1; } } }
+      if (p.t > 6) { D.splice(i, 1); continue; }
+      g.save(); g.globalAlpha = Math.min(1, (6 - p.t) / 1.5); g.translate(p.x, p.y); g.rotate(p.rest ? Math.round(p.r / Math.PI) * Math.PI : p.r);
+      g.fillStyle = p.col; g.strokeStyle = '#0b0d12'; g.lineWidth = 1.2; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.strokeRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      g.restore();
+    }
   }
 
   impact(g, fx) {
@@ -2646,34 +2714,49 @@ export class Renderer {
       const zs = w.rooms.filter((r) => zone.has(r.id) && seenRoom(r.id));
       const x0 = Math.min(...zs.map((r) => r.gx)), y0 = Math.min(...zs.map((r) => r.gy)), x1 = Math.max(...zs.map((r) => r.gx + r.w)), y1 = Math.max(...zs.map((r) => r.gy + r.h));
       fx = x0 * TILE; fy = y0 * TILE; fw = (x1 - x0) * TILE; fh = (y1 - y0) * TILE;
+    } else {
+      // v2.22: the whole map fits the places you have found, so it fills the screen instead of a thin strip
+      const zs = w.rooms.filter((r) => seenRoom(r.id));
+      if (zs.length) { const x0 = Math.min(...zs.map((r) => r.gx)), y0 = Math.min(...zs.map((r) => r.gy)), x1 = Math.max(...zs.map((r) => r.gx + r.w)), y1 = Math.max(...zs.map((r) => r.gy + r.h)); fx = (x0 - 4) * TILE; fy = (y0 - 6) * TILE; fw = (x1 - x0 + 8) * TILE; fh = (y1 - y0 + 10) * TILE; }
     }
     const sc = Math.min((aw - 30) / fw, (ah - 30) / fh, zone ? 1.05 : 0.62);
-    const ox = ax + aw / 2 - (fx + fw / 2) * sc, oy = ay + ah / 2 - (fy + fh / 2) * sc;
+    // v2.22: a long, flat map (like Free Roam) is stretched up to 3x in height so its places are big enough to read
+    const scY = zone ? sc : Math.min((ah - 30) / fh, sc * 3, Math.max(sc, 0.62));
+    const ox = ax + aw / 2 - (fx + fw / 2) * sc, oy = ay + ah / 2 - (fy + fh / 2) * scY;
     const shown = (id) => (zone ? zone.has(id) && seenRoom(id) : seenRoom(id));
     g.save(); g.beginPath(); g.rect(ax, ay, aw, ah); g.clip();
+    // v2.22: room names step aside so they never sit on top of each other
+    const placed = [], label = (txt, x, y, align) => {
+      const tw = g.measureText(txt).width, x0 = align === 'center' ? x - tw / 2 : x;
+      for (const dy of [0, 11, -11, 22, -22]) { const r0 = { x: x0 - 2, y: y + dy - 9, w: tw + 4, h: 11 }; if (placed.some((q) => q.x < r0.x + r0.w && r0.x < q.x + q.w && q.y < r0.y + r0.h && r0.y < q.y + q.h)) continue; placed.push(r0); g.textAlign = align; g.fillText(txt, x, y + dy); g.textAlign = 'left'; return; }
+    };
     // explored rooms only, everything else stays dark
     for (const r of w.rooms) {
       if (!shown(r.id)) continue;
-      const x = ox + r.gx * TILE * sc, y = oy + r.gy * TILE * sc, rw = r.w * TILE * sc, rh = r.h * TILE * sc;
+      const x = ox + r.gx * TILE * sc, y = oy + r.gy * TILE * scY, rw = r.w * TILE * sc, rh = r.h * TILE * scY;
       const cur = here && here.id === r.id;
       g.fillStyle = cur ? 'rgba(255,200,61,0.12)' : 'rgba(150,160,180,0.1)'; g.fillRect(x + 1, y + 1, rw - 2, rh - 2);
       // the floors and walls of the room, in thin lines
       g.fillStyle = cur ? 'rgba(255,214,120,0.55)' : 'rgba(210,216,228,0.3)';
       const segs = this.floorSegs(w, r);
-      for (const [tx, ty, n] of segs) g.fillRect(ox + tx * TILE * sc, oy + ty * TILE * sc, Math.max(1, n * TILE * sc), Math.max(1, TILE * sc * 0.35));
+      for (const [tx, ty, n] of segs) g.fillRect(ox + tx * TILE * sc, oy + ty * TILE * scY, Math.max(1, n * TILE * sc), Math.max(1, TILE * sc * 0.35));
       g.strokeStyle = cur ? 'rgba(255,200,61,0.9)' : 'rgba(244,234,214,0.22)'; g.lineWidth = 1; g.strokeRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
       if (rw > 50) {
         g.font = '700 9.5px PopT'; g.textAlign = 'left'; g.fillStyle = cur ? '#ffc83d' : 'rgba(244,234,214,0.6)';
-        let nm = r.name; while (nm.length > 3 && g.measureText(nm).width > rw - 12) nm = nm.slice(0, -2) + '.';
-        g.fillText(nm, x + 6, y + 13);
+        let nm = r.name.replace(/^Metro: /, ''); while (nm.length > 3 && g.measureText(nm).width > rw - 12) nm = nm.slice(0, -2) + '.';
+        label(nm, x + 6, y + 13, 'left');
+      } else if (!zone) {
+        // v2.22: small places get their name above them instead of none at all
+        g.font = '700 8.5px PopT'; g.textAlign = 'center'; g.fillStyle = cur ? '#ffc83d' : 'rgba(244,234,214,0.5)';
+        label(r.name.replace(/^Metro: /, '').split(' (')[0], x + rw / 2, y - 3, 'center');
       }
     }
     // locked doors in rooms you have seen
     for (const d of Object.values(R.doors)) {
       if (d.open || !shown((w.roomAt((d.gx + 0.5) * TILE, (d.gy + 0.5) * TILE) || {}).id)) continue;
-      { const dx = ox + d.gx * TILE * sc - 1, dy = oy + d.gy * TILE * sc, dw = Math.max(3, d.w * TILE * sc), dh = Math.max(3, Math.min(d.h * TILE * sc, 8)); g.fillStyle = 'rgba(255,106,94,0.28)'; g.fillRect(dx, dy, dw, dh); g.strokeStyle = '#ff6a5e'; g.lineWidth = 1.5; g.strokeRect(dx + 0.5, dy + 0.5, dw - 1, dh - 1); }
+      { const dx = ox + d.gx * TILE * sc - 1, dy = oy + d.gy * TILE * scY, dw = Math.max(3, d.w * TILE * sc), dh = Math.max(3, Math.min(d.h * TILE * scY, 8)); g.fillStyle = 'rgba(255,106,94,0.28)'; g.fillRect(dx, dy, dw, dh); g.strokeStyle = '#ff6a5e'; g.lineWidth = 1.5; g.strokeRect(dx + 0.5, dy + 0.5, dw - 1, dh - 1); }
     }
-    for (const gt of R.gates) { if (!shown((w.roomAt((gt.gx + 0.5) * TILE, (gt.gy + 0.5) * TILE) || {}).id)) continue; const x = ox + gt.gx * TILE * sc, y = oy + gt.gy * TILE * sc, hh = gt.h * TILE * sc; g.fillStyle = '#ff6a5e'; for (let yy = 0; yy < hh; yy += 5) g.fillRect(x - 2, y + yy, 4, 2.5); }
+    for (const gt of R.gates) { if (!shown((w.roomAt((gt.gx + 0.5) * TILE, (gt.gy + 0.5) * TILE) || {}).id)) continue; const x = ox + gt.gx * TILE * sc, y = oy + gt.gy * TILE * scY, hh = gt.h * TILE * scY; g.fillStyle = '#ff6a5e'; for (let yy = 0; yy < hh; yy += 5) g.fillRect(x - 2, y + yy, 4, 2.5); }
     // doors you have walked through: both ends seen
     for (const pt of w.portals || []) {
       if (pt.id.endsWith('b')) continue;
@@ -2682,7 +2765,7 @@ export class Renderer {
         // one area only: mark each door in it, and name where it leads once you have been there
         for (const [tx, ty, r0, r1] of [[pt.tx, pt.ty, ra, rb], [pt.to.tx, pt.to.ty, rb, ra]]) {
           if (!r0 || !shown(r0.id)) continue;
-          const x = ox + (tx + 0.5) * TILE * sc, y = oy + (ty - 1) * TILE * sc;
+          const x = ox + (tx + 0.5) * TILE * sc, y = oy + (ty - 1) * TILE * scY;
           g.fillStyle = '#f4ead6'; g.fillRect(x - 3, y - 6, 6, 10);
           g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(244,234,214,0.6)';
           g.fillText(r1 && seenRoom(r1.id) ? r1.name : 'DOOR', x, y - 10); g.textAlign = 'left';
@@ -2690,42 +2773,42 @@ export class Renderer {
         continue;
       }
       if (!(ra && rb && shown(ra.id) && shown(rb.id))) continue;
-      const x1 = ox + (pt.tx + 0.5) * TILE * sc, y1 = oy + (pt.ty - 1) * TILE * sc, x2 = ox + (pt.to.tx + 0.5) * TILE * sc, y2 = oy + (pt.to.ty - 1) * TILE * sc;
+      const x1 = ox + (pt.tx + 0.5) * TILE * sc, y1 = oy + (pt.ty - 1) * TILE * scY, x2 = ox + (pt.to.tx + 0.5) * TILE * sc, y2 = oy + (pt.to.ty - 1) * TILE * scY;
       g.save(); g.setLineDash([3, 4]); g.strokeStyle = 'rgba(244,234,214,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x1, y1); g.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - 24, x2, y2); g.stroke(); g.restore();
       for (const [x, y] of [[x1, y1], [x2, y2]]) { g.fillStyle = '#f4ead6'; g.fillRect(x - 2, y - 4, 4, 7); }
     }
     // extract points you have already found
     for (const e of R.exits || [R.exit]) {
       if (!shown((w.roomAt((e.gx + 0.5) * TILE, (e.gy + 0.5) * TILE) || {}).id)) continue;
-      const x = ox + (e.gx + e.w / 2) * TILE * sc, yb = oy + (e.gy + e.h) * TILE * sc - 14;
+      const x = ox + (e.gx + e.w / 2) * TILE * sc, yb = oy + (e.gy + e.h) * TILE * scY - 14;
       g.font = '700 9.5px PopT'; const tw = g.measureText('EXTRACT').width + 12;
       g.fillStyle = R.exitOpen ? '#5dff7a' : 'rgba(244,234,214,0.35)'; g.fillRect(x - tw / 2, yb, tw, 13);
       g.fillStyle = '#07080b'; g.textAlign = 'center'; g.fillText('EXTRACT', x, yb + 10);
     }
     // v2.15: camps and hiding spots you have seen
-    for (const c of R.camps || []) if (R.seenCamp && R.seenCamp[c.id]) this.mapCamp(g, ox + c.x * sc, oy + c.y * sc - 6, c.open);
-    for (const c of R.closets || []) if (R.seenHide && R.seenHide[c.id]) this.mapHide(g, ox + c.x * sc, oy + c.y * sc - 5);
+    for (const c of R.camps || []) if (R.seenCamp && R.seenCamp[c.id]) this.mapCamp(g, ox + c.x * sc, oy + c.y * scY - 6, c.open);
+    for (const c of R.closets || []) if (R.seenHide && R.seenHide[c.id]) this.mapHide(g, ox + c.x * sc, oy + c.y * scY - 5);
     // v2.15: repair spots in rooms you have seen, and parts you have spotted
     if (!R.free) {
       for (const sl of Object.values(R.slots)) {
         if (!shown((w.roomAt((sl.gx + 0.5) * TILE, (sl.gy + 0.5) * TILE) || {}).id)) continue;
-        const x = ox + (sl.gx + sl.w / 2) * TILE * sc, y = oy + sl.gy * TILE * sc - 4, done = sl.filled.length >= sl.needs.length;
+        const x = ox + (sl.gx + sl.w / 2) * TILE * sc, y = oy + sl.gy * TILE * scY - 4, done = sl.filled.length >= sl.needs.length;
         g.fillStyle = done ? '#5dff7a' : '#ffc83d'; g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y - 4); g.lineTo(x + 4, y + 4); g.lineTo(x - 4, y + 4); g.closePath(); g.fill();
         g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = done ? '#5dff7a' : '#ffe08a'; g.fillText(sl.label, x, y - 8); g.textAlign = 'left';
       }
       for (const it of R.items) {
         if (it.carrier || !(R.seenIt && R.seenIt[it.id])) continue;
-        const x = ox + it.x * sc, y = oy + it.y * sc - 3, pulse = 3 + Math.sin(t * 5) * 0.8;
+        const x = ox + it.x * sc, y = oy + it.y * scY - 3, pulse = 3 + Math.sin(t * 5) * 0.8;
         g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(x, y, pulse, 0, 7); g.fill();
         g.font = '600 8.5px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,224,138,0.9)'; g.fillText(ITEMS[it.kind] ? ITEMS[it.kind].name : '', x, y - 7); g.textAlign = 'left';
       }
     }
     // squad and you
     for (const p of game.players.values()) if (p.seen && !p.dib && p.rm === 'round' && !p.out && (!zone || shown((w.roomAt(p.rx + p.w / 2, p.ry + p.h / 2) || {}).id))) {
-      const x = ox + (p.rx + p.w / 2) * sc, y = oy + (p.ry + p.h / 2) * sc;
+      const x = ox + (p.rx + p.w / 2) * sc, y = oy + (p.ry + p.h / 2) * scY;
       g.fillStyle = '#7fe3ff'; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 5, y); g.lineTo(x, y + 5); g.lineTo(x - 5, y); g.closePath(); g.fill();
     }
-    const b = m.body, px = ox + (b.x + b.w / 2) * sc, pyy = oy + (b.y + b.h / 2) * sc, f = b.facing || 1, ring = (t * 1.2) % 1;
+    const b = m.body, px = ox + (b.x + b.w / 2) * sc, pyy = oy + (b.y + b.h / 2) * scY, f = b.facing || 1, ring = (t * 1.2) % 1;
     g.strokeStyle = `rgba(255,157,61,${1 - ring})`; g.lineWidth = 1.5; g.beginPath(); g.arc(px, pyy, 6 + ring * 18, 0, 7); g.stroke();
     g.strokeStyle = 'rgba(255,157,61,0.25)'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, ay); g.lineTo(px, ay + ah); g.moveTo(ax, pyy); g.lineTo(ax + aw, pyy); g.stroke();
     g.fillStyle = '#ff9d3d'; g.beginPath(); g.moveTo(px + 8 * f, pyy); g.lineTo(px - 5 * f, pyy - 6); g.lineTo(px - 2 * f, pyy); g.lineTo(px - 5 * f, pyy + 6); g.closePath(); g.fill();
