@@ -8,7 +8,7 @@ import * as A from './art.js';
 import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
 import { kitOf, rarityOf, kitItem } from './kit.js';
-import { rarCd } from './game.js';
+import { rarCd, LURE_COST as LURE_COST_R } from './game.js';
 import { DECOR, decorById, drawDecor } from './decor.js';
 import { DEALERS, dealerById, PRISONERS, PRISON_LINES } from './dealers.js';
 
@@ -1818,7 +1818,19 @@ export class Renderer {
     g.textAlign = 'center';
     // v2.19: no status words: your own whisper from inside the hiding spot
     g.font = 'italic 15px PopT'; g.fillStyle = col; g.fillText(close ? '"He\'s right there. Don\'t breathe."' : near ? '"Footsteps... stay still."' : '"Okay. Nobody saw me."', VW / 2, y + 23);
-    g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.fillText(close || near ? 'Wait for him to pass' : 'Move or press E to get out', VW / 2, y + 41);
+    g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.fillText(close || near ? 'Wait for him to pass, or throw a lure to pull him away' : 'Stay as long as you like', VW / 2, y + 41);
+    // v2.21: the controls while hidden, and an arrow for the side your lure goes out of
+    const f = b.facing || 1, ay = VH / 2, ax = VW / 2 + f * 170, pulse = 0.55 + 0.45 * Math.sin(t * 4);
+    g.save(); g.globalAlpha = m.hideTossT > 0 ? 1 : 0.5 + pulse * 0.35; g.fillStyle = m.hideTossT > 0 ? '#ffc83d' : 'rgba(244,234,214,0.85)'; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(ax + f * 22, ay); g.lineTo(ax - f * 4, ay - 14); g.lineTo(ax - f * 4, ay - 6); g.lineTo(ax - f * 24, ay - 6); g.lineTo(ax - f * 24, ay + 6); g.lineTo(ax - f * 4, ay + 6); g.lineTo(ax - f * 4, ay + 14); g.closePath(); g.fill(); g.stroke(); g.restore();
+    const keys = this.touch ? [['STICK', 'pick a side'], ['THROW', `lure (${LURE_COST_R} scrap)`], ['USE', 'get out']] : [['A / D', 'pick a side'], ['T', `throw a lure (${LURE_COST_R} scrap)`], ['E / SPACE', 'get out']];
+    g.font = '700 11px PopT'; const parts = keys.map(([k, v]) => ({ k, v, wk: g.measureText(k).width + 12, wv: 0 })); g.font = '600 12px PopT'; parts.forEach((q) => { q.wv = g.measureText(q.v).width; });
+    const tw = parts.reduce((n, q) => n + q.wk + 6 + q.wv + 18, -18); let kx = VW / 2 - tw / 2; const ky = y - 30;
+    g.fillStyle = 'rgba(8,10,14,0.72)'; g.fillRect(kx - 10, ky - 16, tw + 20, 26);
+    for (const q of parts) {
+      g.fillStyle = 'rgba(242,237,226,0.92)'; g.fillRect(kx, ky - 11, q.wk, 16); g.font = '700 11px PopT'; g.fillStyle = '#0c0e13'; g.textAlign = 'left'; g.fillText(q.k, kx + 6, ky + 1.5);
+      g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)'; g.fillText(q.v, kx + q.wk + 6, ky + 1.5); kx += q.wk + 6 + q.wv + 18;
+    }
     g.textAlign = 'left';
   }
 

@@ -25,7 +25,7 @@ export const TUTORIAL = [
   { k: 'toss', title: 'Throw scrap', text: 'Press T to throw a piece of scrap.', touch: 'Tap Throw.', why: 'The noise pulls soldiers and the Enforcer away. In a raid each throw costs 10 scrap.' },
   { k: 'gadget', title: 'Gadget', text: 'Press G to use your gadget.', touch: 'Tap Gadget.', why: 'Grenades hit everyone in the blast. Foods are gadgets too: using one gives you hearts back.' },
   { k: 'read', title: 'Lasers', text: 'Red beams set off an alarm. Jump the low ones and crouch under the high ones.', why: 'You can also smash a laser post with your weapon.' },
-  { k: 'read', title: 'Hiding', text: 'Hide in a dumpster, wardrobe or shed. Anyone who sees you get in will pull you out.', why: 'Break their line of sight first. The Enforcer catches you when you are low on hearts.' },
+  { k: 'read', title: 'Hiding', text: 'Hide in a dumpster, wardrobe or shed. Anyone who sees you get in will pull you out.', touch: 'Hide in a dumpster, wardrobe or shed. Anyone who sees you get in will pull you out.', why: 'Moving keeps you inside. Pick a side and throw a lure out to pull them away, then get out.' },
   { k: 'read', title: 'Prisoners', text: 'A guard carries the cage key. People you free head for the exit and hide.', why: 'Give them scrap and they build a camouflage cover there that soldiers walk past.' },
   { k: 'read', title: 'Raid', text: 'Find the parts on your list, bring them where they go, then reach the way out.', why: 'Tab opens the map and M your inventory. Pick a difficulty on the home screen, then take the mission door.' },
 ];
@@ -1333,9 +1333,14 @@ export class Game {
     }
     if (m.floorT > 0) { m.floorT -= dt; b.vx *= 0.8; stepBody(b, {}, w, dt, {}, []); m.anim = 'down'; return; }
     // hiding in a closet
+    // v2.21: moving no longer gets you out. Left and right pick which way you'd throw, T throws a lure from inside,
+    // and E or Space gets you out
     if (m.hidden !== null) {
       m.anim = 'hide';
-      if (p.use || p.jump || p.left || p.right || p.attack) { m.hidden = null; sfx('hide'); m.invuln = 0.3; }
+      if (h.left && !h.right) b.facing = -1; else if (h.right && !h.left) b.facing = 1;
+      m.tossCd = Math.max(0, (m.tossCd || 0) - dt); m.hideTossT = Math.max(0, (m.hideTossT || 0) - dt);
+      if (p.toss && !m.isDiboy && typeof m.hidden === 'number') this.hideLure(b);
+      else if (p.use || p.jump) { m.hidden = null; sfx('hide'); m.invuln = 0.3; }
       return;
     }
 
@@ -1443,17 +1448,7 @@ export class Game {
       }
     }
     m.tossCd = Math.max(0, (m.tossCd || 0) - dt);
-    if (p.toss && !m.isDiboy) {
-      // v2.15: a lure costs 10 scrap
-      if (this.scene !== 'hq' && !((this.sv.scraps | 0) >= LURE_COST)) { sfx('deny'); this.toast(`A lure costs ${LURE_COST} scrap. You have ${this.sv.scraps | 0}.`); }
-      else if (m.tossCd <= 0) {
-        m.tossCd = 0.5; if (this.scene !== 'hq') { this.sv.scraps -= LURE_COST; m.scrapSpent = (m.scrapSpent || 0) + LURE_COST; this.spendPop = (this.spendPop || 0) + LURE_COST; save(); }
-        const up = h.up && !h.left && !h.right;
-        const vx = up ? b.facing * 120 : b.facing * 420 + b.vx * 0.3, vy = up ? -640 : -360;
-        sfx('toss'); this.tutFlag('toss');
-        if (this.scene === 'hq') this.localProj(b, vx, vy, 'bit'); else this.req({ k: 'toss', vx, vy });
-      }
-    }
+    if (p.toss && !m.isDiboy) this.tossLure(b, h);
     if (p.drop && m.carry) { this.dropCarry(); }
     // context interaction
     this.interact(dt, h, p);
@@ -1911,6 +1906,24 @@ export class Game {
       ] },
       { say: 'Not today.', reply: 'Suit yourself. I will not wait around forever.' },
     ] });
+  }
+  // throw a lure (a piece of scrap). v2.15: a lure costs 10 scrap in a raid
+  tossLure(b, h = {}) {
+    const m = this.me;
+    if (this.scene !== 'hq' && !((this.sv.scraps | 0) >= LURE_COST)) { sfx('deny'); this.voice([`I need ${LURE_COST} scrap to throw a lure.`]); return false; }
+    if (m.tossCd > 0) return false;
+    m.tossCd = 0.5; if (this.scene !== 'hq') { this.sv.scraps -= LURE_COST; m.scrapSpent = (m.scrapSpent || 0) + LURE_COST; this.spendPop = (this.spendPop || 0) + LURE_COST; save(); }
+    const up = h.up && !h.left && !h.right;
+    const vx = up ? b.facing * 120 : b.facing * 420 + b.vx * 0.3, vy = up ? -640 : -360;
+    sfx('toss'); this.tutFlag('toss');
+    if (this.scene === 'hq') this.localProj(b, vx, vy, 'bit'); else this.req({ k: 'toss', vx, vy });
+    return true;
+  }
+  // v2.21: a lure thrown from inside a hiding spot, out the side you are facing, a bit further so it pulls them away
+  hideLure(b) {
+    const m = this.me; if (m.tossCd > 0) return;
+    const sb = { ...b, vx: 0 };
+    if (this.tossLure(sb, {})) { m.hideTossT = 0.5; this.R && (this.R.hideLures = (this.R.hideLures || 0) + 1); }
   }
   // v2.19: the nearest way out to a spot, found or not (the same on every machine)
   exitNear(x0, y0) {

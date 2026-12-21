@@ -1,9 +1,19 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.20.0';
-export const VERSION_LABEL = 'v2.20';
+export const VERSION = '2.21.0';
+export const VERSION_LABEL = 'v2.21';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.21.0', date: '2026-12-21', title: 'Sit Tight',
+    summary: 'Moving no longer pops you out of a hiding spot. Pick a side and throw a lure out from inside to pull them away, then make your escape.',
+    items: [
+      'Moving left or right while hidden keeps you hidden and picks the side you face',
+      'Press T (or Throw on touch) while hidden to throw a lure out of that side for 10 scrap. You stay hidden',
+      'E or Space gets you out of a hiding spot. A swing no longer pops you out either',
+      'An arrow shows which side your lure will go, with the keys shown under it',
+    ],
+  },
   {
     version: '2.20.0', date: '2026-12-21', title: 'Open City',
     summary: 'Free Roam now opens as soon as you escape Chapter 1, not after the whole campaign.',
