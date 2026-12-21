@@ -1458,3 +1458,7 @@ html, body, #ui { font-synthesis: none; }
 .tutbar .tskip:hover .tsk1 { background: rgba(28,30,38,.95); color: #fff; }
 .tutbar .tskip:hover .tsk2 { transform: translateX(2px); }
 .tutbar .tskip:active { transform: translateY(1px); }
+/* v2.19.1: keep the Next raid card under the top bar now that it holds the difficulty picker */
+.home .hraid .ncart, .home .hraid .nccv { height: 64px !important; }
+.home .hddesc { min-height: 0; font-size: 11px; }
+.home .hdiff { padding-bottom: 6px; }
