@@ -41,7 +41,7 @@ export const CHAPTERS = [
     slots: [{ id: 's_car', room: 'H1', x: 12, y: 15, w: 5, needs: ['battery', 'gascan', 'carkeys'], label: 'My Car', art: 'car' }],
     exit: { room: 'H1', x: 10, y: 10, w: 10, h: 5, label: 'Get in my car!', fx: 'VROOM' },
     drones: [['H2', 30, 4], ['H4', 15, 4]],
-    grunts: [['H3', 17, 15], ['H5', 20, 10]],
+    grunts: [['H3', 17, 15], ['H5', 20, 10], ['H2', 30, 15]],
     pickups: [['juice', 'H2', 10, 15], ['juice', 'H5', 26, 15], ['corks', 'H3', 12, 15], ['grenade', 'H2', 33, 8], ['grenade', 'H4', 15, 15]],
   },
   {
@@ -67,7 +67,7 @@ export const CHAPTERS = [
     ],
     exit: { room: 'HS3', x: 19, y: 26, w: 10, h: 6, label: "Get in Stan's van!", fx: 'VROOM' },
     drones: [['S1', 15, 4], ['HS1', 15, 4]],
-    grunts: [['BS', 50, 15], ['HS2', 17, 15]],
+    grunts: [['BS', 50, 15], ['HS2', 17, 15], ['BS', 31, 15]],
     pickups: [['juice', 'HS2', 22, 12], ['juice', 'HS2', 6, 9], ['corks', 'HS1', 26, 9], ['grenade', 'BS', 10, 15], ['grenade', 'HS3', 6, 28]],
   },
   {
@@ -85,14 +85,14 @@ export const CHAPTERS = [
       { id: 'd_card', room: 'Y4', x: 8, y: 28, w: 1, h: 4, needs: 'keycard', label: 'Keycard Door' },
     ],
     keypads: [{ id: 'k_pad', room: 'Y2', x: 6, y: 15, opens: 'd_hangar' }],
-    notes: [{ id: 'n_pass', room: 'Y3', x: 32, y: 6 }],
+    notes: [{ id: 'n_pass', room: 'Y3', x: 32, y: 6 }, { id: 'n_pass2', room: 'Y1', x: 3, y: 12 }],
     slots: [
       { id: 's_radio', room: 'Y4', x: 19, y: 6, w: 2, needs: ['antenna'], label: 'Radio', art: 'radio' },
       { id: 's_gen', room: 'Y4', x: 24, y: 6, w: 2, needs: ['cell'], label: 'Generator', art: 'generator' },
     ],
     exit: { room: 'Y4', x: 18, y: 0, w: 10, h: 6, label: 'Grab the rescue rope!', fx: 'WHUP WHUP' },
     drones: [['Y1', 6, 5], ['Y1', 24, 5], ['Y2', 22, 5], ['Y3', 25, 4], ['Y3', 45, 5], ['Y4', 4, 8]],
-    grunts: [['Y3', 50, 11], ['Y1', 15, 15]],
+    grunts: [['Y3', 50, 11], ['Y1', 15, 15], ['Y2', 20, 15]],
     pickups: [['juice', 'Y1', 5, 12], ['juice', 'Y3', 22, 10], ['corks', 'Y2', 12, 11], ['grenade', 'Y3', 50, 11], ['grenade', 'Y4', 3, 32]],
   },
   {
@@ -112,7 +112,7 @@ export const CHAPTERS = [
     ],
     exit: { room: 'T4', x: 15, y: 0, w: 5, h: 4, label: 'Climb out the roof hatch!', fx: 'CLANG' },
     drones: [['T2', 18, 20], ['T2', 10, 10], ['T3', 20, 25], ['T3', 8, 16], ['T4', 12, 3]],
-    grunts: [['T1', 20, 15], ['T1', 22, 10]],
+    grunts: [['T1', 20, 15], ['T1', 22, 10], ['T3', 5, 28]],
     pickups: [['juice', 'T1', 16, 7], ['juice', 'T2', 15, 16], ['corks', 'T1', 9, 11], ['grenade', 'T2', 9, 20], ['grenade', 'T3', 16, 19]],
   },
 ];

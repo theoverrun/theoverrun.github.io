@@ -547,6 +547,10 @@ export class Renderer {
     for (const c of R.closets) {
       if (!inView(c.x, c.y)) continue;
       this.closet(g, c, game.me.hidden === c.id || [...game.players.values()].some((p) => p.hd === c.id));
+      // v2.16: someone just yanked it open: the lid swings up and the inside shows dark for a moment
+      if (c.openT > 0) { const k = Math.min(1, c.openT / 0.3), W0 = c.kind === 'dumpster' ? 76 : c.kind === 'shed' ? 60 : 34, H0 = c.kind === 'dumpster' ? 46 : 70;
+        g.save(); g.translate(c.x, c.y); g.fillStyle = 'rgba(6,5,10,0.85)'; g.fillRect(-W0 / 2 + 4, -H0 + 4, W0 - 8, H0 * 0.45);
+        g.translate(-W0 / 2, -H0); g.rotate(-1.1 * k); g.fillStyle = '#2a2d33'; g.fillRect(0, -6, W0, 6); g.lineWidth = 2.5; g.strokeStyle = INK; g.strokeRect(0, -6, W0, 6); g.restore(); }
     }
     // grapple anchors
     for (const a of R.anchors) if (inView(a.x, a.y)) this.anchor(g, a.x, a.y, game.me.abil && game.me.abil.grapple);
@@ -824,9 +828,7 @@ export class Renderer {
       if (gr.radioAt) { g.save(); g.translate(gr.radioAt.x, gr.radioAt.y - 4); g.fillStyle = '#2b2f36'; g.strokeStyle = '#0a0a0c'; g.lineWidth = 1.3; g.beginPath(); g.rect(-3.5, -4, 7, 8); g.fill(); g.stroke(); g.beginPath(); g.moveTo(2, -4); g.lineTo(2, -11); g.stroke(); g.fillStyle = (t * 2) % 1 < 0.5 ? '#ff4a3a' : '#5a1a14'; g.fillRect(-2, -2.5, 2, 2); g.restore(); }
       if (gr.ko > 0) {
         this.fig(g, x, feet, {}, { anim: 'down', t, f: gr.f, red: true, soldier: true, seed: gr.id, noRacket: true }); this.stars(g, x, feet - 30);
-        // v2.15: a ring like the drones' shows how long until he gets back up
-        const kk = 1 - gr.ko / (gr.koMax || 40), soon = gr.ko < 6;
-        this.after(g, (gg) => this.ring(gg, x, feet - 46, kk, soon ? '#ff6a5e' : '#ffc83d', String(Math.ceil(gr.ko)), 0.92));
+        // v2.16: no wake-up ring over knocked-out soldiers (fimi asked)
         continue;
       }
       const hitk = gr.fl > 0 ? Math.min(1, gr.fl / 0.12) : 0;
@@ -834,7 +836,7 @@ export class Renderer {
       const gdx = gr._lx == null ? 0 : gr.rx - gr._lx; gr._lx = gr.rx;
       gr._spd = (gr._spd || 0) * 0.8 + Math.abs(gdx) / Math.max(1 / 120, this._dt || 1 / 60) * 0.2;
       const moving = gr._spd > 18, ganim = hitk ? 'stun' : gr.helpT > 0 && gr.help != null ? 'hide' : moving ? 'run' : 'idle';
-      this.fig(g, x - gr.f * 4 * hitk, feet, {}, { anim: ganim, walk: moving && gr._spd <= 80, t: (moving ? t * (gr._spd > 80 ? 1 : 0.62) : t) + gr.id, f: gr.f, vx: moving ? gr.f * gr._spd : 0, red: true, soldier: true, rifle: !gr.gunAt, chase: gr.aim, noRacket: true, seed: gr.id, flash: gr.fl > 0.06 ? 1 : 0, hurt: hitk > 0 });
+      this.fig(g, x - gr.f * 4 * hitk, feet, {}, { anim: ganim, walk: moving && gr._spd <= 80, t: (moving ? t * (gr._spd > 80 ? 1 : 0.62) : t) + gr.id, f: gr.f, vx: moving ? gr.f * gr._spd : 0, red: true, soldier: true, rifle: !gr.gunAt && !gr.cuff, carry: !!gr.cuff, chase: gr.cuff ? 0 : gr.aim, noRacket: true, seed: gr.id, flash: gr.fl > 0.06 ? 1 : 0, hurt: hitk > 0 });
       if (gr.type === 'shield') this.riotShield(g, x + gr.f * 13, feet - 26, gr.f, gr.guardT > 0);
       if ((gr.hp ?? 3) < 3) this.pips(g, x, feet - 64, gr.hp, 3);
       // the gun
@@ -936,7 +938,11 @@ export class Renderer {
       } else {
         if (b.grapple) { g.strokeStyle = INK; g.lineWidth = 3.5; g.beginPath(); g.moveTo(x, b.y + 14); g.lineTo(b.grapple.x, b.grapple.y); g.stroke(); g.strokeStyle = '#c9a26b'; g.lineWidth = 1.8; g.beginPath(); g.moveTo(x, b.y + 14); g.lineTo(b.grapple.x, b.grapple.y); g.stroke(); }
         if (b.dashT > 0) { for (let k = 1; k <= 3; k++) { this.fig(g, x - b.facing * k * 16, feet, m.look, { anim: 'dash', t, f: b.facing, alpha: 0.18 / k, noShadow: true, noRacket: true }, cd); } }
-        this.fig(g, x, feet, m.look, { anim: m.downed ? 'down' : m.anim, t, f: b.facing, swing: m.swingT > 0 ? m.swingT / 0.22 : 0, dir: m.swingDir, shoot: m.shootT > 0 ? m.shootT / 0.24 : 0, shootUp: !!m.shootUp, carry: !!m.carry, gun: !!(m.look && m.look.gun && m.look.gun !== 'none'), alpha: blink ? 0.35 : 1, land: 0 }, cd);
+        const crK = m.crouch && !m.downed; if (crK) { g.save(); g.translate(x, feet); g.scale(1.06, 0.72); g.translate(-x, -feet); }
+        this.fig(g, x, feet, m.look, { anim: m.downed ? 'down' : m.anim, walk: crK && m.anim === 'run', t, f: b.facing, swing: m.swingT > 0 ? m.swingT / 0.22 : 0, dir: m.swingDir, shoot: m.shootT > 0 ? m.shootT / 0.24 : 0, shootUp: !!m.shootUp, carry: !!m.carry, gun: !!(m.look && m.look.gun && m.look.gun !== 'none'), alpha: blink ? 0.35 : 1, land: 0 }, cd);
+        if (crK) g.restore();
+        // v2.16: charge-up meter over your head while you hold a heavy swing
+        if (m.charging > 0.12) { const k = Math.min(1, m.charging / 0.5), full = k >= 1; this.after(g, (gg) => { gg.save(); gg.translate(x, b.y - 18); gg.lineWidth = 4; gg.strokeStyle = 'rgba(0,0,0,0.5)'; gg.beginPath(); gg.arc(0, 0, 9, 0, 7); gg.stroke(); gg.strokeStyle = full ? (Math.floor(t * 12) % 2 ? '#fff3c4' : '#ffc83d') : '#ffc83d'; gg.beginPath(); gg.arc(0, 0, 9, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); gg.stroke(); gg.restore(); }); }
         if (m.carry) A.drawItemIcon(g, m.carry, x, feet - 74 + Math.sin(t * 4) * 2, 0.9, ITEMS[m.carry].color);
         if (m.downed) this.downRing(g, x, feet, { downT: m.downT });
         if (m.reviveT > 0) { g.strokeStyle = '#7fff9a'; g.lineWidth = 5; g.beginPath(); g.arc(x, feet - 70, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, m.reviveT / 1.5)); g.stroke(); }
@@ -1192,17 +1198,22 @@ export class Renderer {
     }
     // prisoners you got out, following you
     for (const p of c.pris) {
-      if (!p.freed || p.safe >= 1 || (p.fade || 0) >= 1 || !inView(p.x, p.y)) continue;
+      if (!p.freed || p.safe >= 1 || (p.fade || 0) >= 1 || p.hid || !inView(p.x, p.y)) continue;
       const pd = PRISONERS[p.n], al = (1 - (p.safe || 0)) * (1 - (p.fade || 0));
       const look = p.role === 'weapon' ? { ...pd.look, tool: p.tool || 'rpin' } : pd.look;
       // v2.15: tied up by a soldier, or down for good
-      const pan = p.dead ? 'down' : p.tied != null ? 'stun' : p.walk > 0 ? 'run' : 'idle';
+      // v2.16: they hop and drop like you do, and walk the same way
+      const air = Math.abs(p.vyv || 0) > 70 && p.tied == null && !p.dead ? (p.vyv < 0 ? 'jump' : 'fall') : null;
+      const pan = p.dead ? 'down' : air || (p.walk > 0 ? 'run' : 'idle');
       this.fig(g, p.x, p.y, look, { anim: pan, t: t + p.k * 0.7, f: p.f || 1, noRacket: p.role !== 'weapon' || p.tied != null, swing: p.swing > 0 ? p.swing / 0.3 : 0, alpha: al, flash: p.fl > 0 ? 1 : 0, hurt: p.fl > 0 }, pd.cd);
-      if (p.tied != null && !p.dead) { g.save(); g.strokeStyle = '#c9a46a'; g.lineWidth = 2.2; for (const yy of [p.y - 26, p.y - 18]) { g.beginPath(); g.moveTo(p.x - 9, yy); g.lineTo(p.x + 9, yy + 2); g.stroke(); } g.restore(); }
+      // v2.16: steel cuffs at the wrists, behind the back
+      if (p.tied != null && !p.dead) { const bx = p.x - (p.f || 1) * 6, by = p.y - 22; g.save(); g.strokeStyle = '#c8ccd4'; g.lineWidth = 1.8; g.beginPath(); g.arc(bx - 2, by, 2.4, 0, 7); g.stroke(); g.beginPath(); g.arc(bx + 2.5, by + 1, 2.4, 0, 7); g.stroke(); g.strokeStyle = '#8a9099'; g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + 0.6, by + 0.6); g.stroke(); if (p.tied > 0) { g.globalAlpha = 0.8; g.fillStyle = '#ffffff'; g.beginPath(); g.arc(bx, by, 4 + (1.4 - p.tied) * 3, 0, 7); g.fill(); } g.restore(); }
       this.after(g, (gg) => {
         gg.save(); gg.globalAlpha = al; gg.font = '700 9px PopT'; gg.textAlign = 'center'; gg.fillStyle = '#a8ff8f';
-        // v2.15: just their name over their head
-        gg.fillText(pd.name, p.x, p.y - 58); gg.restore();
+        // v2.15: just their name over their head; v2.16: and a small health bar once they've been hurt
+        gg.fillText(pd.name, p.x, p.y - 58);
+        const hp = p.hp ?? 3; if (hp < 3 && !p.dead) { gg.fillStyle = 'rgba(0,0,0,0.6)'; gg.fillRect(p.x - 13, p.y - 54, 26, 4); gg.fillStyle = hp > 1 ? '#a8ff8f' : '#ff6a5e'; gg.fillRect(p.x - 13, p.y - 54, 26 * hp / 3, 4); }
+        gg.restore();
       });
     }
   }
@@ -1272,31 +1283,74 @@ export class Renderer {
     const K = o ? openK : prog * 0.22;
     if (prog > 0) g.translate(Math.sin(t * 46) * 0.9 * prog, 0);
     g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.ellipse(0, 0, 22, 4, 0, 0, 7); g.fill();
+    // v2.16: containers redrawn with light on top, shade on the side, bolts, wear and a little label
+    const hi = 'rgba(255,248,225,0.16)', lo = 'rgba(0,0,0,0.28)';
+    const bolt = (x, y) => { g.fillStyle = '#20201c'; g.fillRect(x - 1, y - 1, 2.4, 2.4); g.fillStyle = 'rgba(255,240,210,0.35)'; g.fillRect(x - 1, y - 1, 1, 1); };
     if (kind === 'crate') {
-      A.inkRect(g, -18, -24, 36, 24, '#5e5a3e', 2, 2);
-      g.strokeStyle = '#3f3c29'; g.lineWidth = 2; g.beginPath(); g.moveTo(-16, -22); g.lineTo(16, -2); g.moveTo(16, -22); g.lineTo(-16, -2); g.stroke();
-      g.fillStyle = '#2c2a1d'; g.fillRect(-18, -13, 36, 2);
-      g.fillStyle = 'rgba(230,220,180,0.55)'; g.font = '700 6px PopT'; g.textAlign = 'center'; g.fillText('SUPPLY', 0, -15);
-      if (o || K > 0) { g.save(); g.translate(-18, -24); g.rotate(-0.5 * K); A.inkRect(g, 0, -5, 36, 5, '#6a6546', 2, 2); g.restore(); g.fillStyle = '#100f0b'; g.fillRect(-15, -25, 30, 3 * K); }
+      A.inkRect(g, -19, -25, 38, 25, '#6a6243', 2, 2);
+      // planks
+      g.fillStyle = 'rgba(0,0,0,0.18)'; for (let i = 0; i < 3; i++) g.fillRect(-17, -23 + i * 8, 34, 1);
+      g.fillStyle = hi; g.fillRect(-17, -23, 34, 2); g.fillStyle = lo; g.fillRect(9, -23, 8, 21);
+      // steel corners and a band
+      g.fillStyle = '#7d8389'; for (const [x, y] of [[-19, -25], [13, -25], [-19, -6], [13, -6]]) g.fillRect(x, y, 6, 6);
+      g.fillStyle = '#4b5056'; g.fillRect(-19, -14, 38, 3);
+      bolt(-16, -22); bolt(16, -22); bolt(-16, -3); bolt(16, -3);
+      // latch and a stencil
+      g.fillStyle = '#c9a14a'; g.fillRect(-3, -16, 6, 5); g.fillStyle = '#3a2f16'; g.fillRect(-1, -14, 2, 2);
+      g.fillStyle = 'rgba(232,222,186,0.5)'; g.font = '700 5px PopT'; g.textAlign = 'center'; g.fillText('SUPPLY', -7, -17.5);
+      if (o || K > 0) {
+        g.fillStyle = '#0e0d09'; g.fillRect(-16, -26, 32, 3 + 2 * K);
+        g.save(); g.translate(-19, -25); g.rotate(-0.55 * K); A.inkRect(g, 0, -6, 38, 6, '#776e4c', 2, 2); g.fillStyle = '#7d8389'; g.fillRect(0, -6, 5, 6); g.fillRect(33, -6, 5, 6); g.restore();
+      }
     } else if (kind === 'locker') {
-      A.inkRect(g, -11, -46, 22, 46, '#4a5560', 2, 3);
-      g.fillStyle = '#323a42'; for (let i = 0; i < 4; i++) g.fillRect(-7, -40 + i * 4, 14, 1.5);
-      if (o || K > 0) { g.fillStyle = '#0c0f12'; g.fillRect(-10, -45, 20 * Math.min(1, K * 1.4), 44); g.save(); g.translate(-11, -46); g.scale(Math.max(0.35, 1 - K * 0.65), 1); A.inkRect(g, o ? -22 : 0, 0, 22, 46, '#5a6672', 2, 3); g.restore(); }
-      else { g.fillStyle = '#9aa4ad'; g.fillRect(6, -26, 2, 6); }
+      A.inkRect(g, -12, -48, 24, 48, '#4c5864', 2, 3);
+      g.fillStyle = hi; g.fillRect(-10, -46, 3, 44); g.fillStyle = lo; g.fillRect(6, -46, 4, 44);
+      g.fillStyle = '#303841'; for (let i = 0; i < 4; i++) g.fillRect(-7, -42 + i * 4, 13, 1.5);
+      g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(-9, -22, 16, 10);
+      g.fillStyle = 'rgba(240,230,200,0.45)'; g.font = '700 5px PopT'; g.textAlign = 'center'; g.fillText('07', -1, -15);
+      // a dent and some rust near the bottom
+      g.fillStyle = 'rgba(150,80,40,0.35)'; g.fillRect(-10, -6, 7, 4); g.fillRect(2, -4, 5, 3);
+      if (o || K > 0) {
+        g.fillStyle = '#0b0e11'; g.fillRect(-11, -47, 22 * Math.min(1, K * 1.4), 46);
+        if (o) { g.fillStyle = '#2a3036'; g.fillRect(-9, -30, 18, 2); g.fillRect(-9, -14, 18, 2); }
+        g.save(); g.translate(-12, -48); g.scale(Math.max(0.35, 1 - K * 0.65), 1); A.inkRect(g, o ? -24 : 0, 0, 24, 48, '#5c6976', 2, 3); g.restore();
+      } else { g.fillStyle = '#a7b1ba'; g.fillRect(6, -28, 2.4, 7); g.fillStyle = '#20262c'; g.fillRect(6, -24, 2.4, 1.5); }
     } else if (kind === 'toolbox') {
-      A.inkRect(g, -15, -14, 30, 14, '#a33a2e', 2, 4);
-      g.fillStyle = '#7a2a22'; g.fillRect(-15, -9, 30, 2);
-      g.strokeStyle = '#2a2a2e'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(-6, -14); g.lineTo(-6, -19); g.lineTo(6, -19); g.lineTo(6, -14); g.stroke();
-      if (o || K > 0) { g.save(); g.translate(-15, -14); g.rotate(-0.6 * K); A.inkRect(g, 0, -4, 30, 4, '#b8463a', 2, 4); g.restore(); g.fillStyle = '#9aa4ad'; g.fillRect(-10, -16, 6, 2); g.fillRect(2, -17, 8, 2); }
+      A.inkRect(g, -16, -15, 32, 15, '#b03c2e', 2, 4);
+      g.fillStyle = hi; g.fillRect(-14, -13, 28, 2); g.fillStyle = lo; g.fillRect(-14, -5, 28, 4);
+      g.fillStyle = '#7e2a21'; g.fillRect(-16, -10, 32, 2);
+      // chrome clasps and corner caps
+      g.fillStyle = '#c3cad0'; g.fillRect(-11, -12, 4, 4); g.fillRect(7, -12, 4, 4);
+      g.fillStyle = '#4a4f55'; g.fillRect(-10, -10, 2, 1); g.fillRect(8, -10, 2, 1);
+      g.fillStyle = '#2d2f33'; g.fillRect(-16, -15, 3, 15); g.fillRect(13, -15, 3, 15);
+      // scratches
+      g.strokeStyle = 'rgba(255,220,200,0.25)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-6, -6); g.lineTo(-1, -4); g.moveTo(3, -7); g.lineTo(9, -6); g.stroke();
+      g.strokeStyle = '#26282c'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(-6, -15); g.lineTo(-6, -20); g.lineTo(6, -20); g.lineTo(6, -15); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-5, -20); g.lineTo(5, -20); g.stroke();
+      if (o || K > 0) {
+        g.save(); g.translate(-16, -15); g.rotate(-0.6 * K); A.inkRect(g, 0, -5, 32, 5, '#c04a3b', 2, 4); g.restore();
+        // a tray of tools showing
+        g.fillStyle = '#9aa4ad'; g.fillRect(-11, -17, 7, 2); g.fillRect(-2, -18, 9, 2); g.fillStyle = '#d6a43a'; g.fillRect(8, -18, 3, 3);
+      }
     } else if (kind === 'duffel') {
-      g.fillStyle = '#3b4433'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.ellipse(0, -9, 18, 9, 0, 0, 7); g.fill(); g.stroke();
-      g.fillStyle = '#2b3226'; g.fillRect(-16, -10, 32, 2);
-      g.strokeStyle = '#1e231a'; g.lineWidth = 2; g.beginPath(); g.arc(0, -17, 7, Math.PI, 0); g.stroke();
-      if (o) { g.fillStyle = '#12150f'; g.beginPath(); g.ellipse(0, -15, 11, 3, 0, 0, 7); g.fill(); }
+      g.fillStyle = '#3f4936'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.ellipse(0, -9, 19, 9, 0, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = hi; g.beginPath(); g.ellipse(-3, -13, 12, 3, 0, 0, 7); g.fill();
+      g.fillStyle = lo; g.beginPath(); g.ellipse(4, -4, 13, 3.5, 0, 0, 7); g.fill();
+      g.fillStyle = '#2b3226'; g.fillRect(-17, -10, 34, 2);
+      g.fillStyle = '#b9bfc4'; g.fillRect(9, -11, 3, 3);
+      g.fillStyle = '#6b5a35'; g.fillRect(-15, -12, 5, 5); g.fillStyle = '#3a301c'; g.fillRect(-14, -11, 3, 3);
+      g.strokeStyle = '#1e231a'; g.lineWidth = 2.2; g.beginPath(); g.arc(0, -17, 7, Math.PI, 0); g.stroke();
+      if (o) { g.fillStyle = '#12150f'; g.beginPath(); g.ellipse(0, -15, 12, 3, 0, 0, 7); g.fill(); g.fillStyle = '#7a6a48'; g.fillRect(-5, -17, 4, 2); }
     } else {
-      A.inkRect(g, -13, -38, 26, 38, '#6a6d70', 2, 5);
-      for (let i = 0; i < 3; i++) { g.fillStyle = '#55585b'; g.fillRect(-11, -36 + i * 12, 22, 10); g.fillStyle = '#b9bdc2'; g.fillRect(-3, -32 + i * 12, 6, 2); }
-      if (o) { g.fillStyle = '#16181a'; g.fillRect(-11, -24, 22, 10); A.inkRect(g, -14, -23, 28, 9, '#606366', 2, 5); }
+      A.inkRect(g, -14, -40, 28, 40, '#6c7073', 2, 5);
+      g.fillStyle = lo; g.fillRect(8, -38, 4, 36);
+      for (let i = 0; i < 3; i++) {
+        g.fillStyle = '#585b5e'; g.fillRect(-12, -38 + i * 12.5, 22, 11);
+        g.fillStyle = hi; g.fillRect(-12, -38 + i * 12.5, 22, 1.5);
+        g.fillStyle = '#c6cacf'; g.fillRect(-4, -33 + i * 12.5, 8, 2);
+        g.fillStyle = 'rgba(245,240,225,0.6)'; g.fillRect(-9, -36 + i * 12.5, 5, 3);
+      }
+      if (o) { g.fillStyle = '#16181a'; g.fillRect(-12, -25.5, 22, 11); A.inkRect(g, -15, -24, 30, 10, '#62666a', 2, 5); g.fillStyle = '#e8e2cf'; g.fillRect(-10, -27, 10, 2); g.fillRect(-2, -28, 8, 2); }
     }
     if (!o && Math.sin(t * 1.7 + c.x) > 0.985) { g.fillStyle = 'rgba(255,246,216,0.8)'; g.fillRect(8, -18, 2, 2); }
     if (prog > 0) {
@@ -1375,6 +1429,23 @@ export class Renderer {
   }
 
   drawParticles(g, game) {
+    // v2.16: robot explosions: a flash, a fireball that swells and fades, a shock ring and a puff of smoke
+    for (const q of game.booms || []) {
+      const L = 0.9 * q.s + 0.4, k = q.t / L, R0 = 34 * q.s;
+      g.save();
+      if (k < 0.12) { g.globalCompositeOperation = 'lighter'; this.glow(g, q.x, q.y, R0 * 2.4, 'rgba(255,240,200,', 0.9 * (1 - k / 0.12)); g.globalCompositeOperation = 'source-over'; }
+      for (let i = 0; i < 5; i++) {
+        const a = q.seed + i * 1.26, d = R0 * 0.55 * Math.min(1, k * 3), rr = R0 * (0.45 + 0.25 * Math.sin(q.seed + i)) * (0.6 + k * 0.9);
+        const px = q.x + Math.cos(a) * d, py = q.y + Math.sin(a) * d * 0.7 - k * 18 * q.s;
+        g.globalAlpha = Math.max(0, 1 - k * 1.15);
+        const gr = g.createRadialGradient(px, py, 0, px, py, rr);
+        gr.addColorStop(0, k < 0.35 ? 'rgba(255,236,170,1)' : 'rgba(120,110,105,0.9)'); gr.addColorStop(0.5, k < 0.35 ? 'rgba(255,140,50,0.9)' : 'rgba(60,58,62,0.7)'); gr.addColorStop(1, 'rgba(40,36,40,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(px, py, rr, 0, 7); g.fill();
+      }
+      g.globalAlpha = Math.max(0, 0.7 - k); g.strokeStyle = 'rgba(255,220,160,1)'; g.lineWidth = 3 * q.s * (1 - k);
+      g.beginPath(); g.ellipse(q.x, q.y, R0 * (0.4 + k * 2.2), R0 * (0.25 + k * 1.2), 0, 0, 7); g.stroke();
+      g.restore();
+    }
     for (const p of game.particles) {
       const a = 1 - p.t / p.life;
       if (p.dust) { const r = 3 + (p.t / p.life) * 7; g.globalAlpha = Math.max(0, a) * 0.45; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y - r * 0.5, r, 0, 7); g.fill(); continue; }
@@ -1730,10 +1801,9 @@ export class Renderer {
       let msg = null, col = '#ffc83d';
       if (!R.released) {
         if (m.isDiboy || !game.enemies || !game.enemies.enf) { msg = m.isDiboy ? `You're released in ${Math.max(0, Math.ceil(R.releaseT))}` : `The Enforcer is let out in ${Math.max(0, Math.ceil(R.releaseT))}`; col = '#ffc83d'; }
-        else if (R.t < 14) { msg = R.free ? 'Free Roam: loot Korp caches, KO soldiers, then ride the cart home' : 'Stay out of drone lights or they call the Enforcer'; col = '#c9bfe0'; }
       }
       const calling = game.enemies && game.enemies.drones.find((d) => !d.dead && d.call > 0 && Math.abs(d.x - m.body.x) < 26 * TILE && Math.abs(d.y - m.body.y) < 16 * TILE);
-      if (calling && !m.isDiboy && !R.ended) { msg = `A drone is calling the Korp! Hide or hit it: ${Math.max(1, Math.ceil(3 - calling.call))}`; col = '#ff6a5e'; }
+      void calling; // v2.16: the drone's own countdown tag is enough, no banner
       if (R.escapeT >= 0 && !R.ended) { msg = `Extraction leaves in ${Math.ceil(R.escapeT)}`; col = '#5dff7a'; }
       if (m.downed && !game.isSoloRound()) { msg = `You're down! Hold on ${Math.ceil(m.downT)}`; col = '#ff6a5e'; }
       if ((m.escaped || m.out) && !R.ended && !(m.ext && m.ext.t < 5)) {
@@ -2138,6 +2208,8 @@ export class Renderer {
   // a hit counter that builds while you keep landing swings
   drawChain(g, game) {
     const m = game.me;
+    return; // v2.16: no hit combo card, the fight screen was too busy
+    // eslint-disable-next-line no-unreachable
     if (!(m.chain >= 2) || game.time - (m.chainAt ?? -9) > 2.2) return;
     const age = game.time - m.chainAt, left = 1 - age / 2.2;
     const col = m.chain >= 8 ? '#ff6a5e' : m.chain >= 5 ? '#ff9d3d' : '#ffc83d';

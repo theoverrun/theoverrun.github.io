@@ -1,9 +1,38 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.15.0';
-export const VERSION_LABEL = 'v2.15';
+export const VERSION = '2.16.0';
+export const VERSION_LABEL = 'v2.16';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.16.0', date: '2026-12-21', title: 'Cuffed',
+    summary: 'A new home at theoverrun.github.io, calmer fights with no pop-ups, soldiers who handcuff the people you free and walk them back to the cages, crouching, charge attacks, friends who hide with you and THE FINALS-style menus.',
+    items: [
+      'The game now lives at theoverrun.github.io',
+      'Fights are calmer: no damage numbers, no knockout, finisher or dodge cards, no hit combo counter and no comic words over hits',
+      'Pop-ups like "the Enforcer lost you" are gone. Sarah, Stan or Chloe say it instead, like "I watched the Enforcer\'s heli leave. He must have lost us"',
+      'Soldiers no longer shoot the people you free. They put their rifle away, handcuff them, walk them back to the cage and lock them in. Knock the soldier out to set them loose. Traders can be caught the same way',
+      'People who follow you have a health bar, can get hurt and can die, and get a heart back after a quiet spell. They walk and jump like you do',
+      'When you hide, the people with you hide too: in with you if there is room, or in the nearest spot',
+      'Tell someone to wait at the exit and they walk there, hiding on the way if they need to. If a soldier catches them you will hear them scream',
+      'Soldiers who see you get into a hiding spot open it and pull you out, and so does the Enforcer',
+      'Some soldiers chase you like the Enforcer does. Others hold their post',
+      'Enemies, robots and the Enforcer have something to say when they get you',
+      'When the Enforcer chokes you, he throws you to the floor',
+      'Hold S or Down to crouch: you move slower, and drones and soldiers find it harder to spot you',
+      'Bats, pans, wrenches, golf clubs and sledgehammers have a charge attack: hold the swing button, let go for a big hit',
+      'Destroyed drones and turrets blow up, bigger for bigger robots',
+      'You can no longer walk through soldiers or the Enforcer. You can still walk past cages and props',
+      'Enemies have more health, more in later chapters and Free Roam, and there is one more soldier in each chapter',
+      'Containers give weapons a little more often, and crates can hold ammo, gadgets, juice, scrap, weapons and clothes',
+      'Crates, lockers, toolboxes, duffel bags and filing cabinets were redrawn, with steel corners, latches, wear and proper shading',
+      'Chapter 3: the hangar password is split over two notes now, so you have to find both',
+      'Speech bubbles follow whoever is talking',
+      'The body faces the right way now: the chest is at the front and the arms sit on the shoulders',
+      'Home and every menu got a THE FINALS-style look: black and white plates, hot red, slanted tabs and buttons',
+      'The Chapter 1 gas pump is something you can walk past and stand on. The I\'m stuck button, the drone slides and the drone warnings at the start of a raid are gone',
+    ],
+  },
   {
     version: '2.15.0',
     date: '2026-12-20',

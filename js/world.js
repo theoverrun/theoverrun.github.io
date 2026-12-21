@@ -139,7 +139,7 @@ const ROOMS = [
     build(b) {
       b.block(8, 8, 15, 1); b.block(8, 9, 1, 3); b.block(22, 9, 1, 6); b.d('station', 8, 8, 15, 7);
       b.plat(10, 12, 4); b.plat(17, 12, 4); b.d('shelf', 10, 12, 4, 3); b.d('shelf', 17, 12, 4, 3);
-      b.block(3, 12, 2, 3); b.d('pump', 3, 12, 2, 3);
+      b.plat(3, 12, 2); b.d('pump', 3, 12, 2, 3); // v2.16: walk past the pump, or hop up on top of it
       b.plat(24, 12, 4); b.d('scaffold', 24, 12, 4, 3);
       b.plat(5, 9, 3); b.d('awning', 5, 9, 3, 1);
       b.closet(26, 15, 'portapotty');

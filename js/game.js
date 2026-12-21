@@ -1,7 +1,7 @@
 // The Overrun — game state, rules, host authority, enemies and the local player.
 import { TILE, PLAYER_W, PLAYER_H, PHYS, MAX_PLAYERS, VERSION, VIEW_W, VIEW_H, ZOOM } from './config.js';
 import { World, T_SOLID, T_ONEWAY, T_SPIKE } from './world.js';
-import { makeBody, stepBody, groundCheck } from './physics.js';
+import { makeBody, stepBody, groundCheck, overlapsSolid } from './physics.js';
 import { CHAPTERS, ITEMS, ABILITIES, abilitiesFor, FREE_ROAM, PAGE_SPOT } from './chapters.js';
 import { mulberry32, clamp, dist, aabb, cleanName } from './util.js';
 import { sfx, setChase, setMusic } from './audio.js';
@@ -19,7 +19,6 @@ export const TUTORIAL = [
   { k: 'swing', title: 'Swing', text: 'Swing your weapon twice with J.', why: 'Your weapon knocks soldiers down. Bullets still hurt, so stay out of their line.' },
   { k: 'toss', title: 'Throw scrap', text: 'Press T to throw a piece of scrap.', why: 'The noise pulls the Enforcer and soldiers away from you. In a raid each throw costs 10 scrap, so use it well.' },
   { k: 'gadget', title: 'Gadget', text: 'Press G to throw your gadget.', why: 'Grenades, smoke, flashes and Rattle Boxes. Equip yours in the inventory (M).' },
-  { k: 'read', title: 'Drones', text: 'Drones radio the Korp if you stay in their light for 3 seconds.', why: 'Get out of the light or hit the drone to cut the call. A call brings the Enforcer.' },
   { k: 'read', title: 'The Enforcer', text: 'His first grab knocks you away and costs 2 hearts. When you are low, he catches you.', why: 'Hide in a wardrobe, dumpster or shed, stun him with a swing, or lure him with noise.' },
   { k: 'read', title: 'Raid', text: 'Find the parts on your list, bring them where they go, then reach the extract.', why: 'Press Tab for the map and M for your inventory. Walk right to the mission door in your HQ to start Chapter 1.' },
 ];
@@ -220,7 +219,7 @@ export class Game {
     let p = this.players.get(pid);
     if (!p) return;
     p.x = +s.x || 0; p.y = +s.y || 0; p.vx = +s.vx || 0; p.vy = +s.vy || 0; p.f = s.f === -1 ? -1 : 1; p.a = String(s.a || 'idle').slice(0, 10);
-    p.hp = s.hp | 0; p.dn = s.dn ? 1 : 0; p.hd = s.hd ?? null; p.es = s.es ? 1 : 0; p.out = s.out ? 1 : 0; p.dib = s.dib ? 1 : 0;
+    p.hp = s.hp | 0; p.cr = s.cr ? 1 : 0; p.dn = s.dn ? 1 : 0; p.hd = s.hd ?? null; p.es = s.es ? 1 : 0; p.out = s.out ? 1 : 0; p.dib = s.dib ? 1 : 0;
     p.car = s.car || null; p.rm = s.rm; p.sw = s.sw || 0; p.sh = s.sh | 0; p.sd = s.sd | 0;
     if (p.dib) { p.w = ENF.w; p.h = ENF.h; } else { p.w = PLAYER_W; p.h = PLAYER_H; }
     if (!p.seen) { p.rx = p.x; p.ry = p.y; p.seen = true; }
@@ -230,7 +229,7 @@ export class Game {
     const m = this.me, b = m.body;
     return {
       x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), f: b.facing, a: m.anim, hp: m.hp,
-      dn: m.downed ? 1 : 0, hd: m.hidden, es: m.escaped ? 1 : 0, out: m.out ? 1 : 0, dib: m.isDiboy ? 1 : 0, car: m.carry,
+      dn: m.downed ? 1 : 0, hd: m.hidden, es: m.escaped ? 1 : 0, out: m.out ? 1 : 0, dib: m.isDiboy ? 1 : 0, car: m.carry, cr: m.crouch ? 1 : 0,
       rm: this.scene, sw: m.swingT > 0 ? 1 : 0, sh: m.shootT > 0 ? (m.shootUp ? 2 : 1) : 0, sd: m.swingDir === 'up' ? 1 : m.swingDir === 'down' ? 2 : 0,
     };
   }
@@ -541,7 +540,7 @@ export class Game {
           if (cy < 0) continue;
           let floor = -1; for (let ty = cy + 3; ty < cy + 12; ty++) if (w.solidAt(tx, ty)) { floor = ty; break; }
           if (floor < 0 || E.turrets.some((u) => Math.abs(u.x - (tx + 0.5) * TILE) < 10 * TILE && Math.abs(u.y - (cy + 1) * TILE) < 6 * TILE)) continue;
-          E.turrets.push({ id: E.turrets.length, x: (tx + 0.5) * TILE, y: (cy + 1) * TILE + 4, a: Math.PI / 2, sw: 1, st: 'scan', t: 0, hp: 2, off: 0, shots: 0, fl: 0 });
+          E.turrets.push({ id: E.turrets.length, x: (tx + 0.5) * TILE, y: (cy + 1) * TILE + 4, a: Math.PI / 2, sw: 1, st: 'scan', t: 0, hp: 3, off: 0, shots: 0, fl: 0 });
           break;
         }
       }
@@ -598,6 +597,18 @@ export class Game {
       case 'emote': this.showEmote(e.pid, e.n); break;
       case 'msg': this.toast(e.text); break;
       case 'talk': this.addTalk(e.text, e.x, e.y, e.who, e.life); break;
+      // v2.16: a soldier or the Enforcer saw you get in: they yank the hiding spot open and pull you out onto the floor
+      case 'drag': {
+        const c = R && R.closets[e.cl]; if (c) c.openT = 0.9;
+        sfx('door', this.hearing(e.x, e.y)); this.addShake(4, e.x, e.y);
+        if (e.pid === m.pid && m.hidden !== null && m.hidden !== undefined) {
+          const b = m.body; m.hidden = null; b.x = (c ? c.x : e.x) + e.f * 26 - b.w / 2; b.y = (c ? c.y : e.y) - b.h - 2;
+          if (!e.enf) { b.vx = e.f * 260; b.vy = -260; b.onGround = false; m.thrown = 'grab'; m.invuln = Math.max(m.invuln, 0.6); }
+        }
+        break;
+      }
+      // v2.16: a robot blows apart, the blast sized to the robot
+      case 'boom2': { (this.booms = this.booms || []).push({ x: e.x, y: e.y, s: e.s || 1, t: 0, seed: Math.random() * 9 }); if (this.booms.length > 6) this.booms.shift(); sfx('boom', this.hearing(e.x, e.y)); this.addShake(3 + 3 * (e.s || 1), e.x, e.y); this.burst(e.x, e.y, '#ffb347', Math.round(10 * (e.s || 1))); this.burst(e.x, e.y, '#3a3d44', Math.round(8 * (e.s || 1))); break; }
       case 'fx': this.addFx(e.text, e.x, e.y, e.c); if (e.s) sfx(e.s, this.hearing(e.x, e.y)); if (e.shake) this.addShake(e.shake, e.x, e.y); break;
       default: break;
     }
@@ -656,7 +667,6 @@ export class Game {
           // v2.11: he lifts you off the ground for a moment, then throws you clear
           if (e.ex != null && !m.downed) { m.lifted = { t: 0, dur: 0.9, kind: 'grab', f: e.ef || e.f, ex: e.ex, ey: e.ey }; m.hidden = null; m.carry && this.dropCarry(); }
           else { m.body.vx = e.f * 560; m.body.vy = -460; m.body.onGround = false; }
-          if (!m.downed) this.grade('GRABBED', 'Kick free and run', 'r');
         }
         sfx('hit', this.hearing(e.x, e.y)); this.addShake(7, e.x, e.y); this.burst(e.x + 10, e.y + 20, '#e2453c', 10);
         break;
@@ -679,14 +689,14 @@ export class Game {
         if (e.pid === m.pid && m.isDiboy) { m.stun = e.t; sfx('hit'); }
         break;
       }
-      case 'release': R.released = true; sfx('alarm'); this.chat('release'); if (!m.isDiboy) this.grade('ENFORCER DEPLOYED', e.by === 'drone' ? 'A drone gave away your spot' : e.by === 'radio' ? 'A soldier you knocked out radioed for him' : 'The Korp is sweeping the area', 'r', { big: 1 }); break;
+      case 'release': R.released = true; sfx('alarm'); this.chat('release'); break;
       case 'tip': if (e.pid === m.pid) this.toast(e.text); break;
       case 'push': if (e.pid === m.pid) { m.body.vx = e.vx; sfx('clink'); } break;
       case 'clatter': sfx('clatter', this.hearing(e.x, e.y)); this.burst(e.x, e.y, '#e8c227', 4); (this.noiseRings = this.noiseRings || []).push({ x: e.x, y: e.y, t: 0, big: 0 }); break;
       case 'rattle': (this.rattles = this.rattles || []).push({ x: e.x, y: e.y, t: e.t || 7 }); break;
       case 'calling': { const d = this.enemies && this.enemies.drones[e.id]; if (d) { d.call = 0.001; d.callAt = this.time; } sfx('radio', this.hearing(e.x, e.y)); break; }
       case 'callcut': { const d = this.enemies && this.enemies.drones[e.id]; if (d) { d.call = 0; d.cutAt = this.time; } if (!m.isDiboy && this.hearing(e.x, e.y) > 0.3) sfx('gradeOk'); break; }
-      case 'reinf': if (e.n) { sfx('alarm', this.hearing(e.x, e.y)); this.toast('Korp reinforcements dropped in!'); this.burst(e.x + 11, e.y + 44, '#9aa0b8', 10); } else if (this.enemies && this.enemies.enf) this.toast('A drone gave away your spot!'); break;
+      case 'reinf': if (e.n) { sfx('alarm', this.hearing(e.x, e.y)); this.voice(['More of them just dropped in!', 'Reinforcements! Keep your head down.']); this.burst(e.x + 11, e.y + 44, '#9aa0b8', 10); } else if (this.enemies && this.enemies.enf) this.voice(['That drone gave us away!', 'The drone told them where we are!']); break;
       case 'smoke': (this.smokes = this.smokes || []).push({ x: e.x, y: e.y, t: 0, life: 4.6 * Math.min(2.4, e.pw || 1), sz: Math.sqrt(e.pw || 1), seed: Math.random() * 9 }); sfx('smoke', this.hearing(e.x, e.y)); break;
       case 'flash': this.addFx('SNAP!', e.x, e.y - 30, '#fff3c4', 0.8); sfx('flash', this.hearing(e.x, e.y)); if (dist(e.x, e.y, m.body.x + 10, m.body.y + 22) < 360) this.flashT = 0.35; this.burst(e.x, e.y, '#fff8e0', 14); break;
       case 'grade': if (e.pid === m.pid) this.gradeFromHost(e); break;
@@ -705,8 +715,12 @@ export class Game {
       }
       case 'pcatch': {
         const c = R && R.camps && R.camps[e.c], p = c && c.pris[e.pk]; if (!p || !p.freed) break;
-        p.tied = 2.4; p.tiedBy = e.g; p.wait = null; p.walk = 0;
-        this.addTalk(['No! Let me go!', 'Help! They got me!', 'Not again!'][(p.n + p.k) % 3], p.x, p.y - 58, 'prisoner', 2.4);
+        // v2.16: he slings his rifle, cuffs them (1.4 s), then walks them back to the cage and locks it
+        const wasGoing = !!(p.wait || p.going); p.tied = 1.4; p.tiedBy = e.g; p.wait = null; p.walk = 0; p.escort = 0;
+        { const g0 = this.enemies && this.enemies.grunts[e.g]; if (g0) { g0.cuff = { c: e.c, pk: e.pk }; g0.aim = 0; } }
+        p.going = 0; p.hid = 0; p.hideAt = null;
+        this.addTalk(wasGoing ? 'AAAAH! NO! HELP!' : ['No! Let me go!', 'Help! They got me!', 'Not again!'][(p.n + p.k) % 3], p.x, p.y - 58, 'prisoner', 2.4);
+        if (wasGoing) { sfx('caught', Math.max(0.5, this.hearing(p.x, p.y))); const nm2 = PRISONERS[p.n] ? PRISONERS[p.n].name : 'They'; setTimeout(() => this.voice([`Oh no, ${nm2} got caught on the way out!`, `That scream... they got ${nm2}!`]), 900); }
         const g = this.enemies && this.enemies.grunts[e.g]; if (g) this.say('Got one. Back in the cage.', g.x + 11, g.y - 18, 'korp', 2.2);
         sfx('deny', this.hearing(p.x, p.y)); break;
       }
@@ -721,12 +735,12 @@ export class Game {
         // the cage is shut again, and one of its guards has the key
         c.open = false; c.hasKey = false; c.keyAt = null; c.left = 0; c.met = 0;
         if (this.enemies) { const gs = this.enemies.grunts.filter((g) => g.camp === c.id); for (const g of gs) g.keyG = false; const kg = gs.find((g) => !(g.ko > 0)) || gs[0]; if (kg) kg.keyG = true; }
-        this.toast(e.enf ? `The Enforcer dragged ${nm} back to the cage` : `The Korp locked ${nm} back in the cage`);
+        this.voice(e.enf ? [`Oh no, the Enforcer dragged ${nm} back to the cage.`] : [`They caught ${nm} and locked them back up.`, `No! ${nm} is back in the cage.`]);
         sfx('door', this.hearing(c.x, c.y)); break;
       }
       case 'phurt': {
         const c = R && R.camps && R.camps[e.c], p = c && c.pris[e.pk]; if (!p || p.dead) break;
-        p.hp = (p.hp ?? 3) - 1; p.fl = 0.15; this.burst(p.x, p.y - 30, '#e2453c', 6);
+        p.hp = (p.hp ?? 3) - 1; p.fl = 0.15; p.hitAt = this.time; this.burst(p.x, p.y - 30, '#e2453c', 6);
         if (p.hp <= 0) { p.dead = 1; this.addTalk(["I can't... keep going. Get out of here!", 'Go on without me...', 'Tell them... I tried.'][(p.n + p.k) % 3], p.x, p.y - 58, 'prisoner', 3); this.toast(`${PRISONERS[p.n] ? PRISONERS[p.n].name : 'A prisoner'} didn't make it`); }
         break;
       }
@@ -737,6 +751,10 @@ export class Game {
         sfx('pickup', this.hearing(p.x, p.y));
         break;
       }
+      case 'dcatch': { const d = R && R.dealer; if (!d || !d.freed) break; d.cuffT = 1.4; d.cuffBy = e.g; const g0 = this.enemies && this.enemies.grunts[e.g]; if (g0) { g0.cuff = { dealer: 1 }; g0.aim = 0; }
+        const dd = dealerById(d.id); this.addTalk(['Hey! Hands off!', 'No, not back there!', 'Help me!'][d.id.length % 3], d.x, d.y - 58, 'trader', 2.4, dd && dd.col); sfx('deny', this.hearing(d.x, d.y)); break; }
+      case 'duntie': { const d = R && R.dealer; if (!d) break; d.cuffT = null; d.cuffBy = null; this.addTalk('Thanks! Let us get out of here.', d.x, d.y - 58, 'trader', 2.2); break; }
+      case 'dlock': { const d = R && R.dealer; if (!d) break; d.cuffT = null; d.cuffBy = null; d.freed = 0; d.by = null; d.x = d.hx; d.y = d.hy; d.walk = 0; const dd = dealerById(d.id); this.voice([`They caught ${dd ? dd.name : 'the trader'} and tied them back up.`, `No! ${dd ? dd.name : 'The trader'} is tied up again.`]); break; }
       case 'dealer': {
         const d = R && R.dealer; if (!d || d.freed) break;
         d.freed = 1; d.by = e.pid; const dd = dealerById(d.id);
@@ -747,10 +765,10 @@ export class Game {
       }
       case 'chest': if (R && R.caches) { R.caches.push({ id: R.caches.length, kind: 'chest', drop: 1, x: e.x, y: e.y, open: false }); this.burst(e.x, e.y - 12, '#ffc83d', 8); } break;
       case 'cache': { const c = R && R.caches[e.id]; if (!c || c.open) break; c.open = true; sfx('pickup', this.hearing(c.x, c.y)); this.burst(c.x, c.y - 14, '#ff9d3d', 12); if (e.pid === m.pid) this.lootCache(c); break; }
-      case 'patrol': sfx('radio', this.hearing(e.x, e.y)); if (this.hearing(e.x, e.y) > 0.15) { this.toast('A Korp patrol dropped in nearby!'); this.burst(e.x, e.y + 44, '#9aa0b8', 12); } break;
+      case 'patrol': sfx('radio', this.hearing(e.x, e.y)); if (this.hearing(e.x, e.y) > 0.15) { this.voice(['A Korp patrol just dropped in nearby. Careful.', 'Hear that? A patrol just landed close by.']); this.burst(e.x, e.y + 44, '#9aa0b8', 12); } break;
       case 'loot': if (R && R.scraps) { for (let i = 0; i < e.n; i++) R.scraps.push({ x: e.x + (i - (e.n - 1) / 2) * 16, y: e.y - 14, got: false, drop: 1 }); } break;
-      case 'unrelease': R.released = false; if (this.enemies && this.enemies.enf) { const en = this.enemies.enf; en.st = 'wait'; en.path = null; } this.toast('The Enforcer lost your trail and pulled back.'); break;
-      case 'plate': this.openDoor(e.door); sfx('door'); this.toast('Something opened below...'); break;
+      case 'unrelease': R.released = false; if (this.enemies && this.enemies.enf) { const en = this.enemies.enf; en.st = 'wait'; en.path = null; } this.voice(["I watched the Enforcer's heli leave. He must have lost us.", 'He is pulling back. I think we lost him.', 'The big guy is gone. For now.']); break;
+      case 'plate': this.openDoor(e.door); sfx('door'); this.voice(['Something opened down below.', 'I heard a door open down there.']); break;
       case 'keypad': if (e.ok) { this.openDoor(e.door); sfx('granted'); this.addFx('ACCESS GRANTED', e.x, e.y - 60, '#4fae5b'); } break;
       default: break;
     }
@@ -816,7 +834,7 @@ export class Game {
   hurtMe(n, from) {
     const m = this.me;
     if (m.downed || m.escaped || m.out || m.invuln > 0 || m.hidden !== null || m.isDiboy) return;
-    if (m.dodgeT > 0) { this.addFx('DODGE!', m.body.x + m.body.w / 2, m.body.y - 12, '#5b9bd5', 0.6); this.grade('PERFECT DODGE', 'You dashed right through it', 'g'); m.dodgeT = 0; m.invuln = Math.max(m.invuln, 0.4); return; }
+    if (m.dodgeT > 0) { this.addFx('DODGE!', m.body.x + m.body.w / 2, m.body.y - 12, '#5b9bd5', 0.6); m.dodgeT = 0; m.invuln = Math.max(m.invuln, 0.4); return; }
     m.hp -= n; m.invuln = 1.1; m.chain = 0; this.hurtAt = this.time;
     if (from === 'b') {
       m.lastBulletHit = this.time; m.parryStreak = 0;
@@ -832,9 +850,23 @@ export class Game {
     if (m.downed || m.escaped) return;
     m.hp = 0; m.downed = true; m.downT = this.isSoloRound() ? 2.5 : 25; m.hidden = null;
     if (m.carry) this.dropCarry();
-    if (caught) this.toast('The Enforcer got you!');
-    else this.toast('You are down!');
+    // v2.16: no pop-up: whoever got you says so
+    this.victoryLine(caught);
     if (!this.isSoloRound()) this.toast('Wait for a teammate to help you up (they hold E).');
+  }
+  victoryLine(caught) {
+    const E = this.enemies, b = this.me.body, x = b.x + b.w / 2, y = b.y, k = Math.floor(this.time * 5);
+    const pick = (a) => a[k % a.length];
+    const en = E && E.enf;
+    if (en && (caught || (this.R && this.R.released && Math.abs((en.rx ?? en.x) - x) < 6 * TILE))) { this.addTalk(pick(['Got you. Curfew is over.', 'Nobody runs from me.', 'Lights out, scavenger.', 'That is the end of the road.']), (en.rx ?? en.x) + en.w / 2, (en.ry ?? en.y) - 10, 'enforcer', 2.8); return; }
+    let best = null, bd = 12 * TILE;
+    for (const g of (E && E.grunts) || []) { if (g.ko > 0) continue; const d = Math.abs((g.rx ?? g.x) + 11 - x) + Math.abs((g.ry ?? g.y) - y); if (d < bd) { bd = d; best = g; } }
+    if (best) { this.addTalk(pick(['Target down!', 'Stay down!', 'One less runner.', 'Survivor down. Bring the cuffs.']), (best.rx ?? best.x) + 11, (best.ry ?? best.y) - 18, 'korp', 2.6); return; }
+    let bdr = null, dd = 12 * TILE;
+    for (const d of (E && E.drones) || []) { if (d.dead > 0) continue; const q = Math.abs(d.x - x) + Math.abs(d.y - y); if (q < dd) { dd = q; bdr = d; } }
+    if (bdr) { this.addTalk(pick(['TARGET NEUTRALISED.', 'SURVIVOR DOWN. REPORTING.', 'SECTOR CLEAR.']), bdr.x, bdr.y - 30, 'drone', 2.6); return; }
+    for (const tu of (E && E.turrets) || []) if (!tu.off && Math.abs(tu.x - x) + Math.abs(tu.y - y) < 12 * TILE) { this.addTalk('THREAT REMOVED.', tu.x, tu.y + 30, 'drone', 2.4); return; }
+    this.toast(caught ? 'The Enforcer got you!' : 'You are down!');
   }
 
   dropCarry() {
@@ -976,7 +1008,7 @@ export class Game {
 
   selfView() {
     const b = this.me.body, m = this.me;
-    return { pid: m.pid, x: b.x, y: b.y, w: b.w, h: b.h, f: b.facing, dn: m.downed ? 1 : 0, hd: m.hidden, es: m.escaped ? 1 : 0, out: m.out ? 1 : 0, dib: m.isDiboy ? 1 : 0, car: m.carry, hp: m.hp };
+    return { pid: m.pid, x: b.x, y: b.y, w: b.w, h: b.h, f: b.facing, cr: m.crouch ? 1 : 0, dn: m.downed ? 1 : 0, hd: m.hidden, es: m.escaped ? 1 : 0, out: m.out ? 1 : 0, dib: m.isDiboy ? 1 : 0, car: m.carry, hp: m.hp };
   }
 
   allPlayerViews() {
@@ -1036,8 +1068,8 @@ export class Game {
           else { this.hostEvent({ k: 'fx', text: 'BLOCK', x: g.x + 11 + g.f * 14, y: g.y + 16, c: '#9aa0b8', s: 'clink' }); this.hostEvent({ k: 'push', pid, vx: f * -260 }); }
           hitAny = true; continue;
         }
-        g.hp = (g.hp ?? 3) - (fin ? tool.fin : tool.dmg); g.fl = 0.15; g.kx = f * (fin ? 380 : 220) * ((tool.base === 'bat' || tool.base === 'sledge') ? 1.3 : 1); g.fireT = Math.max(g.fireT, 0.9); g.aim = 0;
-        if (g.hp <= 0) { this.koGrunt(g); this.R.kos = (this.R.kos || 0) + 1; this.koLoot(g); g.hp = 3; this.hostEvent({ k: 'fx', text: tool.base === 'pan' ? 'CLANG!' : 'WHAM!', x: g.x + 11, y: g.y - 10, c: '#e2453c', s: 'hit', shake: 5 }); this.hostEvent({ k: 'grade', pid, g: 'ko' }); }
+        g.hp = (g.hp ?? 3) - (fin ? tool.fin : tool.dmg) - (r.ch && fin ? 1 : 0); g.fl = 0.15; g.kx = f * (fin ? 380 : 220) * ((tool.base === 'bat' || tool.base === 'sledge') ? 1.3 : 1); g.fireT = Math.max(g.fireT, 0.9); g.aim = 0;
+        if (g.hp <= 0) { this.koGrunt(g); this.R.kos = (this.R.kos || 0) + 1; this.koLoot(g); g.hp = this.gruntHp(g); this.hostEvent({ k: 'fx', text: tool.base === 'pan' ? 'CLANG!' : 'WHAM!', x: g.x + 11, y: g.y - 10, c: '#e2453c', s: 'hit', shake: 5 }); this.hostEvent({ k: 'grade', pid, g: 'ko' }); }
         else this.hostEvent({ k: 'fx', text: fin ? 'THWACK!' : 'WHACK', x: g.x + 11, y: g.y - 10, c: '#ee8a2c', s: 'hit', shake: 2 });
         hitAny = true;
       }
@@ -1077,7 +1109,7 @@ export class Game {
   damageDrone(d, n) {
     d.hp -= n;
     this.hostEvent({ k: 'fx', text: d.hp <= 0 ? 'KRSSH!' : 'TINK', x: d.x, y: d.y - 20, c: '#2aa198', s: d.hp <= 0 ? 'boom' : 'clink' });
-    if (d.hp <= 0) { d.dead = 40; d.alert = 0; d.hitT = 0; this.robotScrap(d.x, d.y, 2 + ((d.id | 0) % 2)); }
+    if (d.hp <= 0) { d.dead = 40; d.alert = 0; d.hitT = 0; this.robotScrap(d.x, d.y, 2 + ((d.id | 0) % 2)); this.hostEvent({ k: 'boom2', x: Math.round(d.x), y: Math.round(d.y), s: d.kind === 'snitch' ? 0.8 : 1 }); }
     else d.hitT = 5; // v2.12: hurt and then left alone for 5 seconds, it radios for backup
   }
 
@@ -1132,6 +1164,7 @@ export class Game {
     }
     if (R && R.dealer && R.dealer.freed) this.updateDealer(dt);
     if (R && R.camps && R.camps.length) { this.updatePrisoners(dt); if (this.net.isHost && this.enemies) this.updateRecapture(dt); }
+    if (R && R.dealer && this.net.isHost && this.enemies) this.updateDealerRecapture(dt);
     if (R && R.heli && this.net.isHost) this.updateHeli(dt);
     // v2.13: after a trade Bram walks off and is gone once he is out of sight
     if (R && R.packer && R.packer.leave && !R.packer.gone) { const P = R.packer; P.leave.t += dt; P.x += P.leave.f * 70 * dt; P.f = P.leave.f; if (P.leave.t > 1.2 && (Math.abs(P.x - this.me.body.x) > 13 * TILE || P.leave.t > 9)) P.gone = true; }
@@ -1202,11 +1235,21 @@ export class Game {
       b.x = L.ex + L.f * 30 - b.w / 2; b.y = L.ey - 16 + Math.sin(L.t * 9) * 1.5; b.vx = b.vy = 0; b.facing = -L.f;
       if (L.t >= L.dur) {
         m.lifted = null;
-        if (L.kind === 'grab') { b.vx = L.f * 560; b.vy = -420; b.onGround = false; m.invuln = Math.max(m.invuln, 1.2); }
-        else this.downMe(true);
+        // v2.16: either way he throws you, and you hit the floor hard before you can get up
+        if (L.kind === 'grab') { b.vx = L.f * 520; b.vy = -380; b.onGround = false; m.invuln = Math.max(m.invuln, 1.6); m.thrown = 'grab'; }
+        else { b.vx = L.f * 360; b.vy = -300; b.onGround = false; m.thrown = 'caught'; m.invuln = Math.max(m.invuln, 3); }
       }
       return;
     }
+    if (m.thrown) {
+      stepBody(b, {}, w, dt, {}, []); m.anim = b.onGround ? 'down' : 'fall';
+      if (b.onGround) {
+        const k = m.thrown; m.thrown = null; this.dust(b.x + b.w / 2, b.y + b.h, 8); this.addShake(5); sfx('land');
+        if (k === 'caught') this.downMe(true); else { m.floorT = 0.85; b.vx = 0; }
+      }
+      return;
+    }
+    if (m.floorT > 0) { m.floorT -= dt; b.vx *= 0.8; stepBody(b, {}, w, dt, {}, []); m.anim = 'down'; return; }
     // hiding in a closet
     if (m.hidden !== null) {
       m.anim = 'hide';
@@ -1226,10 +1269,14 @@ export class Game {
     const anchors = R ? R.anchors : this.hqAnchors();
     const abil = m.abil || abilitiesFor(this.sv.chapters, this.sv.abilities);
     if (this.scene === 'hq') m.abil = { dash: this.sv.abilities.includes('dash'), walljump: this.sv.abilities.includes('walljump'), grapple: this.sv.abilities.includes('grapple'), double: this.sv.abilities.includes('double') };
-    const speedMul = isDib ? 0.98 : (m.carry ? 0.92 : 1) * kitOf(m.look).armor.speed;
+    // v2.16: hold down on the ground to crouch: slow and low, and much harder for drones and soldiers to spot
+    m.crouch = !isDib && !!h.down && b.onGround && !m.carry && this.scene === 'round' && !(b.dashT > 0);
+    const speedMul = (isDib ? 0.98 : (m.carry ? 0.92 : 1) * kitOf(m.look).armor.speed) * (m.crouch ? 0.45 : 1);
     if (m.lungeT > 0) { m.lungeT -= dt; b.vx = b.facing * 560; }
     const wasGround = b.onGround;
     stepBody(b, ctrl, w, dt, isDib ? { dash: false, walljump: false, grapple: false, double: false } : abil, anchors, speedMul);
+    // v2.16: enemies are solid: you can't walk through a soldier or the Enforcer (a dash still slips past, and a knocked-out one is just lying there)
+    if (!isDib && !(b.dashT > 0) && this.scene === 'round' && this.enemies) this.bumpEnemies(b, w);
     if (b.justJumped) { this.tutFlag('jump'); sfx('jump'); if (wasGround) this.dust(b.x + b.w / 2, b.y + b.h, 3); }
     if (b.justDoubleJumped) { sfx('djump'); this.burst(b.x + b.w / 2, b.y + b.h, '#fafafa', 6); }
     if (b.justWallJumped) { sfx('walljump'); }
@@ -1254,16 +1301,29 @@ export class Game {
     if (isDib) return; // the Enforcer player can't use items, weapons or doors
 
     // attack: racket swing
-    if (p.attack && m.swingCd <= 0) {
+    // v2.16: heavy weapons (bats, pans, wrenches, golf clubs, sledgehammers) charge up while you hold the button;
+    // let go after half a second for a charged hit that lands like a finisher and hits harder
+    const ctool = kitOf(m.look).tool, canCharge = CHARGE_BASES.has(ctool.base);
+    let swingNow = false, charged = false;
+    if (canCharge) {
+      if (p.attack && m.swingCd <= 0 && !(m.charging > 0)) m.charging = 0.0001;
+      if (m.charging > 0) {
+        if (h.attack) { m.charging += dt; if (m.charging >= CHARGE_TIME && !m.chargeFull) { m.chargeFull = 1; sfx('clink', 0.6); } }
+        else { charged = m.charging >= CHARGE_TIME; m.charging = 0; m.chargeFull = 0; swingNow = m.swingCd <= 0; }
+      }
+    } else { m.charging = 0; swingNow = p.attack && m.swingCd <= 0; }
+    if (swingNow) {
       m.combo = this.time - (m.lastSwingAt ?? -9) < 0.6 ? (m.combo % 3) + 1 : 1;
       m.lastSwingAt = this.time;
       const dir = h.up && !h.left && !h.right ? 'up' : h.down && !b.onGround ? 'down' : 'side';
-      const fin = m.combo === 3 && dir === 'side';
+      const fin = (charged || m.combo === 3) && dir === 'side';
+      m.charged = charged && dir === 'side';
       m.swingDir = dir; m.swingFin = fin;
       const tool = kitOf(m.look).tool;
       m.swingT = 0.22; m.swingCd = (fin ? 0.5 : 0.28) * tool.cd * rarCd(tool); sfx((tool.base === 'bat' || tool.base === 'sledge') ? 'swingHeavy' : 'swing');
       if (dir === 'side' && b.onGround) b.vx += b.facing * (fin ? 160 : 80);
-      this.req({ k: 'hit', f: b.facing, dir, fin: fin ? 1 : 0 });
+      this.req({ k: 'hit', f: b.facing, dir, fin: fin ? 1 : 0, ch: m.charged ? 1 : 0 });
+      if (m.charged) { this.addShake(5); this.burst(b.x + b.w / 2 + b.facing * 26, b.y + 18, '#ffd36b', 10); }
       this.localSwing(dir, fin); this.tutFlag('swing');
     }
     // shoot corks
@@ -1345,14 +1405,13 @@ export class Game {
     if (hit || spike) {
       this.hitStop = fin ? 0.09 : 0.055;
       this.addShake(fin ? 5 : 3);
-      if (hit) { (this.hits = this.hits || []).push({ x: hx, y: hy, f: b.facing, dir, fin, t: 0, seed: Math.random() * 6 }); if (this.hits.length > 6) this.hits.shift(); this.burst(hx, hy, '#fff3c4', fin ? 12 : 7); sfx('hit'); this.dmgNum(hx, hy, fin ? kitOf(m.look).tool.fin : kitOf(m.look).tool.dmg, fin); m.chain = this.time - (m.chainAt ?? -9) < 2.2 ? (m.chain || 0) + 1 : 1; m.chainAt = this.time; }
+      if (hit) { (this.hits = this.hits || []).push({ x: hx, y: hy, f: b.facing, dir, fin, t: 0, seed: Math.random() * 6 }); if (this.hits.length > 6) this.hits.shift(); this.burst(hx, hy, '#fff3c4', fin ? 12 : 7); sfx('hit'); m.chain = this.time - (m.chainAt ?? -9) < 2.2 ? (m.chain || 0) + 1 : 1; m.chainAt = this.time; }
       else sfx('clink');
       if (dir === 'down') {
         b.vy = -660; b.jumping = false; b.airDash = true; b.canDouble = true; m.invuln = Math.max(m.invuln, 0.2);
-        if (hit) { m.pogoChain = (m.pogoChain || 0) + 1; if (m.pogoChain >= 2) this.grade(m.pogoChain >= 4 ? 'POGO MASTER' : 'POGO', `${m.pogoChain} bounces in a row`, 'b'); }
+        if (hit) m.pogoChain = (m.pogoChain || 0) + 1;
       }
       else if (dir === 'side' && hit) b.vx -= b.facing * (fin ? 120 : 60);
-      if (hit && fin) this.grade('FINISHER', '3-hit combo landed', 'o');
     }
     if (this.scene === 'hq') {
       for (const t of this.targets) if (!t.down && aabb(box, { x: t.x * TILE + 4, y: t.y * TILE - 64, w: 24, h: 64 })) this.hitTarget(t);
@@ -1452,7 +1511,7 @@ export class Game {
     }
     for (const it of R.items) if (!it.carrier) add({ kind: 'item', id: it.id, label: m.carry ? `E: swap for the ${ITEMS[it.kind].name}` : `E: pick up the ${ITEMS[it.kind].name}` }, it.x, it.y - 12, 54);
     for (const k of R.keypads || []) if (!R.doors[k.opens].open) add({ kind: 'keypad', label: 'E: type the password' }, (k.tx + 0.5) * TILE, k.ty * TILE - 30, 60);
-    for (const k of R.notes || []) add({ kind: 'note', label: 'E: read the note' }, (k.tx + 0.5) * TILE, k.ty * TILE - 16, 56);
+    for (const [ni, k] of (R.notes || []).entries()) add({ kind: 'note', id: ni, label: 'E: read the note' }, (k.tx + 0.5) * TILE, k.ty * TILE - 16, 56);
     for (const pt of this.world.portals || []) add({ kind: 'portal', id: pt.id, label: `E: go into ${pt.label}`, pen: 40 }, (pt.tx + 0.5) * TILE, pt.ty * TILE - 16, 34);
     if (R.friend && !R.friend.found && !R.friend.talking && !m.isDiboy) add({ kind: 'friend', label: R.friend.who === 'stan' && this.isSoloRound() ? 'E: someone is hiding here. Talk to them' : 'E: someone is hiding here. Get them out', pen: 30 }, R.friend.x, R.friend.y - 22, 64);
     if (R.packer && !R.packer.met && !m.isDiboy) add({ kind: 'packer', label: `E: pay Bram the Packer ${packCost(this.sv)} scrap for 6 stash slots`, pen: 30 }, R.packer.x, R.packer.y - 22, 64);
@@ -1469,6 +1528,13 @@ export class Game {
   // v2.9: a freed dealer follows whoever cut them loose, a step behind (looks only; every machine does the same)
   updateDealer(dt) {
     const d = this.R.dealer, m = this.me;
+    // v2.16: caught by a soldier: cuffed, then marched back to where they were tied up
+    if (d.cuffT != null) {
+      d.cuffT = Math.max(0, d.cuffT - dt); d.walk = 0;
+      const g = this.enemies && this.enemies.grunts[d.cuffBy];
+      if (d.cuffT <= 0 && g && !(g.ko > 0)) { const tx = (g.rx ?? g.x) + 11 + (g.f || 1) * 20, dx = tx - d.x; if (Math.abs(dx) > 3) { d.x += Math.sign(dx) * Math.min(Math.abs(dx), 110 * dt); d.walk += dt; d.f = g.f || 1; } d.y += (((g.ry ?? g.y) + 44) - d.y) * Math.min(1, dt * 9); }
+      return;
+    }
     let p = null;
     if (d.by === m.pid) p = { x: m.body.x, y: m.body.y, w: m.body.w, h: m.body.h, f: m.body.facing, es: m.escaped, dn: m.downed };
     else { const q = this.players.get(d.by); if (q) p = { x: q.x, y: q.y, w: q.w || PLAYER_W, h: q.h || PLAYER_H, f: q.f || 1, es: q.es, dn: q.dn }; }
@@ -1508,15 +1574,20 @@ export class Game {
   updateRecapture(dt) {
     const R = this.R, E = this.enemies;
     for (const c of R.camps) for (const p of c.pris) {
-      if (!p.freed || p.dead || (p.safe || 0) > 0) continue;
+      if (!p.freed || p.dead || p.hid || (p.safe || 0) > 0) continue;
       if (p.tied != null) {
         const g = E.grunts[p.tiedBy];
-        if (g && g.ko > 0) { this.hostEvent({ k: 'puntie', c: c.id, pk: p.k }); continue; }
-        if (p.tied <= 0) this.hostEvent({ k: 'plock', c: c.id, pk: p.k });
+        if (!g || g.ko > 0) { this.hostEvent({ k: 'puntie', c: c.id, pk: p.k }); if (g) g.cuff = null; continue; }
+        if (p.tied <= 0) {
+          // walking them back: the soldier heads for the cage with the prisoner in front of him
+          const dx = c.x - (g.x + 11);
+          if (Math.abs(dx) > 30 && (g.cuff.t = (g.cuff.t || 0) + dt) < 25) this.gStep(g, Math.sign(dx), 72, dt, true);
+          else { this.hostEvent({ k: 'plock', c: c.id, pk: p.k }); g.cuff = null; g.f = -Math.sign(dx) || g.f; }
+        }
         continue;
       }
       for (const g of E.grunts) {
-        if (g.ko > 0 || g.gunAt || g.help != null) continue;
+        if (g.ko > 0 || g.gunAt || g.help != null || g.cuff) continue;
         const gx = g.x + 11, dx = p.x - gx, dy = Math.abs(p.y - (g.y + 44));
         if (dy > 2 * TILE || Math.abs(dx) > 7 * TILE) continue;
         if (!(g.aim > 0)) { g.hunt = Math.max(g.hunt || 0, 2.5); g.lastSeenX = p.x; g.f = Math.sign(dx) || g.f; }
@@ -1526,17 +1597,32 @@ export class Game {
             g.pShootT = 1.7; this.hostEvent({ k: 'fx', text: 'BANG!', x: gx + g.f * 30, y: g.y, c: '#2b2b2b', s: 'bang' });
             if (Math.random() < 0.5) this.hostEvent({ k: 'phurt', c: c.id, pk: p.k });
           }
-        } else if (Math.abs(dx) < 24) { this.hostEvent({ k: 'pcatch', c: c.id, pk: p.k, g: g.id }); break; }
+        } else if (Math.abs(dx) < 24 && !this.noRecap) { this.hostEvent({ k: 'pcatch', c: c.id, pk: p.k, g: g.id }); break; }
       }
       const en = E.enf;
       if (en && R.released && p.tied == null && Math.abs(en.x + en.w / 2 - p.x) < 28 && Math.abs(en.y + en.h - p.y) < 44) this.hostEvent({ k: 'plock', c: c.id, pk: p.k, enf: 1 });
     }
   }
 
+  // v2.16: the same for a trader you cut free: a soldier who reaches them cuffs them and walks them back to their post
+  updateDealerRecapture(dt) {
+    const R = this.R, E = this.enemies, d = R && R.dealer; if (!d || !d.freed || (d.safe || 0) > 0 || !E) return;
+    if (d.cuffT != null) {
+      const g = E.grunts[d.cuffBy];
+      if (!g || g.ko > 0) { this.hostEvent({ k: 'duntie' }); if (g) g.cuff = null; return; }
+      if (d.cuffT <= 0) { const dx = d.hx - (g.x + 11); if (Math.abs(dx) > 30 && (g.cuff.t = (g.cuff.t || 0) + dt) < 25) this.gStep(g, Math.sign(dx), 72, dt, true); else { this.hostEvent({ k: 'dlock' }); g.cuff = null; } }
+      return;
+    }
+    for (const g of E.grunts) {
+      if (g.ko > 0 || g.gunAt || g.help != null || g.cuff) continue;
+      const dx = d.x - (g.x + 11); if (Math.abs(dx) < 24 && Math.abs(d.y - (g.y + 44)) < 2 * TILE) { this.hostEvent({ k: 'dcatch', g: g.id }); break; }
+      if (Math.abs(dx) < 7 * TILE && Math.abs(d.y - (g.y + 44)) < 2 * TILE && !(g.aim > 0)) { g.hunt = Math.max(g.hunt || 0, 2.5); g.lastSeenX = d.x; g.f = Math.sign(dx) || g.f; }
+    }
+  }
   followerOf(pid) {
     const m = this.me;
-    if (pid === m.pid) return { x: m.body.x, y: m.body.y, w: m.body.w, h: m.body.h, f: m.body.facing, es: m.escaped, dn: m.downed };
-    const q = this.players.get(pid); return q ? { x: q.x, y: q.y, w: q.w || PLAYER_W, h: q.h || PLAYER_H, f: q.f || 1, es: q.es, dn: q.dn } : null;
+    if (pid === m.pid) return { x: m.body.x, y: m.body.y, w: m.body.w, h: m.body.h, f: m.body.facing, es: m.escaped, dn: m.downed, hd: m.hidden };
+    const q = this.players.get(pid); return q ? { x: q.x, y: q.y, w: q.w || PLAYER_W, h: q.h || PLAYER_H, f: q.f || 1, es: q.es, dn: q.dn, hd: q.hd } : null;
   }
   updatePrisoners(dt) {
     const R = this.R, E = this.enemies, w = this.world, host = this.net.isHost;
@@ -1554,10 +1640,55 @@ export class Game {
       if (p.fl > 0) p.fl = Math.max(0, p.fl - dt);
       if (!p.freed) { p.walk = 0; continue; }
       if (p.dead) { p.walk = 0; p.fade = Math.min(1, (p.fade || 0) + dt * 0.8); continue; }
-      if (p.tied != null) { p.walk = 0; p.tied = Math.max(0, p.tied - dt); continue; }
+      if (p.tied != null) {
+        p.tied = Math.max(0, p.tied - dt); p.walk = 0;
+        const g = E && E.grunts[p.tiedBy];
+        if (p.tied <= 0 && g && !(g.ko > 0)) {
+          // cuffed and marched in front of the soldier
+          const gx = (g.rx ?? g.x) + 11, tx = gx + (g.f || 1) * 20, dx = tx - p.x;
+          if (Math.abs(dx) > 3) { p.x += Math.sign(dx) * Math.min(Math.abs(dx), 110 * dt); p.walk += dt; p.f = g.f || 1; }
+          p.y += (((g.ry ?? g.y) + 44) - p.y) * Math.min(1, dt * 9);
+        }
+        continue;
+      }
       const pl = this.followerOf(p.by); if (!pl) continue;
       if (pl.es) { p.safe = Math.min(1, (p.safe || 0) + dt * 2); continue; }
-      if (p.wait) { p.walk = 0; p.x = p.wait.x; p.y = p.wait.y; continue; }
+      if (p.wait) {
+        // v2.16: they walk to the exit themselves, ducking into a hiding spot if a soldier or a drone is onto them
+        const E2 = this.enemies, near = (x, y, r) => Math.abs(x - p.x) < r * TILE && Math.abs(y - p.y) < 3 * TILE;
+        const danger = E2 && (E2.grunts.some((g) => !(g.ko > 0) && (g.hunt > 0 || g.aim > 0) && near(g.x + 11, g.y + 44, 8)) || E2.drones.some((d) => !(d.dead > 0) && d.alert > 0 && Math.abs(d.x - p.x) < 7 * TILE));
+        if (danger && !p.hid) { const sp = R.closets.filter((o) => near(o.x, o.y, 6)).sort((a, b2) => Math.abs(a.x - p.x) - Math.abs(b2.x - p.x))[0]; if (sp) { p.hideAt = sp.id; } }
+        if (p.hideAt != null) {
+          const H = R.closets[p.hideAt];
+          if (!danger && p.hid) { p.hid = 0; p.hideAt = null; }
+          else if (H && !p.hid) { const dx = H.x - p.x; if (Math.abs(dx) > 8) { p.x += Math.sign(dx) * Math.min(Math.abs(dx), 250 * dt); p.f = Math.sign(dx); p.walk += dt; } else { p.hid = 1; p.walk = 0; } continue; }
+          else if (p.hid) continue;
+        }
+        const dx = p.wait.x - p.x, far = Math.abs(dx) > 40 * TILE || Math.abs(p.wait.y - p.y) > 3 * TILE;
+        const meB = this.me.body, seen = Math.abs(meB.x - p.x) < 16 * TILE && Math.abs(meB.y - p.y) < 9 * TILE;
+        if (Math.abs(dx) <= 6 && Math.abs(p.wait.y - p.y) < 8) { p.walk = 0; p.going = 0; p.x = p.wait.x; p.y = p.wait.y; continue; }
+        // a long way round, or up and down levels: they get there by a way you can't see
+        p.goT = (p.goT || 0) + dt;
+        if ((far || p.goT > 20) && !seen) { p.x = p.wait.x; p.y = p.wait.y; p.walk = 0; continue; }
+        // right under or over the spot: they climb up or drop down to it
+        if (Math.abs(dx) <= 6) { p.y += (p.wait.y - p.y) * Math.min(1, dt * 4); p.walk += dt; p.vyv = 0; continue; }
+        p.x += Math.sign(dx) * Math.min(Math.abs(dx), 200 * dt); p.f = Math.sign(dx) || p.f; p.walk += dt;
+        const gy = w.groundBelow(p.x, p.y - 30), y0 = p.y; if (gy != null && Math.abs(gy - p.y) < 80) p.y += (gy - p.y) * Math.min(1, dt * 9); p.vyv = (p.y - y0) / Math.max(dt, 1e-3);
+        continue;
+      }
+      // v2.16: when you hide, they hide too: in with you if there's room, otherwise the nearest spot of their own
+      if (typeof pl.hd === 'number') {
+        if (p.hideAt == null) {
+          const mine = R.closets[pl.hd], cap = { dumpster: 3, shed: 2 }[mine && mine.kind] || 1;
+          const inMine = 1 + R.camps.reduce((n, cc) => n + cc.pris.filter((o) => o !== p && o.hideAt === pl.hd).length, 0);
+          if (mine && inMine < cap) p.hideAt = mine.id;
+          else { const sp = R.closets.filter((o) => o.id !== pl.hd && Math.abs(o.x - p.x) < 14 * TILE && Math.abs(o.y - p.y) < 3 * TILE).sort((a, b2) => Math.abs(a.x - p.x) - Math.abs(b2.x - p.x))[0]; p.hideAt = sp ? sp.id : -1; }
+        }
+        const H = R.closets[p.hideAt];
+        if (H && !p.hid) { const dx = H.x - p.x; if (Math.abs(dx) > 8) { p.x += Math.sign(dx) * Math.min(Math.abs(dx), 260 * dt); p.f = Math.sign(dx); p.walk += dt; } else { p.hid = 1; p.walk = 0; } }
+        else if (!H) p.walk = 0;
+        continue;
+      } else if (p.hideAt != null) { p.hideAt = null; p.hid = 0; }
       p.cd = Math.max(0, (p.cd || 0) - dt);
       let tx = pl.x + pl.w / 2 - (pl.f || 1) * (34 + (p.order || 0) * 20), sp = pl.dn ? 0 : 240;
       // a fighter goes after a soldier who is close to you
@@ -1571,7 +1702,10 @@ export class Game {
       if (!tgt && (Math.abs(dx) > 9 * TILE || Math.abs(dy) > 6 * TILE)) { p.x = tx; p.y = ty; p.walk = 0; }
       else {
         if (Math.abs(dx) > 6) { p.x += Math.sign(dx) * Math.min(Math.abs(dx), sp * dt); p.f = Math.sign(dx); p.walk += dt; } else p.walk = 0;
-        const gy = w.groundBelow(p.x, p.y - 30); p.y += ((gy != null && Math.abs(gy - p.y) < 60 ? gy : ty) - p.y) * Math.min(1, dt * 9);
+        const gy = w.groundBelow(p.x, p.y - 30), y0 = p.y; p.y += ((gy != null && Math.abs(gy - p.y) < 60 ? gy : ty) - p.y) * Math.min(1, dt * 9);
+        p.vyv = (p.y - y0) / Math.max(dt, 1e-3);
+        // v2.16: a hurt follower gets a heart back after a quiet spell
+        if (!p.dead && (p.hp ?? 3) < 3 && this.time - (p.hitAt ?? 0) > 12) { p.hp = (p.hp ?? 3) + 1; p.hitAt = this.time; }
       }
       p.swing = Math.max(0, (p.swing || 0) - dt);
       if (!host) continue;
@@ -1693,7 +1827,7 @@ export class Game {
     // v2.14: send them ahead to wait at a way out you have found, or call them back
     const ex = this.knownExit();
     if (p.wait) opts.push({ label: 'Come with me again', sub: '', on: () => { p.wait = null; } });
-    else if (ex) opts.push({ label: 'Wait for me at the exit', sub: 'They head out and wait. They still count if you get out', on: () => { p.wait = { x: ex.x - 30 + (p.k * 16), y: ex.y }; p.x = p.wait.x; p.y = p.wait.y; this.toast(`${nm} is waiting at the exit`); } });
+    else if (ex) opts.push({ label: 'Wait for me at the exit', sub: 'They head out and wait. They still count if you get out', on: () => { p.wait = { x: ex.x - 30 + (p.k * 16), y: ex.y }; p.going = 1; this.addTalk(['On my way. Do not be long!', 'I will wait for you there.', 'Going. Keep them busy.'][p.k % 3], p.x, p.y - 58, 'prisoner', 2.4); } });
     else opts.push({ label: 'Wait for me at the exit', sub: 'Find a way out first', off: true });
     opts.push({ label: 'Never mind', sub: '', on: () => {} });
     const line = p.wait ? 'Ready when you are.' : p.role ? 'What do you need?' : 'I want to help. What can you spare?';
@@ -1780,7 +1914,15 @@ export class Game {
       case 'pris': this.prisonerChoice(it.id, it.p); break;
       case 'packer': this.talkPacker(); break;
       case 'friend': if (this.R.friend && this.R.friend.who === 'stan' && this.isSoloRound()) this.talkStan(); else this.meetFriend(); break;
-      case 'note': this.env.ui.note(`A note taped to the water tower:\n\n"Hangar password: ${R.code}"\n\n...the Korp are terrible at secrets.`); sfx('page'); break;
+      case 'note': {
+        // v2.16: the password can be split over two notes, so you have to find both
+        const nn = (R.notes || []).length, nk = R.notes && R.notes[it.id], code = String(R.code);
+        if (nn < 2) this.env.ui.note(`A note taped to the water tower:\n\n"Hangar password: ${code}"\n\n...the Korp are terrible at secrets.`);
+        else if ((it.id | 0) === 0) this.env.ui.note(`A note taped to the water tower:\n\n"Hangar password starts ${code.slice(0, 2)}.\nI hid the rest by the gate, in the junk."\n\n...the Korp are terrible at secrets.`);
+        else this.env.ui.note(`A scrap of paper stuck in the junk pile:\n\n"...and it ends ${code.slice(2)}."\n\nThe hangar door wants all four numbers.`);
+        if (nk) { nk.read = 1; if ((R.notes || []).every((q) => q.read) && nn >= 2) this.voice([`So the hangar code is ${code}. Got it.`]); }
+        sfx('page'); break;
+      }
       default: break;
     }
   }
@@ -1992,7 +2134,7 @@ export class Game {
       if (s.hd !== null && s.hd !== undefined) {
         // hidden: only if he saw them get in
         if (en.target === s.pid && en.lastSeenT !== undefined && R.t - en.lastSeenT < 1.5 && d < 3 * TILE && !s.hideCaughtChecked) {
-          if (d < 40) { this.hostEvent({ k: 'caught', pid: s.pid, x: s.x, y: s.y }); }
+          if (d < 40) { const c = R.closets[s.hd]; this.hostEvent({ k: 'drag', pid: s.pid, cl: s.hd, x: c ? c.x : s.x, y: c ? c.y : s.y, f: Math.sign(ecx - (c ? c.x : s.x)) || en.f, enf: 1 }); this.hostEvent({ k: 'caught', pid: s.pid, x: s.x, y: s.y, ex: Math.round(ecx), ey: Math.round(en.y), ef: en.f }); en.stun = 2; en.liftT = 1.6; en.a = 'lift'; en.st = 'patrol'; en.patrol = null; }
           seen = s; bestD = d;
         }
         continue;
@@ -2190,7 +2332,7 @@ export class Game {
         if (s.dn || s.es || s.out || s.dib || (s.hd !== null && s.hd !== undefined)) continue;
         const sx = s.x + s.w / 2, sy = s.y + s.h / 2;
         const dy = sy - d.y, dx = Math.abs(sx - d.x);
-        const q = this.quietOf(s.pid);
+        const q = this.quietOf(s.pid) * (s.cr ? 0.5 : 1);
         if (dy > 0 && dy < 10 * TILE && dx < (40 + dy * 0.45) * (0.55 + 0.45 * q) && w.los(d.x, d.y + 16, sx, sy)) { tgt = s; break; }
         if (d.alert > 0 && dist(d.x, d.y, sx, sy) < 11 * TILE && w.los(d.x, d.y, sx, sy)) { tgt = s; break; }
       }
@@ -2206,7 +2348,7 @@ export class Game {
         // ARC-style: a drone that keeps you in its light radios the Korp for 3 seconds
         if (this.botMode() && d.called <= 0) {
           if (!(d.call > 0)) { d.call = 0.001; this.hostEvent({ k: 'calling', id: d.id, x: d.x, y: d.y }); }
-          d.call += (d.kind === 'snitch' ? 1.5 : 0.75) * dt / Math.max(0.5, this.quietOf(tgt.pid));
+          d.call += (d.kind === 'snitch' ? 1.5 : 0.75) * dt / Math.max(0.5, this.quietOf(tgt.pid)) * (tgt.cr ? 0.6 : 1);
           if (d.call >= 3) { d.call = 0; d.called = R.released ? 14 : 10; this.droneCalled(d, tgt); }
         }
         const sx = tgt.x + tgt.w / 2;
@@ -2385,7 +2527,7 @@ export class Game {
     if (!sg) { this.hostEvent({ k: 'reinf', x: spot.x, y: spot.y, n: 0 }); return; }
     const gx = Math.round((sg.x0 + sg.x1) / 2) * TILE, gy = sg.r * TILE - 44;
     R.reinf++;
-    E.grunts.push({ id: E.grunts.length, x: gx, y: gy, w: 22, h: 44, f: Math.sign(spot.x - gx) || 1, ko: 0, fireT: 1.6, home: gx, aim: 0, rx: gx, ry: gy, hp: 3, drop: 1 });
+    E.grunts.push({ id: E.grunts.length, x: gx, y: gy, w: 22, h: 44, f: Math.sign(spot.x - gx) || 1, ko: 0, fireT: 1.6, home: gx, aim: 0, rx: gx, ry: gy, hp: this.gruntHp(), drop: 1 });
     this.hostEvent({ k: 'reinf', x: gx, y: gy, n: 1 });
   }
 
@@ -2403,7 +2545,7 @@ export class Game {
     if (!sg) { R.patrolT = 20; return; }
     for (let k = 0; k < 2; k++) {
       const gx = Math.round((sg.x0 + sg.x1) / 2 + (k ? 1.5 : -1.5)) * TILE, gy = sg.r * TILE - 44;
-      E.grunts.push({ id: E.grunts.length, x: gx, y: gy, w: 22, h: 44, f: Math.sign(sx - gx) || 1, ko: 0, fireT: 2, home: gx, aim: 0, rx: gx, ry: gy, hp: 3, drop: 1, type: k ? 'shield' : 'rifle', hunt: 4, lastSeenX: sx });
+      E.grunts.push({ id: E.grunts.length, x: gx, y: gy, w: 22, h: 44, f: Math.sign(sx - gx) || 1, ko: 0, fireT: 2, home: gx, aim: 0, rx: gx, ry: gy, hp: this.gruntHp(), drop: 1, type: k ? 'shield' : 'rifle', hunt: 4, lastSeenX: sx });
     }
     R.patrols = (R.patrols || 0) + 2;
     this.hostEvent({ k: 'patrol', x: Math.round((sg.x0 + sg.x1) / 2 * TILE), y: sg.r * TILE - 44 });
@@ -2513,7 +2655,7 @@ export class Game {
   // ----- sentry turrets: sweep a laser, lock on, then fire a 3-round burst -----
   damageTurret(tu, n) {
     tu.hp -= n; tu.fl = 0.15;
-    if (tu.hp <= 0) { tu.off = 22; tu.hp = 2; tu.st = 'scan'; this.robotScrap(tu.x, tu.y + 10, 2); this.hostEvent({ k: 'fx', text: 'x', x: tu.x, y: tu.y, c: '#7fe3ff', s: 'boom', shake: 4 }); }
+    if (tu.hp <= 0) { tu.off = 22; tu.hp = 3; tu.st = 'scan'; this.robotScrap(tu.x, tu.y + 10, 2); this.hostEvent({ k: 'fx', text: 'x', x: tu.x, y: tu.y, c: '#7fe3ff', s: 'boom', shake: 4 }); this.hostEvent({ k: 'boom2', x: Math.round(tu.x), y: Math.round(tu.y + 6), s: 1.25 }); }
     else this.hostEvent({ k: 'fx', text: 'x', x: tu.x, y: tu.y + 6, c: '#7fe3ff', s: 'clink' });
   }
   updateTurrets(dt, survivors) {
@@ -2553,7 +2695,7 @@ export class Game {
 
   // ----- Korp soldiers with guns -----
   updateGrunts(dt, survivors) {
-    const E = this.enemies, w = this.world;
+    const E = this.enemies, w = this.world, R = this.R;
     for (const g of E.grunts) {
       g.fl = Math.max(0, (g.fl || 0) - dt);
       if (g.kx) {
@@ -2595,10 +2737,31 @@ export class Game {
       if (g.guardT > 0) { g.guardT -= dt; g.aim = 0; continue; }
       let tgt = null;
       const gx = g.x + g.w / 2, gy = g.y + 14;
+      if (g.cuff) { g.aim = 0; continue; } // busy cuffing someone or walking them back to the cage
+      // v2.16: he saw you duck into a hiding spot: he walks over, yanks it open and pulls you out
+      if (!g.drag && g.sawPid != null && R.t - (g.sawT ?? -9) < 2.5) {
+        const hs = survivors.find((q) => q.pid === g.sawPid && q.hd !== null && q.hd !== undefined && typeof q.hd === 'number' && !q.dn);
+        const c = hs && R.closets[hs.hd];
+        if (c && Math.abs(c.x - gx) < 9 * TILE && Math.abs(c.y - (g.y + g.h)) < 3 * TILE) { g.drag = { pid: hs.pid, cl: c.id, t: 0 }; this.say(['I saw you get in there!', 'Come on out of there.', 'Nice try. Out you come.'][g.id % 3], gx, g.y - 18, 'korp', 1.8); }
+      }
+      if (g.drag) {
+        const D = g.drag, c = R.closets[D.cl], hs = survivors.find((q) => q.pid === D.pid);
+        D.t += dt;
+        if (!c || !hs || hs.hd !== D.cl || D.t > 8) { g.drag = null; }
+        else {
+          const ddx = c.x - gx;
+          if (Math.abs(ddx) > 26) { this.gStep(g, Math.sign(ddx), 120, dt, true); continue; }
+          g.f = Math.sign(ddx) || g.f;
+          this.hostEvent({ k: 'drag', pid: D.pid, cl: D.cl, x: c.x, y: c.y, f: g.f });
+          g.drag = null; g.sawPid = null; g.aim = 0.8; g.fireT = Math.max(g.fireT, 0.8); g.hunt = 4; g.lastSeenX = c.x;
+          continue;
+        }
+      }
       for (const s of survivors) {
         if (s.dn || s.es || s.out || s.dib || (s.hd !== null && s.hd !== undefined)) continue;
         const sx = s.x + s.w / 2, sy = s.y + 14;
-        if (Math.abs(sy - gy) < 3 * TILE && Math.abs(sx - gx) < 11 * TILE && (Math.sign(sx - gx) === g.f || Math.abs(sx - gx) < 3 * TILE) && w.los(gx, gy, sx, sy)) { tgt = s; break; }
+        const vr = s.cr ? 6 : 11, back = s.cr ? 1.2 : 3; // a crouched survivor has to be much closer to be seen
+        if (Math.abs(sy - gy) < 3 * TILE && Math.abs(sx - gx) < vr * TILE && (Math.sign(sx - gx) === g.f || Math.abs(sx - gx) < back * TILE) && w.los(gx, gy, sx, sy)) { tgt = s; break; }
       }
       if (tgt) {
         const sx = tgt.x + tgt.w / 2;
@@ -2608,9 +2771,17 @@ export class Game {
           // shout it out: soldiers close by turn and come to check
           for (const o of E.grunts) if (o !== g && o.ko <= 0 && Math.abs(o.x - g.x) < 9 * TILE && Math.abs(o.y - g.y) < 3 * TILE && !(o.aim > 0)) { o.f = Math.sign(sx - (o.x + o.w / 2)) || o.f; o.hunt = 3.5; o.lastSeenX = sx; }
         }
-        g.hunt = 3.2; g.lastSeenX = sx; g.lastSeenY = tgt.y + tgt.h; g.search = null; g.lostCalled = 0;
+        // v2.16: each soldier decides for himself: about four in ten are chasers who run you down like the Enforcer,
+        // the rest hold their ground and shoot
+        if (g.chaser == null) g.chaser = ((g.id * 7919 + ((this.R && this.R.cfg && this.R.cfg.seed) | 0)) % 10 + 10) % 10 < 4;
+        if (g.chaser && !g.chaseSaid) { g.chaseSaid = 1; this.say(['You are mine!', 'Stop right there!', 'Runner! I have got this one!'][g.id % 3], gx, g.y - 18, 'korp', 1.8); }
+        g.sawPid = tgt.pid; g.sawT = R.t;
+        g.hunt = g.chaser ? 7 : 3.2; g.lastSeenX = sx; g.lastSeenY = tgt.y + tgt.h; g.search = null; g.lostCalled = 0;
         // v2.15: push in when you are far away, and keep a little distance when you are close
-        { const ddx = sx - gx; if (Math.abs(ddx) > 6 * TILE) this.gStep(g, Math.sign(ddx), g.type === 'shield' ? 60 : 84, dt, true); else if (Math.abs(ddx) < 1.6 * TILE && g.type !== 'shield') { const f0 = g.f; this.gStep(g, -Math.sign(ddx), 50, dt, false); g.f = f0; } }
+        { const ddx = sx - gx;
+          if (g.chaser && g.type !== 'shield') { if (Math.abs(ddx) > 1.8 * TILE) this.gStep(g, Math.sign(ddx), 150, dt, true); }
+          else if (Math.abs(ddx) > (g.type === 'shield' ? 6 : 8) * TILE) this.gStep(g, Math.sign(ddx), g.type === 'shield' ? 60 : 84, dt, true);
+          else if (Math.abs(ddx) < 1.6 * TILE && g.type !== 'shield') { const f0 = g.f; this.gStep(g, -Math.sign(ddx), 50, dt, false); g.f = f0; } }
         g.fireT -= dt;
         if (g.fireT <= 0) {
           g.fireT = 1.4;
@@ -2630,7 +2801,7 @@ export class Game {
           }
           const dx = (g.lastSeenX ?? gx) - gx;
           if (Math.abs(dx) > 10) {
-            if (!this.gStep(g, Math.sign(dx), 104, dt, true) || Math.abs(g.x - g.home) > 22 * TILE) g.hunt = 0;
+            if (!this.gStep(g, Math.sign(dx), g.chaser ? 150 : 104, dt, true) || Math.abs(g.x - g.home) > (g.chaser ? 40 : 22) * TILE) g.hunt = 0;
           } else g.hunt = Math.min(g.hunt, 1.2);
           continue;
         }
@@ -2763,6 +2934,8 @@ export class Game {
             this.damagePlayer(s.pid, 1, 'b'); p.dead = true; break;
           }
         }
+        // v2.16: stray Korp bullets can hit the people following you too
+        if (!p.dead && p.k === 'bullet' && this.R && this.R.camps) for (const c of this.R.camps) { for (const q of c.pris) { if (!q.freed || q.dead || q.hid || q.tied != null || (q.safe || 0) > 0 || this.time - (q.hitAt ?? -9) < 1.5) continue; if (Math.abs(p.x - q.x) < 11 && p.y > q.y - 44 && p.y < q.y) { p.dead = true; this.hostEvent({ k: 'phurt', c: c.id, pk: q.k }); break; } } if (p.dead) break; }
       } else {
         // player shots hit enemies
         const en = E.enf;
@@ -2843,7 +3016,7 @@ export class Game {
     if (m.R) { R.releaseT = m.R.rt; if (m.R.rl && !R.released) R.released = true; if (!m.R.rl && R.released && (R.free || (R.cfg && R.cfg.mode !== 'player'))) R.released = false; R.escapeT = m.R.et; }
     if (m.E && E.enf) { const e = E.enf; e.x = m.E[0]; e.y = m.E[1]; e.f = m.E[2]; e.a = m.E[3]; e.chase = m.E[4]; e.stunned = m.E[5]; }
     if (m.D) m.D.forEach((a, i) => { const d = E.drones[i]; if (d) { d.x = a[0]; d.y = a[1]; d.dead = a[2]; d.alert = a[3]; d.f = a[4]; d.fl = a[5] ? 0.1 : 0; d.hp = a[6] ?? d.hp; d.call = (a[7] || 0) / 10; } });
-    if (m.G) m.G.forEach((a, i) => { if (!E.grunts[i]) E.grunts[i] = { id: i, x: a[0], y: a[1], w: 22, h: 44, f: a[2], ko: 0, fireT: 1.5, home: a[0], aim: 0, rx: a[0], ry: a[1], hp: 3, drop: 1 }; const g = E.grunts[i]; if (g) { g.x = a[0]; g.y = a[1]; g.f = a[2]; g.ko = a[3]; g.aim = a[4]; g.fl = a[5] ? 0.1 : 0; g.hp = a[6] ?? 3; g.guardT = a[7] ? 1 : 0; g.type = a[8] ? 'shield' : 'rifle'; } });
+    if (m.G) m.G.forEach((a, i) => { if (!E.grunts[i]) E.grunts[i] = { id: i, x: a[0], y: a[1], w: 22, h: 44, f: a[2], ko: 0, fireT: 1.5, home: a[0], aim: 0, rx: a[0], ry: a[1], hp: this.gruntHp(), drop: 1 }; const g = E.grunts[i]; if (g) { g.x = a[0]; g.y = a[1]; g.f = a[2]; g.ko = a[3]; g.aim = a[4]; g.fl = a[5] ? 0.1 : 0; g.hp = a[6] ?? 3; g.guardT = a[7] ? 1 : 0; g.type = a[8] ? 'shield' : 'rifle'; } });
     if (m.K) m.K.forEach((a, i) => { const tk = E.ticks && E.ticks[i]; if (tk) { tk.x = a[0]; tk.y = a[1]; tk.st = ['idle', 'hunt', 'leap', 'cling', 'ko'][a[2]] || 'idle'; tk.f = a[3]; } });
     if (m.T) m.T.forEach((a, i) => { const tu = E.turrets && E.turrets[i]; if (tu) { tu.a = a[0] / 100; tu.off = a[1]; tu.st = ['scan', 'lock', 'fire'][a[2]]; tu.fl = a[3] ? 0.1 : 0; } });
     if (m.J) E.proj = m.J.map((a) => ({ id: a[0], k: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5] }));
@@ -3152,7 +3325,6 @@ export class Game {
           S.saved = 1; S.rescue = null; S.swingT = 0.22; b.facing = Math.sign(d) || 1;
           m.lifted.kind = 'grab'; m.lifted.t = m.lifted.dur; en.stun = Math.max(en.stun || 0, 2.4);
           this.addFx(isChloe ? 'BONK!' : 'WHAM!', ex, en.y - 10, '#ffd36b', 0.9); sfx('hit'); this.addShake(6, ex, en.y);
-          this.grade(isChloe ? 'CHLOE SAVED YOU' : 'STAN SAVED YOU', 'Run while he is dazed', 'g');
           S.say = isChloe ? 'Go, go, go!' : 'Run! I got him!'; S.sayT = 2;
         }
       }
@@ -3243,7 +3415,8 @@ export class Game {
     const legacy = ['wrench', 'baton', 'golf', 'sledge'].filter((id) => !sv.found.includes(id) && !sv.found.includes('tool:' + id));
     let roll = null;
     if (corp && legacy.length && (Math.random() < 0.45 || !R.lootedWeapon)) { const it = kitItem('tool', legacy[0]); roll = { slot: 'tool', it, r: it.r }; }
-    else if (Math.random() < (corp ? 0.45 : 0.2)) roll = rollLoot(Math.random, corp ? 0.6 : 0);
+    // v2.16: a little more gear in plain containers, and a weapon a bit more often than the rest
+    else if (Math.random() < (corp ? 0.5 : 0.27)) roll = rollLoot(Math.random, corp ? 0.6 : 0, Math.random() < 0.4 ? 'tool' : null);
     if (roll) {
       const key = roll.slot + ':' + roll.it.id, rar = rarityOf(roll.it);
       const have = sv.found.includes(key) || sv.found.includes(roll.it.id) || sv.owned.includes(key);
@@ -3265,6 +3438,12 @@ export class Game {
     if (roll) {
       const key = roll.slot + ':' + roll.it.id, isNew = R.newLoot && R.newLoot.includes(key) && first && first[1].startsWith('New');
       rows.push({ kind: 'kit', slot: roll.slot, id: roll.it.id, name: roll.it.name, r: roll.r, tag: isNew ? 'NEW' : (roll.bag ? 'BAG FULL +' : roll.full ? 'STASH FULL +' : 'SALVAGED +') + (SALVAGE[roll.r] || 8) });
+    }
+    // v2.16: containers also hold things you use straight away: ammo for your sidearm, a gadget refill, a juice box
+    { const m = this.me, gn = kitOf(m.look).gun, gd = kitOf(m.look).gadget;
+      if (gn.id !== 'none' && Math.random() < (corp ? 0.6 : 0.4)) { const k = Math.max(3, Math.round(gn.shots * 0.4)); m.corks += k; rows.push({ kind: 'pick', slot: 'gun', id: gn.id, name: gn.name + ' ammo', val: '+' + k, sub: 'AMMO' }); }
+      if (Math.random() < (corp ? 0.45 : 0.28) && m.grenades < gd.max) { m.grenades += 1; rows.push({ kind: 'pick', slot: 'gadget', id: gd.id, name: gd.name, val: '+1', sub: 'GADGET' }); }
+      if (m.hp < m.maxHp && Math.random() < 0.18) { m.hp += 1; rows.push({ kind: 'pick', name: 'Juice box', val: '+1 heart', sub: 'HEALTH' }); }
     }
     const mats = corp ? ['Korp alloy', 'Circuit board', 'Copper wire', 'Battery cells'] : ['Scrap plate', 'Copper wire', 'Fuses', 'Rubber hose', 'Metal springs', 'Duct tape'];
     const nm = n >= 8 ? 2 : 1, i0 = Math.floor(Math.random() * mats.length);
@@ -3302,10 +3481,40 @@ export class Game {
       this.hitStop = Math.max(this.hitStop, 0.11); this.flashT = Math.max(this.flashT || 0, 0.16); this.addShake(4);
       if (this.isSoloRound() && !this.net.online) this.slowT = 0.45;
     } else if (e.g === 'early' || e.g === 'late') { m.parryStreak = 0; }
-    else if (e.g === 'ko') { this.grade('KNOCKOUT', this.R && this.R.free ? 'Korp soldier down · +20 XP' : 'Korp soldier down', 'o'); this.addXP(20); }
-    else if (e.g === 'rico') { this.grade('RICOCHET', this.R && this.R.free ? 'Their own bullet put them down · +25 XP' : 'Their own bullet put them down', 'g'); this.addXP(25); }
-    else if (e.g === 'stun') this.grade('ENFORCER STUNNED', 'Run while he is dizzy', 'p');
-    else if (e.g === 'counter') this.grade('COUNTER', 'Caught him mid-leap · long stun', 'g', { big: 1 });
+    else if (e.g === 'ko') this.addXP(20); // v2.16: no knockout pop-up
+    else if (e.g === 'rico') this.addXP(25);
+    else if (e.g === 'stun') this.voice(['He is dizzy. Run!', 'Got him! Go, go!', 'That will slow him down.']);
+    else if (e.g === 'counter') this.voice(['Caught him mid-jump! He is out cold for a bit.', 'Ha! Right out of the air.']);
+  }
+  bumpEnemies(b, w) {
+    const E = this.enemies, boxes = [];
+    for (const g of E.grunts) if (!(g.ko > 0) && !g.dead) boxes.push({ x: (g.rx ?? g.x) + 3, y: g.ry ?? g.y, w: 16, h: g.h || 44 });
+    const en = E.enf; if (en && this.R && this.R.released && !this.me.lifted && !(en.stun > 0)) boxes.push({ x: (en.rx ?? en.x) + 4, y: en.ry ?? en.y, w: en.w - 8, h: en.h });
+    for (const q of boxes) {
+      if (b.x + b.w <= q.x || b.x >= q.x + q.w || b.y + b.h <= q.y + 8 || b.y >= q.y + q.h - 4) continue;
+      // standing on someone's head: let it be, you'll slide off
+      if (b.y + b.h < q.y + 14 && b.vy >= 0) continue;
+      const cx = b.x + b.w / 2, qc = q.x + q.w / 2, dir = cx < qc ? -1 : 1;
+      const nx = dir < 0 ? q.x - b.w : q.x + q.w;
+      const ox = b.x; b.x = nx;
+      if (overlapsSolid(w, b)) { b.x = ox; continue; }
+      if (Math.sign(b.vx) === -dir) b.vx = 0;
+    }
+  }
+  // v2.16: soldiers get tougher chapter by chapter (3 hits early on with the racket, more later); shield troopers a bit more
+  gruntHp(g) {
+    const R = this.R, ch = R && R.ch; const base = !ch ? 3 : ch.free ? 6 : 2 + (ch.n || 1);
+    return base + (g && g.type === 'shield' ? 1 : 0);
+  }
+  // v2.16: a story moment is said by a character instead of a pop-up: a friend with you says it, otherwise you do
+  voice(lines, life) {
+    const R = this.R, m = this.me; if (!m || m.isDiboy || m.escaped || m.out) return;
+    const text = Array.isArray(lines) ? lines[Math.floor(this.time * 7) % lines.length] : lines;
+    const friends = R ? [R.stan, R.chloe].filter((S) => S && !S.gone && !S.hide && !S.rival) : [];
+    const S = friends.length && Math.floor(this.time * 3) % 2 === 0 ? friends[0] : null;
+    if (S) { S.say = text; S.sayT = Math.max(2.4, 1.3 + text.length * 0.045); return; }
+    if (m.hidden !== null && m.hidden !== undefined) { this.toast(text); return; }
+    const b = m.body; this.addTalk(text, b.x + b.w / 2, b.y - 14, 'me', life || 2.8);
   }
   inSmoke(x, y) { for (const k of this.smokes || []) if (k.t < k.life - 0.4 && dist(x, y, k.x, k.y - 20) < 78 * (k.sz || 1)) return true; return false; }
 
@@ -3316,10 +3525,24 @@ export class Game {
     // one line per speaker spot at a time
     this.talks = this.talks.filter((q) => !(q.who === who && Math.abs(q.x - x) < 40 && Math.abs(q.y - y) < 40));
     if (this.talks.length > 8) this.talks.shift();
-    this.talks.push({ text, x, y, who, t: 0, life, col });
+    const q = { text, x, y, who, t: 0, life, col };
+    // v2.16: the bubble follows whoever said it
+    const a = this.talkAnchor(who, x, y); if (a) { q.ref = a; const p0 = a(); if (p0) { q.ox = x - p0.x; q.oy = y - p0.y; } else q.ref = null; }
+    this.talks.push(q);
+  }
+  talkAnchor(who, x, y) {
+    const R = this.R, E = this.enemies, near = (px, py, r = 90) => Math.abs(px - x) < r && Math.abs(py - y) < 120;
+    if (who === 'me') { const b = this.me.body; if (near(b.x + b.w / 2, b.y)) return () => ({ x: b.x + b.w / 2, y: b.y }); return null; }
+    if (who === 'korp' && E) { let best = null, bd = 1e9; for (const g of E.grunts) { const gx = (g.rx ?? g.x) + 11, gy = g.ry ?? g.y, d = Math.abs(gx - x) + Math.abs(gy - y); if (d < bd && near(gx, gy)) { bd = d; best = g; } } if (best) return () => ({ x: (best.rx ?? best.x) + 11, y: best.ry ?? best.y }); }
+    if (who === 'drone' && E) { let best = null, bd = 1e9; for (const d of E.drones) { const d0 = Math.abs(d.x - x) + Math.abs(d.y - y); if (d0 < bd && near(d.x, d.y)) { bd = d0; best = d; } } if (best) return () => ({ x: best.rx ?? best.x, y: best.ry ?? best.y }); }
+    if (who === 'enforcer' && E && E.enf) { const en = E.enf; return () => ({ x: (en.rx ?? en.x) + en.w / 2, y: en.ry ?? en.y }); }
+    if (who === 'prisoner' && R && R.camps) { let best = null, bd = 1e9; for (const c of R.camps) for (const p of c.pris) { const d = Math.abs(p.x - x) + Math.abs(p.y - 58 - y); if (d < bd && near(p.x, p.y - 58)) { bd = d; best = p; } } if (best) return () => ({ x: best.x, y: best.y - 58 }); }
+    if (who === 'trader' && R && R.dealer && near(R.dealer.x, R.dealer.y - 58)) { const d = R.dealer; return () => ({ x: d.x, y: d.y - 58 }); }
+    return null;
   }
   say(text, x, y, who = 'korp', life = 2.2) { this.hostEvent({ k: 'talk', text, x: Math.round(x), y: Math.round(y), who, life }); }
-  addFx(text, x, y, c = '#2b2b2b', life = 1) { if (this.fx.length > 40) this.fx.shift(); this.fx.push({ text, x, y, c, t: 0, life, rot: (Math.random() - 0.5) * 0.3 }); }
+  // v2.16: no comic words over fights (the sound and the hit flash still play)
+  addFx(text, x, y, c = '#2b2b2b', life = 1) { if (QUIET_FX.has(text)) return; if (this.fx.length > 40) this.fx.shift(); this.fx.push({ text, x, y, c, t: 0, life, rot: (Math.random() - 0.5) * 0.3 }); }
   dmgNum(x, y, n, big) { (this.dmgs = this.dmgs || []).push({ x: x + (Math.random() - 0.5) * 14, y: y - 18, n, big, t: 0 }); if (this.dmgs.length > 12) this.dmgs.shift(); }
   dust(x, y, n) {
     if (this.particles.length > 160) return;
@@ -3338,8 +3561,10 @@ export class Game {
 
   updateFx(dt) {
     for (const f of this.fx) f.t += dt / f.life;
+    if (this.R && this.R.closets) for (const c of this.R.closets) if (c.openT > 0) c.openT -= dt;
+    if (this.booms) { for (const q of this.booms) q.t += dt; this.booms = this.booms.filter((q) => q.t < 0.9 * q.s + 0.4); }
     this.fx = this.fx.filter((f) => f.t < 1);
-    if (this.talks) { for (const q of this.talks) q.t += dt; this.talks = this.talks.filter((q) => q.t < q.life); }
+    if (this.talks) { for (const q of this.talks) { q.t += dt; if (q.ref) { const p = q.ref(); if (p) { q.x = p.x + q.ox; q.y = p.y + q.oy; } } } this.talks = this.talks.filter((q) => q.t < q.life); }
     if (this.convo) this.updateConvo(dt);
     { const F = this.R && this.R.friend; if (F && F.leaveT > 0) { F.leaveT -= dt; F.x += F.leaveDir * 150 * dt; } }
     for (const p of this.particles) { p.t += dt; if (p.dust) { p.vx *= 0.9; p.vy *= 0.9; } else p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
@@ -3418,6 +3643,7 @@ export const TRINKETS = [
 ];
 // v2.12: supply chests became ordinary searchable things that fit where they sit
 export const BOX_NAMES = { crate: 'supply crate', locker: 'locker', toolbox: 'toolbox', duffel: 'duffel bag', cabinet: 'filing cabinet' };
+export const QUIET_FX = new Set(['DODGE!', 'WHOOSH', 'POP!', 'BONK!', 'WHAM!', 'BANG!', 'SNAP!', 'GOTCHA!', 'BOOM!', 'CLICK', 'CREAK']);
 export function boxKind(c) { if (c.drop) return 'duffel'; const k = ['crate', 'locker', 'toolbox', 'cabinet', 'crate', 'duffel']; return k[((c.id | 0) * 7 + Math.round(c.x / 32)) % k.length]; }
 // v2.12: drones are tougher, and tougher again in each later chapter (Free Roam is the toughest)
 // hiding spots big enough for you and a friend
@@ -3438,7 +3664,9 @@ export const HELP_LINES = ['Help! Over here!', 'Please, get me out!', 'Is someon
 export const RAR_CD = [1.4, 1.22, 1.06, 0.92, 0.78, 0.62];
 export function rarCd(it) { return RAR_CD[Math.max(0, Math.min(5, (it && it.r) | 0))]; }
 
-export function droneHp(ch) { return ch.free ? 7 : 2 + (ch.n | 0); }
+export const CHARGE_BASES = new Set(['bat', 'pan', 'wrench', 'golf', 'sledge']);
+export const CHARGE_TIME = 0.5;
+export function droneHp(ch) { return ch.free ? 9 : 3 + Math.round((ch.n | 0) * 1.5); } // v2.16: tougher, and more so each chapter
 export function extDrive(t) { const k = Math.max(0, t - 0.95); return k * k * 230; }
 export function extRise(t) { const k = Math.max(0, Math.min(1, (t - 0.7) / 2.1)); return k * k * 360; }
 

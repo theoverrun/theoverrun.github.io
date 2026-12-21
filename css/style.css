@@ -1357,3 +1357,59 @@ html, body, #ui { font-synthesis: none; }
 .panel.fullpage .phead.pagehead h2 { color: var(--arc-ink) !important; font-weight: 800 !important; letter-spacing: .12em !important; }
 .panel.fullpage .phead.pagehead::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; background: var(--arc-stripe); }
 .home .hop.primary { outline: 0 !important; border: 0 !important; }
+
+/* ================= v2.16 THE FINALS-style layer: game-show black and white, hot red, slanted plates, offset shadows ================= */
+:root { --tf-red: #ff2340; --tf-red2: #c8102e; --tf-white: #f5f4ef; --tf-black: #0a0a0c; --tf-yel: #ffe14a;
+  --arc-bone: var(--tf-white); --arc-ink: var(--tf-black);
+  --arc-stripe: linear-gradient(90deg, var(--tf-red) 0 70%, var(--tf-white) 70% 74%, var(--tf-red) 74% 100%);
+  --arc-vstripe: linear-gradient(180deg, var(--tf-red), var(--tf-red2));
+  --tf-hatch: repeating-linear-gradient(135deg, rgba(255,255,255,.07) 0 6px, transparent 6px 12px); }
+/* top bar: tabs are slanted plates; the open one is white with black text and a red underline */
+.home .htop { background: linear-gradient(180deg, rgba(10,10,12,.96), rgba(10,10,12,.82)) !important; }
+.home .htop::after { height: 4px; background: var(--tf-red); opacity: 1; }
+.home .htab { font-style: italic; font-weight: 800 !important; }
+.home .htab.on::before { inset: 10px 0; background: var(--tf-white); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); box-shadow: inset 0 -4px 0 var(--tf-red); }
+.home .htab:hover:not(.on) { color: var(--tf-red) !important; }
+/* section labels: a slanted red block and heavy italic text */
+.home .hlabel { color: var(--tf-white) !important; font-style: italic; font-weight: 800 !important; letter-spacing: .14em !important; }
+.home .hlabel::before { width: 18px; height: 12px; background: var(--tf-red); clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+.home .hlabel::after { background: linear-gradient(90deg, rgba(245,244,239,.45), rgba(245,244,239,0)) !important; height: 2px !important; }
+/* operation rows: black plates with a hatch; pointing at one turns it white with a red edge and pushes it out */
+.home .hop { background: var(--tf-hatch), rgba(10,10,12,.82) !important; box-shadow: inset 0 0 0 1px rgba(245,244,239,.14) !important; }
+.home .hop b { font-style: italic; font-weight: 800; }
+.home .hop:hover:not(.locked), .home .hop:focus-visible:not(.locked) { background: var(--tf-white) !important; transform: translateX(5px); box-shadow: -5px 5px 0 var(--tf-red) !important; }
+.home .hop:hover:not(.locked) .hopbar { background: var(--tf-red) !important; width: 6px; }
+.home .hop.primary { background: linear-gradient(90deg, rgba(255,35,64,.35), rgba(10,10,12,.82) 70%) !important; box-shadow: inset 0 0 0 1px rgba(255,35,64,.55) !important; }
+.home .hop.primary .hopbar { background: var(--tf-red) !important; width: 6px; }
+.home .hop.primary .ic, .home .hop.primary .hoparrow { color: var(--tf-red) !important; }
+.home .hop.primary:hover .ic, .home .hop.primary:hover .hoparrow { color: var(--tf-red) !important; }
+/* next raid card: white header, big slanted red Deploy with a black offset shadow */
+.home .hraid { background: var(--tf-hatch), rgba(10,10,12,.88) !important; box-shadow: inset 0 0 0 1px rgba(245,244,239,.2), 6px 6px 0 rgba(255,35,64,.35) !important; }
+.home .hrhead { background: var(--tf-white) !important; color: var(--tf-black) !important; font-style: italic; }
+.home .hrhead .hrn { background: var(--tf-red); color: #fff !important; }
+.home .hdeploy { background: var(--tf-red) !important; color: #fff !important; font-style: italic; font-weight: 900 !important; letter-spacing: .06em;
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); box-shadow: none !important; transition: background .12s, transform .12s; }
+.home .hdeploy::after { background: repeating-linear-gradient(90deg, rgba(0,0,0,.35) 0 10px, transparent 10px 20px); height: 5px; }
+.home .hdeploy:hover { background: var(--tf-white) !important; color: var(--tf-black) !important; transform: translateX(3px); }
+.home .hnews, .home .htip, .home .hroom { background: var(--tf-hatch), rgba(10,10,12,.8) !important; }
+.home .honline { border-color: rgba(255,35,64,.6) !important; }
+/* every menu and pop-up: white title plate, heavy italic black title, a red slanted block on the left */
+.phead { background: var(--tf-white) !important; }
+.phead::before { background: var(--tf-red) !important; width: 10px !important; clip-path: polygon(0 0, 100% 0, 40% 100%, 0 100%); }
+.phead h2, .panel.fullpage .phead.pagehead h2 { color: var(--tf-black) !important; font-style: italic !important; font-weight: 900 !important; letter-spacing: .04em !important; }
+.panel.fullpage .phead.pagehead::after { height: 4px; bottom: -4px; background: var(--tf-red); }
+.panel { border-radius: 0 !important; box-shadow: 10px 10px 0 rgba(255,35,64,.28), 0 24px 60px rgba(0,0,0,.6), inset 0 0 0 1px rgba(245,244,239,.16) !important; }
+.panel.fullpage { box-shadow: inset 0 0 0 1px rgba(245,244,239,.12) !important; }
+.panel .btn, #screen .row .btn { border-radius: 0 !important; font-style: italic; font-weight: 800 !important; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+.panel .btn.primary, #screen .row .btn.primary { background: var(--tf-red) !important; color: #fff !important; }
+.panel .btn.primary:hover, #screen .row .btn.primary:hover { background: var(--tf-white) !important; color: var(--tf-black) !important; }
+.panel .btn:not(.primary):hover, #screen .row .btn:not(.primary):hover { background: var(--tf-white) !important; color: var(--tf-black) !important; }
+/* tabs inside menus (inventory, trader, settings): slanted, red when open */
+.ltabs > *, .invtab, .seg > * { font-style: italic; }
+.invtab.on, .ltabs > .on, .seg > .on { background: var(--tf-red) !important; color: #fff !important; }
+/* cards: square corners and a red offset when you point at one */
+.lcard, .invtile, .tile, .chcard { border-radius: 0 !important; }
+.lcard:hover, .invtile:hover, .chcard:hover { box-shadow: inset 0 0 0 2px var(--tf-white), -4px 4px 0 var(--tf-red) !important; }
+.pagehead .pback:hover { background: var(--tf-red) !important; color: #fff !important; box-shadow: none !important; }
+/* results screen: big italic numbers like a broadcast scoreboard */
+.results h2, .results .big, .results b { font-style: italic; }

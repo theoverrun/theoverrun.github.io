@@ -150,10 +150,12 @@ export function rollRarity(rand = Math.random, boost = 0) {
   return 0;
 }
 // roll an item from the loot pool (anything that isn't a shop starter)
-export function rollLoot(rand = Math.random, boost = 0) {
+export function rollLoot(rand = Math.random, boost = 0, only = null) {
   const r = rollRarity(rand, boost);
-  const pool = [];
+  let pool = [];
   for (const [slot, list] of Object.entries(KIT)) for (const it of list) if (it.cost !== 0 && it.id !== 'none' && it.id !== 'popgun' && (it.r | 0) === r) pool.push([slot, it]);
+  // v2.16: a roll can ask for one slot (weapons turn up a little more often)
+  if (only && pool.some(([sl]) => sl === only)) pool = pool.filter(([sl]) => sl === only);
   if (!pool.length) return null;
   const [slot, it] = pool[Math.floor(rand() * pool.length) % pool.length];
   return { slot, it, r };

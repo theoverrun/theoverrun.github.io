@@ -462,7 +462,6 @@ export class UI {
     if (g && !g.isSolo()) box.appendChild(el('p', { class: 'hint', text: 'The game keeps running for everyone else.' }));
     box.appendChild(el('div', { class: 'stack' }, [
       btn('Resume', () => this.close(), 'primary'),
-      g && g.scene === 'round' ? btn("I'm stuck: back to the start", () => { if (g.unstuck()) this.close(); }) : null,
       // v2.15: open the map from here too (handy on touch), and start the chapter over in solo
       g && g.scene === 'round' ? btn('Map', () => { this.close(); g.mapOpen = true; g.mapZoom = false; }) : null,
       g && g.scene === 'round' && g.isSolo() && g.R && !g.R.ended ? (() => { const rb = btn('Restart this chapter', () => {
@@ -1130,7 +1129,7 @@ export class UI {
     const box = this.panel('Controls', 'controls', () => this.close());
     box.dataset.soft = '1';
     const rows = [
-      ['Move', 'A / D or arrow keys'], ['Jump', 'W, Space, Up or Z'], ['Swing your weapon', 'J, X or left click'], ['Fire your sidearm', 'H, U or right click'],
+      ['Move', 'A / D or arrow keys'], ['Jump', 'W, Space, Up or Z'], ['Crouch and sneak (harder to spot)', 'Hold S or Down'], ['Swing your weapon (hold to charge some)', 'J, X or left click'], ['Fire your sidearm', 'H, U or right click'],
       ['Gadget', 'G or K'], ['Throw scrap as a lure (costs 10)', 'T or O'], ['Use, pick up, hide or talk (hold to search)', 'E or Enter'], ['Pick a reply when talking', '1 to 3'], ['Drop item', 'Q'], ['Hotbar slots', '1 to 5'], ['Inventory', 'M'], ['Map', 'Tab'], ['Emotes', 'B'], ['Pause', 'Esc or P'],
     ];
     for (const a of Object.values(ABILITIES)) rows.push([a.verb + ' (unlock)', a.keys]);

@@ -220,7 +220,7 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     else if (anim === 'stun') { a = Math.sin(t * 12 + (back ? 2 : 0)) * 1.3 + (back ? 2.1 : -2.1); el = 0.6; }
     else if (st.laugh) { a = back ? 0.5 : 0.4; el = -2.1 + Math.sin(t * 20) * 0.2; }
     else { a = back ? -0.12 : 0.22; el = -0.38 + Math.sin(t * 2.4 + seed) * 0.06; }
-    const ox = back ? -SW * 0.45 : SW * 0.25;
+    const ox = back ? -SW * 0.35 : -SW * 0.05;
     const s0 = { x: sh.x + ox * Math.cos(lean), y: sh.y + 2 - ox * Math.sin(lean) };
     const e = { x: s0.x + Math.sin(a) * UA, y: s0.y + Math.cos(a) * UA };
     const h = { x: e.x + Math.sin(a + el) * FA, y: e.y + Math.cos(a + el) * FA };
@@ -264,8 +264,8 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     // short sleeve over the upper arm
     const mx = A.s.x + (A.e.x - A.s.x) * 0.62, my = A.s.y + (A.e.y - A.s.y) * 0.62;
     const sc = back ? shade(shirt, -0.3) : shirt;
-    g.strokeStyle = ink; g.lineWidth = (big ? 7.6 : 6.6) + 3 * LINE_K; g.beginPath(); g.moveTo(A.s.x, A.s.y); g.lineTo(mx, my); g.stroke();
-    g.strokeStyle = C(sc); g.lineWidth = big ? 7.6 : 6.6; g.beginPath(); g.moveTo(A.s.x, A.s.y); g.lineTo(mx, my); g.stroke();
+    g.strokeStyle = ink; g.lineWidth = (big ? 6.6 : 5.9) + 3 * LINE_K; g.beginPath(); g.moveTo(A.s.x, A.s.y); g.lineTo(mx, my); g.stroke();
+    g.strokeStyle = C(sc); g.lineWidth = big ? 6.6 : 5.9; g.beginPath(); g.moveTo(A.s.x, A.s.y); g.lineTo(mx, my); g.stroke();
     // hand (mitten)
     g.fillStyle = C(sk); g.strokeStyle = ink; g.lineWidth = 2.2;
     g.beginPath(); g.ellipse(A.h.x, A.h.y, big ? 3.2 : 2.75, big ? 3.5 : 3.0, A.a || 0, 0, 7); g.fill(); g.stroke();
@@ -309,9 +309,10 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   g.save();
   g.translate(hip.x, hip.y); g.rotate(lean);
   const torso = () => {
-    g.beginPath(); g.moveTo(-HW, 2.5); g.lineTo(-HW - 0.6, -4);
-    g.quadraticCurveTo(-SW - 1, -TL + 3, -SW + 3, -TL - 0.5); g.quadraticCurveTo(0, -TL - 3, SW - 3, -TL - 0.5);
-    g.quadraticCurveTo(SW + 1, -TL + 3, HW + 0.6, -4); g.lineTo(HW, 2.5); g.quadraticCurveTo(0, 4.5, -HW, 2.5); g.closePath();
+    // v2.16: side view with the chest forward and a flatter back, so the body reads as facing the way the face does
+    g.beginPath(); g.moveTo(-HW, 2.5); g.lineTo(-HW - 0.2, -4);
+    g.quadraticCurveTo(-SW + 0.2, -TL + 4, -SW + 2.6, -TL - 0.5); g.quadraticCurveTo(0, -TL - 3, SW - 3, -TL - 0.5);
+    g.quadraticCurveTo(SW + 2.6, -TL * 0.55, HW + 0.9, -4); g.lineTo(HW, 2.5); g.quadraticCurveTo(0, 4.5, -HW, 2.5); g.closePath();
   };
   torso();
   if (flat) g.fillStyle = C(shirt);

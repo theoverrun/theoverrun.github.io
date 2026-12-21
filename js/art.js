@@ -41,9 +41,10 @@ function shade(hex, f) {
 export { shade };
 
 // ---------------------------------------------------------------- generic ink helpers
-export function wobLine(g, x1, y1, x2, y2, seed = 0, amt = 1.6) {
+export function wobLine(g, x1, y1, x2, y2, seed = 0, amt = 1.6, cont = false) {
   const n = Math.max(1, Math.round(Math.hypot(x2 - x1, y2 - y1) / 22));
-  g.moveTo(x1, y1);
+  // v2.16: cont keeps one joined outline, so a box's fill actually fills
+  if (cont) g.lineTo(x1, y1); else g.moveTo(x1, y1);
   for (let i = 1; i <= n; i++) {
     const t = i / n;
     const ox = i === n ? 0 : (rnd(x1 * 3 + i, y1 * 5, seed) - 0.5) * amt * 2;
@@ -53,8 +54,8 @@ export function wobLine(g, x1, y1, x2, y2, seed = 0, amt = 1.6) {
 }
 export function inkRect(g, x, y, w, h, fill, lw = 3, seed = 0) {
   g.beginPath();
-  wobLine(g, x, y, x + w, y, seed); wobLine(g, x + w, y, x + w, y + h, seed + 2);
-  wobLine(g, x + w, y + h, x, y + h, seed + 4); wobLine(g, x, y + h, x, y, seed + 6);
+  wobLine(g, x, y, x + w, y, seed); wobLine(g, x + w, y, x + w, y + h, seed + 2, 1.6, true);
+  wobLine(g, x + w, y + h, x, y + h, seed + 4, 1.6, true); wobLine(g, x, y + h, x, y, seed + 6, 1.6, true);
   g.closePath();
   if (fill) { g.fillStyle = fill; g.fill(); }
   if (lw) { g.lineWidth = lw * 0.6; g.strokeStyle = INK; g.stroke(); }
