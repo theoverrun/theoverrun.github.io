@@ -1,0 +1,104 @@
+// Save data in localStorage. Never throws (school Chromebooks can block storage).
+import { cleanName } from './util.js';
+import { OLD_PAGE } from './chapters.js';
+
+const KEY = 'overrun-save-v1';
+
+export const COSMETICS = {
+  characters: [
+    { id: 'chloe', name: 'Chloe', color: '#9b3fb5', hair: 'long', hairColor: '#6b3a1f', perk: 'Bigger racket swing' },
+    { id: 'sarah', name: 'Sarah', color: '#5b9bd5', hair: 'pony', hairColor: '#e8c227', perk: 'Starts with 4 extra corks' },
+    { id: 'stan', name: 'Stan', color: '#9a6a3a', hair: 'short', hairColor: '#3b2a1a', perk: 'Revives teammates faster' },
+    { id: 'survivor', name: 'Survivor', color: '#4fae5b', hair: 'none', hairColor: '#2b2b2b', perk: '+10% scraps' },
+  ],
+  shirts: [
+    { id: '#9b3fb5', name: 'Purple' }, { id: '#5b9bd5', name: 'Blue' }, { id: '#9a6a3a', name: 'Brown' }, { id: '#ee8a2c', name: 'Orange' },
+    { id: '#e8c227', name: 'Yellow' }, { id: '#4fae5b', name: 'Green' }, { id: '#2aa198', name: 'Teal' }, { id: '#e86f9a', name: 'Pink' },
+    { id: '#2b2b2b', name: 'Black' }, { id: '#8a8a8a', name: 'Grey' }, { id: '#fafafa', name: 'White' }, { id: 'red', name: 'Red', banned: true },
+  ],
+  hats: [
+    { id: 'none', name: 'No hat', cost: 0 }, { id: 'cap', name: 'Cap', cost: 0 }, { id: 'beanie', name: 'Beanie', cost: 40 },
+    { id: 'headband', name: 'Headband', cost: 40 }, { id: 'bucket', name: 'Bucket Hat', cost: 80 }, { id: 'party', name: 'Party Hat', cost: 80 },
+    { id: 'chef', name: 'Chef Hat', cost: 120 }, { id: 'antenna', name: 'Drone Antenna', cost: 150 }, { id: 'propeller', name: 'Propeller Cap', cost: 200 },
+    { id: 'crown', name: 'Crown', cost: 400 },
+  ],
+  extras: [
+    { id: 'none', name: 'Nothing', cost: 0 }, { id: 'glasses', name: 'Glasses', cost: 30 }, { id: 'scarf', name: 'Scarf', cost: 50 },
+    { id: 'bandana', name: 'Bandana', cost: 60 }, { id: 'backpack', name: 'Backpack', cost: 90 }, { id: 'sunglasses', name: 'Sunglasses', cost: 120 },
+    { id: 'cape', name: 'Cape', cost: 250 },
+  ],
+};
+
+function defaults() {
+  return {
+    v: 1,
+    name: '',
+    look: { char: 'sarah', shirt: '#5b9bd5', hat: 'none', extra: 'none', tool: 'racket', gun: 'none', gadget: 'grenade', armor: 'none' },
+    chapters: 1, // highest chapter unlocked
+    abilities: [], found: [], dealers: [], packs: 0, friends: [], trinkets: [], xp: 0, level: 1, campaignDone: false,
+    gun: false,
+    scraps: 0,
+    owned: ['none', 'cap'],
+    pages: [],
+    rooms: [],
+    wins: 0,
+    settings: { music: 0.6, sfx: 0.8, shake: true, touch: 'auto', quality: 'auto', cutscenes: 'always', uiScale: 1 },
+    seenVersion: '',
+  };
+}
+
+let mem = null;
+
+// until the campaign is finished you play the story characters as they are in the comics
+export function storyLook(sv) {
+  const lk = { ...sv.look };
+  if (sv.campaignDone) return lk;
+  const c = COSMETICS.characters.find((x) => x.id === lk.char) || COSMETICS.characters[0];
+  return { ...lk, char: c.id, shirt: c.color, hat: 'none', extra: 'none', skin: undefined };
+}
+export function load() {
+  if (mem) return mem;
+  mem = defaults();
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d && typeof d === 'object') {
+        const def = defaults();
+        mem = { ...def, ...d, look: { ...def.look, ...(d.look || {}) }, settings: { ...def.settings, ...(d.settings || {}) } };
+        for (const k of ['abilities', 'owned', 'pages', 'rooms']) if (!Array.isArray(mem[k])) mem[k] = def[k];
+        mem.chapters = Math.max(1, Math.min(4, mem.chapters | 0));
+        mem.scraps = Math.max(0, mem.scraps | 0);
+        mem.name = cleanName(mem.name || '');
+        if (!Array.isArray(mem.found)) mem.found = [];
+        if (!Array.isArray(mem.dealers)) mem.dealers = [];
+        if (!Array.isArray(mem.trinkets)) mem.trinkets = [];
+        // v2.12: the twelve old comic pages became eight real ones
+        if (!mem.pg212) { mem.pg212 = 1; mem.pages = [...new Set(mem.pages.map((n) => OLD_PAGE[n]).filter(Boolean))]; }
+        // v2.12: Stan (Chapter 2) and Chloe (Chapter 3) have to be found before you can play as them.
+        // Saves that already got past those chapters keep them.
+        if (!Array.isArray(d.friends)) { mem.friends = []; if (mem.chapters >= 3 || mem.campaignDone) mem.friends.push('stan'); if (mem.chapters >= 4 || mem.campaignDone) mem.friends.push('chloe'); }
+        if (!mem.friends.includes(mem.look.char) && (mem.look.char === 'chloe' || mem.look.char === 'stan')) { mem.look.char = 'sarah'; mem.look.shirt = '#5b9bd5'; }
+        // v2.12: chapter cutscenes play every time unless you choose otherwise (old saves had "first time" by default)
+        if (!mem.csv212) { mem.csv212 = 1; if (mem.settings.cutscenes === 'first') mem.settings.cutscenes = 'always'; }
+        // v2.7: the Cork Pop Gun moved into the new Sidearm slot
+        if (!(d.look && d.look.gun)) mem.look.gun = mem.gun ? 'popgun' : 'none';
+      }
+    }
+  } catch (e) { /* storage blocked: play without saving */ }
+  return mem;
+}
+
+export function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* ignore */ }
+}
+
+export function resetSave() {
+  mem = defaults();
+  save();
+}
+
+export function charDef(id) { return COSMETICS.characters.find((c) => c.id === id) || COSMETICS.characters[0]; }
+
+// v2.12: who you can play as: Sarah and the Survivor from the start, Stan and Chloe once you have found them
+export const charUnlocked = (sv, id) => !(id === 'stan' || id === 'chloe') || (sv.friends || []).includes(id);

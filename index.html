@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0e0916">
+<meta name="description" content="The Overrun: escape the Enlinement Korp with your friends. A free browser game, no download.">
+<title>The Overrun</title>
+<link rel="preload" href="fonts/permanent-marker.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/patrick-hand.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23d8362e' stroke='%231b1820' stroke-width='4'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' font-family='Arial Black,Arial' font-weight='900' fill='%23fff'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="fonts/chakra-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/logo.webp" as="image">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="960" height="540" aria-label="The Overrun game"></canvas>
+  <div id="ui"></div>
+  <noscript><div class="noscript">The Overrun needs JavaScript turned on.</div></noscript>
+</div>
+<div id="boot">Loading The Overrun...</div>
+<script src="vendor/peerjs.min.js" defer></script>
+<script type="module">
+  // wait for fonts so the first frames are drawn with the comic lettering
+  const ready = document.fonts ? Promise.race([document.fonts.load('20px Marker'), new Promise((r) => setTimeout(r, 1500))]).then(() => Promise.all([document.fonts.load('20px Hand'), document.fonts.load('20px Pop'), document.fonts.load('italic 20px Pop'), document.fonts.load('600 20px PopT'), document.fonts.load('700 20px PopT'), document.fonts.load('800 20px Cond')])) : Promise.resolve();
+  ready.catch(() => {}).finally(() => import('./js/main.js').then(() => { const b = document.getElementById('boot'); if (b) b.remove(); }).catch((e) => {
+    console.error(e);
+    const b = document.getElementById('boot'); if (b) b.textContent = 'The Overrun could not start in this browser. Try updating Chrome.';
+  }));
+</script>
+</body>
+</html>

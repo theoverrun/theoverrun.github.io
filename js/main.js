@@ -1,0 +1,167 @@
+// The Overrun — boot, screen fitting, the game loop and switching between solo and online play.
+import './textcase.js';
+import { VIEW_W, VIEW_H, VERSION } from './config.js';
+import { load, save } from './save.js';
+import { Input, buildTouchUI } from './input.js';
+import { startPresence, onOnline } from './presence.js';
+import { Game, EMOTES } from './game.js';
+import { Renderer } from './render.js';
+import { UI } from './ui.js';
+import { SoloNet, PeerNet, quickPlay } from './net.js';
+import { initAudio, setVolumes, startMusic, sfx } from './audio.js';
+
+const sv = load();
+const canvas = document.getElementById('game');
+const stage = document.getElementById('stage');
+const uiRoot = document.getElementById('ui');
+canvas.width = VIEW_W; canvas.height = VIEW_H;
+
+const input = new Input();
+input.attach(window);
+input.bindCanvas(canvas);
+let touchWrap = null;
+
+let game = null;
+let net = null;
+let busy = false;
+const renderer = new Renderer(canvas, sv);
+
+const app = {
+  sv,
+  game: () => game,
+  unlockAudio() { initAudio(); setVolumes(sv.settings.sfx, sv.settings.music); startMusic(); },
+  startSolo() { start(new SoloNet()); },
+  // v2.15: Deploy goes straight into the next chapter (the HQ still opens first for anyone who hasn't done the tutorial)
+  deploy() { start(new SoloNet()); setTimeout(() => { if (game && game.net.isHost && game.scene === 'hq' && !game.tut && sv.tutorialDone) game.hostStartRound(); }, 450); },
+  startFree() { start(new SoloNet()); setTimeout(() => { if (game && game.net.isHost && game.scene === 'hq') { game.setLobby({ chapter: 5 }); game.hostStartRound(); } }, 450); },
+  async quickPlay(status) {
+    if (busy) return; busy = true;
+    try { const n = await quickPlay(status); status(''); start(n); }
+    catch (e) { status(netError(e)); }
+    busy = false;
+  },
+  async createRoom(status) {
+    if (busy) return; busy = true;
+    status('Making a room...');
+    for (let i = 0; i < 4; i++) {
+      const code = makeCode();
+      const n = new PeerNet();
+      try { await n.host(code.toLowerCase()); n.code = code; status(''); start(n); busy = false; return; }
+      catch (e) { n.close(); if (e !== 'unavailable-id') { status(netError(e)); busy = false; return; } }
+    }
+    status('Could not make a room. Try again.');
+    busy = false;
+  },
+  async joinRoom(code, status) {
+    if (busy) return; busy = true;
+    status(`Joining ${code}...`);
+    const n = new PeerNet();
+    try { await n.join(code.toLowerCase()); n.code = code; status(''); start(n); }
+    catch (e) { n.close(); status(e === 'unavailable' ? `No room called ${code}. Check the code with the host.` : netError(e)); }
+    busy = false;
+  },
+  leave() {
+    if (net) net.close();
+    start(new SoloNet(), true);
+    ui.showMenu(false);
+  },
+  applyTouch,
+};
+
+function netError(e) {
+  if (e === 'nopeer') return 'Online play could not load. Check your internet and refresh.';
+  if (e === 'timeout' || e === 'network' || e === 'server-error' || e === 'socket-error') return 'Could not reach the lobby server. Your school network might block it. Solo still works!';
+  if (e === 'browser-incompatible') return 'This browser cannot do online play. Try Chrome.';
+  if (e === 'nolobby') return 'All Quick Play lobbies are full. Make a room instead!';
+  return 'Something went wrong connecting. Try again.';
+}
+function makeCode() {
+  const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)];
+  return s;
+}
+
+const ui = new UI(uiRoot, app);
+input.typing = () => ui.typing;
+
+// The HQ runs behind the menus, so the title and menu always have a living scene behind them.
+function start(n, background = false) {
+  if (net && net !== n) { try { net.close(); } catch (e) {} }
+  net = n;
+  game = new Game({ net, save: sv, input, ui });
+  if (!background) ui.enterGame();
+  ui.refreshChip();
+}
+
+function applyTouch() {
+  const s = sv.settings.touch;
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const show = s === 'on' || (s === 'auto' && (coarse || input.usingTouch));
+  if (show && !touchWrap) {
+    touchWrap = buildTouchUI(stage, input); touchUse = null;
+    const eb = touchWrap.querySelector('#tb-emote');
+    if (eb) eb.addEventListener('click', (e) => { e.preventDefault(); ui.emotePicker(EMOTES, (i) => { input.setTouch('e' + (i + 1), true); setTimeout(() => input.setTouch('e' + (i + 1), false), 120); }); });
+  }
+  if (touchWrap) touchWrap.classList.toggle('hidden', !show || ui.screen !== null);
+}
+window.addEventListener('touchstart', () => { if (!input.usingTouch) { input.usingTouch = true; applyTouch(); } }, { passive: true });
+
+// Fit the 16:9 stage into the window.
+function fit() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const s = Math.min(w / VIEW_W, h / VIEW_H);
+  stage.style.width = Math.floor(VIEW_W * s) + 'px';
+  stage.style.height = Math.floor(VIEW_H * s) + 'px';
+  stage.style.setProperty('--s', s.toFixed(3));
+  // (v2.12: the UI scale setting sizes the HUD drawn on the game canvas; the menus keep their layout)
+  // v2.12.1: full-page menus cover the whole window, not just the 16:9 game area, so nothing is cut off
+  // or left as empty bands on screens with another shape (many Chromebooks)
+  const ox = (w - Math.floor(VIEW_W * s)) / 2 / s, oy = (h - Math.floor(VIEW_H * s)) / 2 / s;
+  stage.style.setProperty('--ox', ox.toFixed(2)); stage.style.setProperty('--oy', oy.toFixed(2));
+  stage.style.setProperty('--vw', (w / s).toFixed(2)); stage.style.setProperty('--vh', (h / s).toFixed(2));
+}
+app.fit = fit;
+window.addEventListener('resize', fit);
+fit();
+
+// Loop: fixed-ish steps so physics stays steady on slow laptops.
+let last = performance.now(), acc = 0;
+const STEP = 1 / 60;
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = (now - last) / 1000; last = now;
+  if (dt > 0.25) dt = 0.25;
+  acc += dt;
+  let n = 0;
+  try {
+    while (acc >= STEP && n < 4) { game.update(STEP); acc -= STEP; n++; }
+    if (n === 4) acc = 0;
+    renderer.menuUp = ui.screen !== null;
+    renderer.draw(game, dt);
+  } catch (e) {
+    console.error(e);
+  }
+  if (touchWrap) touchWrap.classList.toggle('hidden', ui.screen !== null || !(sv.settings.touch === 'on' || (sv.settings.touch === 'auto' && input.usingTouch)));
+  if (ui.screen === null) ui.refreshChipThrottled && ui.refreshChipThrottled(now);
+  // touch: the USE button says what it will do right now
+  if (touchWrap && game) {
+    // v2.15: every kind of prompt has its own word, in normal case
+    const h = game.hint, lab = !h ? 'Use' : ({ cache: 'Search', portal: 'Door', closet: 'Hide', item: 'Take', station: 'Use', revive: 'Help', keypad: 'Code', note: 'Read', door: h.ok ? 'Unlock' : 'Use', slot: h.ok ? 'Put' : 'Use', cage: 'Open', ckey: 'Take', pris: 'Talk', hqp: 'Talk', friend: 'Free', dealer: 'Free', packer: 'Talk' })[h.kind] || 'Use';
+    const ub = touchUse || (touchUse = touchWrap.querySelector('button[data-a="use"]'));
+    if (ub && ub.textContent !== lab) { ub.textContent = lab; ub.classList.toggle('hot', lab !== 'Use'); }
+  }
+}
+let touchUse = null;
+
+document.addEventListener('visibilitychange', () => { if (document.hidden && game && game.isSolo() && ui.screen === null && !ui.stack.length) ui.pause(); });
+window.addEventListener('beforeunload', () => { save(); if (net) net.close(); });
+
+start(new SoloNet(), true);
+ui.showTitle();
+applyTouch();
+requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
+window.__overrun = { version: VERSION, get game() { return game; }, ui, input };
+// v2.15: join the players-online count once the page has loaded (PeerJS loads with defer)
+onOnline((n) => { const e = document.getElementById('honline-n'); if (e) e.textContent = String(n); });
+{ const go = () => setTimeout(() => { try { startPresence(); } catch (e) { /* offline */ } }, 1500); if (document.readyState === 'complete') go(); else window.addEventListener('load', go); }
