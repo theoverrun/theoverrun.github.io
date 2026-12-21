@@ -1425,7 +1425,7 @@ html, body, #ui { font-synthesis: none; }
 .phead h2, .panel.fullpage .phead.pagehead h2 { font-size: 1.35em !important; }
 /* a small red sponsor-style tag on the corner of each big plate */
 .home .hraid, .panel:not(.fullpage) { position: relative; }
-.home .hraid::before, .panel:not(.fullpage)::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 46px; height: 8px; background: repeating-linear-gradient(135deg, var(--tf-red) 0 6px, transparent 6px 10px); pointer-events: none; z-index: 2; }
+.home .hraid::before { content: ''; position: absolute; right: 0; bottom: 0; width: 46px; height: 8px; background: repeating-linear-gradient(135deg, var(--tf-red) 0 6px, transparent 6px 10px); pointer-events: none; z-index: 2; }
 /* full pages (inventory, traders, wardrobe, comics): a faint hatch over the background and a red rule under the head */
 .panel.fullpage { background-image: var(--tf-hatch) !important; }
 /* item tiles and cards: square, with a hard black edge and a red tab on the selected one */
@@ -1435,3 +1435,7 @@ html, body, #ui { font-synthesis: none; }
 .home .hstat b, .home .hstat .v, .results .num, .results b, .invstat b { font-family: 'Finals', 'Pop', sans-serif !important; letter-spacing: .02em; }
 /* toggles and segments: slanted chips */
 .seg > *, .ltabs > * { clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+
+/* v2.18: the corner tag on pop-ups sits on the title plate, so it can't push the pop-up into showing a scrollbar corner */
+.panel:not(.fullpage) > .phead { position: relative; }
+.panel:not(.fullpage) > .phead::after { content: ''; position: absolute; right: 0; bottom: 0; width: 46px; height: 6px; background: repeating-linear-gradient(135deg, var(--tf-red) 0 6px, transparent 6px 10px); pointer-events: none; }

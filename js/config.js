@@ -1,9 +1,36 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.17.0';
-export const VERSION_LABEL = 'v2.17';
+export const VERSION = '2.18.0';
+export const VERSION_LABEL = 'v2.18';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.18.0', date: '2026-12-21', title: 'Sharper',
+    summary: '20 gameplay refinements: sneak-up takedowns, smashable lasers, quicker searches, smoother movement and a camera that looks where you are going.',
+    items: [
+      'Sneak up on a soldier who has not noticed you and hit him from behind: he goes down in one hit',
+      'A charged finisher knocks a soldier back further and leaves him dazed for a moment',
+      'Smash a laser post with your weapon and that tripwire stays off for good',
+      'Hit a drone and its light goes out for a moment, so it cannot spot you',
+      'Searching is quicker for bags and toolboxes, a little slower for lockers and filing cabinets, and the ring shows it',
+      'You get a heart back after 25 seconds out of trouble, down from 35',
+      'After the Enforcer throws you to the floor you have a moment to get away before he can grab you again',
+      'Crouch-walking is a bit quicker',
+      'Run the same way for a moment and you pick up a little extra speed',
+      'Turrets take a little longer to lock on, so there is time to get out of the line',
+      'Knocked-out soldiers drop scrap in the chapters, not only in Free Roam',
+      'You are safe for the first three seconds of a raid',
+      'Scrap close by drifts over to you',
+      'The camera looks further ahead the faster you run',
+      'Crouch for a moment and the camera peeks down',
+      'Jumps are more forgiving: a little more time to jump after leaving a ledge, and an early jump press still counts',
+      'You slide down walls more slowly, so wall jumps are easier',
+      'Fights are quieter still: the last comic words over hits, drones and ticks are gone',
+      'Crouch for a moment to scrape a Tick off you',
+      'The camp guard who carries the cage key has a key over his head',
+      'Fixed: a small white square at the corner of pop-ups',
+    ],
+  },
   {
     version: '2.17.0', date: '2026-12-21', title: 'Tripwire',
     summary: 'Laser tripwires to jump or crouch past, high ledge routes in every room, a relay for online play on school Wi-Fi, a bolder THE FINALS look, cuffs on caught traders and a Skip that works first time.',
@@ -519,12 +546,12 @@ export const PHYS = {
   friction: 3600,
   jumpV: 770,
   jumpCut: 0.45,
-  coyote: 0.1,
-  jumpBuffer: 0.12,
+  coyote: 0.13,
+  jumpBuffer: 0.15,
   dashSpeed: 720,
   dashTime: 0.16,
   dashCooldown: 0.45,
-  wallSlide: 140,
+  wallSlide: 115,
   wallJumpVX: 330,
   wallJumpVY: 720,
   doubleJumpV: 640,

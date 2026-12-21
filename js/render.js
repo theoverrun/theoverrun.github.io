@@ -3,7 +3,7 @@ import { TILE, VIEW_W, VIEW_H, VERSION_LABEL, ZOOM } from './config.js';
 import { T_SOLID } from './world.js';
 import { CHAPTERS, ITEMS } from './chapters.js';
 import { charDef } from './save.js';
-import { HQ_STATIONS, HQ_FOLK_X, hqFolkPos, TUTORIAL, xpNeed, extRise, extDrive, boxKind, TRINKETS } from './game.js';
+import { HQ_STATIONS, HQ_FOLK_X, hqFolkPos, TUTORIAL, xpNeed, extRise, extDrive, boxKind, TRINKETS, searchTime } from './game.js';
 import * as A from './art.js';
 import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
@@ -598,7 +598,7 @@ export class Renderer {
     // Korp caches (free roam): a heavy crate with a hazard band and an orange status light
     for (const c of R.caches || []) {
       if (!inView(c.x, c.y)) continue;
-      const me0 = game.me, prog = me0 && me0.searchId === c.id && !c.open ? Math.min(1, (me0.searchT || 0) / 0.9) : 0;
+      const me0 = game.me, prog = me0 && me0.searchId === c.id && !c.open ? Math.min(1, (me0.searchT || 0) / searchTime(game.R, c.id)) : 0;
       if (c.open && c._oa == null) c._oa = t;
       const openK = c.open ? 1 - Math.pow(1 - Math.min(1, (t - c._oa) / 0.32), 3) : 0;
       if (c.kind === 'chest') { this.chest(g, c, t, prog, openK); continue; }
@@ -840,6 +840,8 @@ export class Renderer {
     // grunts
     if (E) for (const gr of E.grunts) {
       const x = gr.rx + 11, feet = gr.ry + 44;
+      // v2.18: the camp guard who carries the cage key has it on his belt, so you know who to go for
+      if (gr.keyG && !(gr.ko > 0)) this.after(g, (gg) => { const kb = Math.sin(this.t * 4 + gr.id) * 1.5; this.keyIcon(gg, x, gr.ry - 12 + kb, 0.7); });
       // v2.13: the rifle and radio he dropped when he went down
       if (gr.gunAt) { g.save(); g.translate(gr.gunAt.x, gr.gunAt.y - 2); g.rotate(0.06); g.fillStyle = '#1d1f22'; g.strokeStyle = '#0a0a0c'; g.lineWidth = 1.4; g.beginPath(); g.rect(-13, -3, 22, 4); g.fill(); g.stroke(); g.beginPath(); g.rect(4, -1, 5, 6); g.fill(); g.stroke(); g.fillStyle = '#e2453c'; g.fillRect(-9, -2.4, 3, 1.4); g.restore(); }
       if (gr.radioAt) { g.save(); g.translate(gr.radioAt.x, gr.radioAt.y - 4); g.fillStyle = '#2b2f36'; g.strokeStyle = '#0a0a0c'; g.lineWidth = 1.3; g.beginPath(); g.rect(-3.5, -4, 7, 8); g.fill(); g.stroke(); g.beginPath(); g.moveTo(2, -4); g.lineTo(2, -11); g.stroke(); g.fillStyle = (t * 2) % 1 < 0.5 ? '#ff4a3a' : '#5a1a14'; g.fillRect(-2, -2.5, 2, 2); g.restore(); }

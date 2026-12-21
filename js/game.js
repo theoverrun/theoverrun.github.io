@@ -516,7 +516,7 @@ export class Game {
     Object.assign(m, {
       hp: 3 + kit.armor.hp, maxHp: 3 + kit.armor.hp, downed: false, downT: 0, out: late, escaped: false, hidden: null, carry: null, isDiboy: isDib, stun: 0, lifted: null, ext: null,
       corks: kit.gun.shots + (kit.gun.shots && cd.id === 'sarah' ? 4 : 0), grenades: kit.gadget.start, bits: 3, tossCd: 0, secondWind: this.isSolo(), spectate: null,
-      reviveT: 0, invuln: 0, scrapsRound: 0, plateSent: {}, laserSent: {}, swingT: 0, lungeT: 0, parryStreak: 0, pogoChain: 0, lastBulletHit: -9,
+      reviveT: 0, invuln: 3, scrapsRound: 0, plateSent: {}, laserSent: {}, swingT: 0, lungeT: 0, parryStreak: 0, pogoChain: 0, lastBulletHit: -9,
     });
     if (isDib) {
       const ep2 = w.toGlobal(...ch.enforcer);
@@ -694,7 +694,7 @@ export class Game {
       case 'back': { const p = R.pickups.find((p) => p.id === e.id); if (p) p.taken = false; break; }
       case 'dmg': if (e.pid === m.pid) this.hurtMe(e.n, e.from); break;
       case 'tickon': if (e.pid === m.pid) { this.toast('A Tick is on you! Swing to shake it off.'); sfx('deny'); this.addShake(3); } break;
-      case 'tickoff': if (e.pid === m.pid) this.toast('Shook it off.'); break;
+      case 'tickoff': if (e.pid === m.pid) this.voice(['Got it off me!', 'Get off! Gross.']); break;
       case 'grab': {
         if (e.pid === m.pid && !m.downed) {
           const inv = m.invuln; m.invuln = 0; this.hurtMe(2, 'e'); m.invuln = Math.max(inv, 2);
@@ -806,6 +806,7 @@ export class Game {
       case 'laser': {
         const L = R && R.lasers && R.lasers[e.id]; if (!L) break;
         L.on = e.on ? 1 : 0;
+        if (e.smash) { L.dead = 1; sfx('clink', this.hearing((L.x0 + L.x1) / 2, L.y)); this.burst((L.x0 + L.x1) / 2, L.y - 20, '#ff6a5e', 8); break; }
         if (!L.on) {
           L.offT = 14; L.flash = 0.5;
           sfx('alarm', this.hearing((L.x0 + L.x1) / 2, L.y));
@@ -1037,7 +1038,7 @@ export class Game {
       }
       case 'laser': {
         const L = R.lasers && R.lasers[r.id];
-        if (!L || !L.on) return;
+        if (!L || !L.on || L.dead) return;
         L.on = 0; L.offT = 14;
         const cx = (L.x0 + L.x1) / 2;
         this.hostEvent({ k: 'laser', id: L.id, on: 0, pid });
@@ -1122,11 +1123,21 @@ export class Game {
           else { this.hostEvent({ k: 'fx', text: 'BLOCK', x: g.x + 11 + g.f * 14, y: g.y + 16, c: '#9aa0b8', s: 'clink' }); this.hostEvent({ k: 'push', pid, vx: f * -260 }); }
           hitAny = true; continue;
         }
+        // v2.18: an unaware soldier hit from behind goes down in one hit
+        const unaware = !(g.hunt > 0) && !(g.aim > 0) && !(g.daze > 0) && !g.cuff && !front;
+        if (unaware) g.hp = 0;
         g.hp = (g.hp ?? 3) - (fin ? tool.fin : tool.dmg) - (r.ch && fin ? 1 : 0); g.fl = 0.15; g.kx = f * (fin ? 380 : 220) * ((tool.base === 'bat' || tool.base === 'sledge') ? 1.3 : 1); g.fireT = Math.max(g.fireT, 0.9); g.aim = 0;
+        if (r.ch && fin) { g.kx *= 1.5; g.daze = Math.max(g.daze || 0, 0.8); }
         if (g.hp <= 0) { this.koGrunt(g); this.R.kos = (this.R.kos || 0) + 1; this.koLoot(g); g.hp = this.gruntHp(g); this.hostEvent({ k: 'fx', text: tool.base === 'pan' ? 'CLANG!' : 'WHAM!', x: g.x + 11, y: g.y - 10, c: '#e2453c', s: 'hit', shake: 5 }); this.hostEvent({ k: 'grade', pid, g: 'ko' }); }
         else this.hostEvent({ k: 'fx', text: fin ? 'THWACK!' : 'WHACK', x: g.x + 11, y: g.y - 10, c: '#ee8a2c', s: 'hit', shake: 2 });
         hitAny = true;
       }
+    }
+    // v2.18: smash a laser post and that tripwire stays off
+    for (const L of this.R.lasers || []) {
+      if (L.dead) continue;
+      const ph = L.high ? 42 : 16;
+      if ([L.x0 + 3, L.x1 - 3].some((px) => aabb(box, { x: px - 6, y: L.y - ph, w: 12, h: ph }))) { L.dead = 1; L.on = 0; this.hostEvent({ k: 'laser', id: L.id, on: 0, smash: 1 }); hitAny = true; }
     }
     // bat enemy bullets and bombs back (like Chloe in the comic)
     // a parry: graded by how close the bullet was when you swung (like a shot's release timing)
@@ -1164,7 +1175,7 @@ export class Game {
     d.hp -= n;
     this.hostEvent({ k: 'fx', text: d.hp <= 0 ? 'KRSSH!' : 'TINK', x: d.x, y: d.y - 20, c: '#2aa198', s: d.hp <= 0 ? 'boom' : 'clink' });
     if (d.hp <= 0) { d.dead = 40; d.alert = 0; d.hitT = 0; this.robotScrap(d.x, d.y, 2 + ((d.id | 0) % 2)); this.hostEvent({ k: 'boom2', x: Math.round(d.x), y: Math.round(d.y), s: d.kind === 'snitch' ? 0.8 : 1 }); }
-    else d.hitT = 5; // v2.12: hurt and then left alone for 5 seconds, it radios for backup
+    else { d.hitT = 5; d.blind = 1.2; } // v2.18: a hit also knocks its light out for a moment. v2.12: hurt and then left alone for 5 seconds, it radios for backup
   }
 
   // ---------------------------------------------------------------- update
@@ -1279,7 +1290,7 @@ export class Game {
     }
     if (m.stun > 0) { m.stun -= dt; stepBody(b, {}, w, dt, {}, []); m.anim = 'stun'; return; }
     // v2.15: stay out of trouble for 35 seconds and one heart comes back
-    if (this.scene === 'round' && !m.isDiboy && m.hp > 0 && m.hp < m.maxHp && this.time - (this.hurtAt ?? -99) > 35 && this.time - (m.regenAt ?? -99) > 35) {
+    if (this.scene === 'round' && !m.isDiboy && m.hp > 0 && m.hp < m.maxHp && this.time - (this.hurtAt ?? -99) > 25 && this.time - (m.regenAt ?? -99) > 25) {
       m.hp++; m.regenAt = this.time; sfx('heal'); this.addTalk('Feeling a bit better.', b.x + b.w / 2, b.y - 14, 'me', 1.8);
     }
 
@@ -1299,7 +1310,7 @@ export class Game {
       stepBody(b, {}, w, dt, {}, []); m.anim = b.onGround ? 'down' : 'fall';
       if (b.onGround) {
         const k = m.thrown; m.thrown = null; this.dust(b.x + b.w / 2, b.y + b.h, 8); this.addShake(5); sfx('land');
-        if (k === 'caught') this.downMe(true); else { m.floorT = 0.85; b.vx = 0; }
+        if (k === 'caught') this.downMe(true); else { m.floorT = 0.85; b.vx = 0; m.invuln = Math.max(m.invuln, 2.3); }
       }
       return;
     }
@@ -1325,7 +1336,10 @@ export class Game {
     if (this.scene === 'hq') m.abil = { dash: this.sv.abilities.includes('dash'), walljump: this.sv.abilities.includes('walljump'), grapple: this.sv.abilities.includes('grapple'), double: this.sv.abilities.includes('double') };
     // v2.16: hold down on the ground to crouch: slow and low, and much harder for drones and soldiers to spot
     m.crouch = !isDib && !!h.down && b.onGround && !m.carry && this.scene === 'round' && !(b.dashT > 0);
-    const speedMul = (isDib ? 0.98 : (m.carry ? 0.92 : 1) * kitOf(m.look).armor.speed) * (m.crouch ? 0.45 : 1);
+    // v2.18: run the same way on the ground for a moment and you pick up a little speed
+    const dirH = (h.right ? 1 : 0) - (h.left ? 1 : 0);
+    if (dirH && b.onGround && dirH === m.runDir && !m.crouch) m.runT = (m.runT || 0) + dt; else if (b.onGround || !dirH) { m.runT = 0; m.runDir = dirH; }
+    const speedMul = (isDib ? 0.98 : (m.carry ? 0.92 : 1) * kitOf(m.look).armor.speed) * (m.crouch ? 0.55 : 1) * ((m.runT || 0) > 1.2 ? 1.08 : 1);
     if (m.lungeT > 0) { m.lungeT -= dt; b.vx = b.facing * 560; }
     const wasGround = b.onGround;
     stepBody(b, ctrl, w, dt, isDib ? { dash: false, walljump: false, grapple: false, double: false } : abil, anchors, speedMul);
@@ -1929,7 +1943,7 @@ export class Game {
       if (h.use) {
         if (m.searchId !== it.id) { m.searchId = it.id; m.searchT = 0; }
         m.searchT += dt;
-        if (m.searchT >= 0.9) { this.req({ k: 'cache', id: it.id }); m.searchT = 0; m.searchId = null; sfx('pickup'); }
+        if (m.searchT >= searchTime(R, it.id)) { this.req({ k: 'cache', id: it.id }); m.searchT = 0; m.searchId = null; sfx('pickup'); }
       } else { m.searchT = 0; m.searchId = null; }
       return;
     }
@@ -2028,6 +2042,8 @@ export class Game {
     }
     for (const s of R.scraps) {
       if (s.got) continue;
+      // v2.18: scrap close by drifts over to you
+      { const dx = cx - s.x, dy = cy - s.y, dd = Math.hypot(dx, dy); if (dd < 2.4 * TILE && dd > 1 && !m.downed) { const k = Math.min(1, 0.16 * (1 - dd / (2.6 * TILE))); s.x += dx * k; s.y += dy * k; } }
       if (Math.abs(s.x - cx) < 24 && Math.abs(s.y - cy) < 34) {
         s.got = true; const sb = R.free ? 1 + this.levelPerks().scrap : 1; m.scrapsRound += sb; this.sv.scraps += sb; sfx('scrap'); m.bits = Math.min(5, (m.bits || 0) + 1); this.addXP(3);
         this.burst(s.x, s.y, '#e8c227', 4);
@@ -2140,7 +2156,7 @@ export class Game {
       for (const s of survivors) if (s.hd !== null && s.hd !== undefined && !s.dn && v.hdSeen === s.pid) { /* reserved */ }
     }
     this.updateRattles(dt);
-    for (const L of this.R.lasers || []) if (!L.on && (L.offT -= dt) <= 0) { L.on = 1; this.hostEvent({ k: 'laser', id: L.id, on: 1 }); }
+    for (const L of this.R.lasers || []) if (!L.on && !L.dead && (L.offT -= dt) <= 0) { L.on = 1; this.hostEvent({ k: 'laser', id: L.id, on: 1 }); }
     this.updateTurrets(dt, vis);
     this.updateTicks(dt, vis);
     this.updateDrones(dt, vis);
@@ -2388,9 +2404,10 @@ export class Game {
           if (near && dist(near.x, near.y, d.x, d.y) < 16 * TILE) { d.called = R.released ? 14 : 10; this.hostEvent({ k: 'fx', text: 'BACKUP!', x: d.x, y: d.y - 34, c: '#ff6a5e', s: 'alarm' }); this.droneCalled(d, near); }
         }
       }
-      // find someone in the spotlight
+      // find someone in the spotlight (v2.18: not while its light is knocked out)
       let tgt = null;
-      for (const s of survivors) {
+      if (d.blind > 0) d.blind -= dt;
+      for (const s of (d.blind > 0 ? [] : survivors)) {
         if (s.dn || s.es || s.out || s.dib || (s.hd !== null && s.hd !== undefined)) continue;
         const sx = s.x + s.w / 2, sy = s.y + s.h / 2;
         const dy = sy - d.y, dx = Math.abs(sx - d.x);
@@ -2624,8 +2641,8 @@ export class Game {
     // v2.13: the camp guard with the cage key drops it
     const cp = g.camp != null && this.R.camps && this.R.camps[g.camp];
     if (cp && g.keyG && !cp.keyAt && !cp.hasKey && !cp.open) this.hostEvent({ k: 'ckey', id: cp.id, x: Math.round(g.x + 11 - (g.f || 1) * 16), y: Math.round(g.y + 44) });
-    if (!this.R.free) return;
-    this.hostEvent({ k: 'loot', x: Math.round(g.x + 11), y: Math.round(g.y + 44), n: 1 + ((g.id * 7 + (this.R.kos || 0)) % 3) });
+    // v2.18: soldiers drop a little scrap in the chapters too
+    this.hostEvent({ k: 'loot', x: Math.round(g.x + 11), y: Math.round(g.y + 44), n: this.R.free ? 1 + ((g.id * 7 + (this.R.kos || 0)) % 3) : 1 });
   }
 
   // free roam: the city is huge, so the Enforcer is dropped in a short run away from the call
@@ -2665,6 +2682,8 @@ export class Game {
       if (tk.on) {
         const s = survivors.find((q) => q.pid === tk.on);
         if (!s || s.dn || s.es || s.out || (s.hd !== null && s.hd !== undefined)) { this.knockTick(tk, 1); continue; }
+        // v2.18: crouch for a moment and you scrape it off against the ground
+        tk.scrape = s.cr ? (tk.scrape || 0) + dt : 0; if (tk.scrape > 0.7) { tk.scrape = 0; this.knockTick(tk, s.f || 1); continue; }
         tk.x = s.x + s.w / 2 - tk.w / 2 - (s.f || 1) * 6; tk.y = s.y + 10; tk.bite -= dt;
         if (tk.bite <= 0) { tk.bite = 2.4; this.damagePlayer(s.pid, 1, 't'); this.hostEvent({ k: 'fx', text: 'NIP', x: tk.x + 9, y: tk.y - 8, c: '#ff6a5e' }); }
         continue;
@@ -2739,7 +2758,7 @@ export class Game {
         // v2.11: a noise turns the sentry's laser toward it for a few seconds; otherwise it sweeps at an uneven pace
         if (tu.look > 0) { tu.look -= dt; tu.a += clamp(tu.lookA - tu.a, -1.8 * dt, 1.8 * dt); }
         else { tu.a += tu.sw * (0.5 + 0.4 * Math.sin((tu.t2 = (tu.t2 || 0) + dt) * 0.9 + tu.id)) * dt; if (tu.a > Math.PI * 0.86) tu.sw = -1; if (tu.a < Math.PI * 0.14) tu.sw = 1; }
-        if (tgt) { tu.st = 'lock'; tu.t = 0.75; this.hostEvent({ k: 'fx', text: 'x', x: tu.x, y: tu.y + 10, c: '#ff3a24', s: 'beep' }); }
+        if (tgt) { tu.st = 'lock'; tu.t = 0.95; this.hostEvent({ k: 'fx', text: 'x', x: tu.x, y: tu.y + 10, c: '#ff3a24', s: 'beep' }); }
       } else {
         if (tgt) { const want = Math.atan2(tgt.y + tgt.h / 2 - tu.y, tgt.x + tgt.w / 2 - tu.x); tu.a += clamp(want - tu.a, -2.6 * dt, 2.6 * dt); }
         tu.t -= dt;
@@ -3669,8 +3688,12 @@ export class Game {
     const VW = VIEW_W / ZOOM, VH = VIEW_H / ZOOM;
     const f = this.focusTarget();
     const bd = this.camBounds(f.x, f.y);
-    const lead = this.me.body.facing * 30;
-    let tx = f.x - VW / 2 + lead, ty = f.y - VH / 2 - 20;
+    // v2.18: the camera looks further ahead the faster you run, and peeks down when you crouch for a moment
+    const mb = this.me.body, sp = Math.min(1, Math.abs(mb.vx || 0) / 260);
+    this.camLead = (this.camLead || 0) + ((mb.facing * (30 + 50 * sp)) - (this.camLead || 0)) * Math.min(1, dt * 3);
+    this.crouchT = this.me.crouch ? (this.crouchT || 0) + dt : 0;
+    const peek = this.crouchT > 0.6 ? Math.min(60, (this.crouchT - 0.6) * 120) : 0;
+    let tx = f.x - VW / 2 + (snap ? mb.facing * 30 : this.camLead), ty = f.y - VH / 2 - 20 + peek;
     tx = bd.x1 - bd.x0 <= VW ? bd.x0 + (bd.x1 - bd.x0 - VW) / 2 : clamp(tx, bd.x0, bd.x1 - VW);
     ty = bd.y1 - bd.y0 <= VH ? bd.y0 + (bd.y1 - bd.y0 - VH) / 2 : clamp(ty, bd.y0, bd.y1 - VH);
     if (snap) { this.cam.x = tx; this.cam.y = ty; return; }
@@ -3705,7 +3728,13 @@ export const TRINKETS = [
 ];
 // v2.12: supply chests became ordinary searchable things that fit where they sit
 export const BOX_NAMES = { crate: 'supply crate', locker: 'locker', toolbox: 'toolbox', duffel: 'duffel bag', cabinet: 'filing cabinet' };
-export const QUIET_FX = new Set(['DODGE!', 'WHOOSH', 'POP!', 'BONK!', 'WHAM!', 'BANG!', 'SNAP!', 'GOTCHA!', 'BOOM!', 'CLICK', 'CREAK']);
+export const QUIET_FX = new Set(['DODGE!', 'WHOOSH', 'POP!', 'BONK!', 'WHAM!', 'BANG!', 'SNAP!', 'GOTCHA!', 'BOOM!', 'CLICK', 'CREAK', 'KA-BONK!', 'COUNTER!', 'NOPE', 'CLANG!', 'THWACK!', 'WHACK', 'BLOCK', 'KRSSH!', 'TINK', 'NIP']);
+// v2.18: how long a container takes to search: bags and toolboxes are quick, lockers and cabinets slower
+export function searchTime(R, id) {
+  const c = R && (R.caches || []).find((q) => q.id === id); if (!c) return 0.9;
+  if (c.kind !== 'chest') return 0.9;
+  return { duffel: 0.55, toolbox: 0.65, crate: 0.85, locker: 1.05, cabinet: 1.15 }[boxKind(c)] || 0.9;
+}
 export function boxKind(c) { if (c.drop) return 'duffel'; const k = ['crate', 'locker', 'toolbox', 'cabinet', 'crate', 'duffel']; return k[((c.id | 0) * 7 + Math.round(c.x / 32)) % k.length]; }
 // v2.12: drones are tougher, and tougher again in each later chapter (Free Roam is the toughest)
 // hiding spots big enough for you and a friend
