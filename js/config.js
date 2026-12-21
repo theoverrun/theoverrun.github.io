@@ -1,9 +1,32 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.18.0';
-export const VERSION_LABEL = 'v2.18';
+export const VERSION = '2.19.0';
+export const VERSION_LABEL = 'v2.19';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.19.0', date: '2026-12-21', title: 'Pick Your Fight',
+    summary: 'Difficulty levels, healing food, rare crates, a sidearm that aims itself, grenades that hit everyone, prisoners who hide at the exit, soldiers who follow you up ledges, and new running and crouching.',
+    items: [
+      'Pick a difficulty on the home screen before a raid: Scout, Raider or Overrun',
+      'Scout gives you an extra heart and soldiers that see less far and go down a hit sooner, for less scrap',
+      'Overrun takes a heart away and makes soldiers sharper and tougher, but pays 1.5 times the scrap and has twice the rare crates',
+      'Food is a new kind of gadget: Apple, Energy Bar, Sandwich, Can of Soup and Nan\'s Pie each give hearts back',
+      'Rare weapon, armour and gadget crates turn up in about one container in ten, with better loot of their own kind',
+      'Your sidearm aims itself at the nearest enemy in front of you that you can see',
+      'Grenades and other blasts now hit every soldier in range, hardest in the middle',
+      'People you free head straight for the exit and hide there instead of following you',
+      'Give a freed prisoner 30 scrap and they build a camouflage cover at the exit that soldiers walk right past',
+      'Soldiers chasing you jump up onto ledges and upper routes after you, and drop back down when you go below',
+      'A new running animation of our own, with real strides, arm swings and a bounce',
+      'Crouching is a proper pose now: you sink down, stay low and sneak along in small steps',
+      'Messages like "the way out is open" or "he is pulling back" are now said by the characters',
+      'Freed prisoners, traders and drones say their own lines instead of pop-ups',
+      'The tutorial covers crouching, charged swings, the sidearm, food, lasers, hiding and prisoners',
+      'The tutorial card wraps its text and shows touch wording on touch screens',
+      'The Skip tutorial button has the new look',
+    ],
+  },
   {
     version: '2.18.0', date: '2026-12-21', title: 'Sharper',
     summary: '20 gameplay refinements: sneak-up takedowns, smashable lasers, quicker searches, smoother movement and a camera that looks where you are going.',
@@ -583,3 +606,11 @@ export const PAPER = '#f3eee2';
 
 export const NET_PREFIX = 'overrun-v1-';
 export const MAX_PLAYERS = 8;
+
+// v2.19: difficulty, picked before a raid. The host's pick counts for everyone in the room.
+export const DIFFS = [
+  { id: 0, name: 'Scout', desc: 'One extra heart. Soldiers spot you from a quarter less far and take one hit less. Scrap x0.75.', hearts: 1, sight: 0.75, hp: -1, scrap: 0.75, rare: 1, fire: 1.25 },
+  { id: 1, name: 'Raider', desc: 'The game as it is meant to be played.', hearts: 0, sight: 1, hp: 0, scrap: 1, rare: 1, fire: 1 },
+  { id: 2, name: 'Overrun', desc: 'One heart less. Soldiers see a quarter further, take one hit more and shoot sooner. Scrap x1.5 and rare crates twice as often.', hearts: -1, sight: 1.25, hp: 1, scrap: 1.5, rare: 2, fire: 0.75 },
+];
+export const diffOf = (cfg) => DIFFS[Math.max(0, Math.min(2, (cfg && cfg.diff) ?? 1))];

@@ -45,6 +45,15 @@ function grenade(g) {
   g.fillStyle = '#9aa0a8'; g.strokeStyle = INK; g.lineWidth = 2.2; g.fillRect(-4, -12, 8, 5); g.strokeRect(-4, -12, 8, 5);
   g.beginPath(); g.arc(7, -11, 4, 0, 7); g.stroke();
 }
+// v2.19: the foods
+function food(g, id) {
+  g.strokeStyle = INK; g.lineWidth = 2.4;
+  if (id === 'apple') { g.fillStyle = '#c8322a'; g.beginPath(); g.arc(-4, 3, 9, 0, 7); g.arc(4, 3, 9, 0, 7); g.fill(); g.stroke(); g.strokeStyle = '#4a2e16'; g.beginPath(); g.moveTo(0, -5); g.lineTo(2, -12); g.stroke(); g.fillStyle = '#5fa040'; g.beginPath(); g.ellipse(6, -10, 5, 2.5, -0.5, 0, 7); g.fill(); }
+  else if (id === 'bar') { g.fillStyle = '#d98a2b'; g.beginPath(); g.rect(-13, -5, 26, 11); g.fill(); g.stroke(); g.fillStyle = '#f4ead6'; g.fillRect(-6, -5, 12, 11); g.fillStyle = INK; g.fillRect(-4, -2, 8, 2); g.fillRect(-4, 2, 6, 1.5); }
+  else if (id === 'sandwich') { g.fillStyle = '#e6c37a'; g.beginPath(); g.moveTo(-13, 8); g.lineTo(13, 8); g.lineTo(0, -12); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#6aa84f'; g.fillRect(-9, 2, 18, 2.5); g.fillStyle = '#c0504d'; g.fillRect(-7, -1, 14, 2.5); }
+  else if (id === 'soup') { g.fillStyle = '#b8bec6'; g.beginPath(); g.rect(-9, -11, 18, 22); g.fill(); g.stroke(); g.fillStyle = '#c0392b'; g.fillRect(-9, -5, 18, 10); g.fillStyle = '#f4ead6'; g.fillRect(-5, -2, 10, 4); }
+  else { g.fillStyle = '#d8a35a'; g.beginPath(); g.ellipse(0, 4, 14, 7, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#7a3a5e'; g.beginPath(); g.ellipse(0, 1, 11, 4, 0, 0, 7); g.fill(); g.strokeStyle = '#f0d9a8'; g.lineWidth = 1.6; for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(-8 + i, 1); g.lineTo(8 + i, 1 + i * 2); g.stroke(); } }
+}
 function smoke(g) {
   g.strokeStyle = INK; g.lineWidth = 2.6;
   g.fillStyle = '#7d8590'; g.beginPath(); g.ellipse(0, 4, 13, 8, 0, 0, 7); g.fill(); g.stroke();
@@ -88,7 +97,7 @@ export function paintKit(cv, slot, id, look) {
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
   let f;
   if (slot === 'tool') f = fitted('tool:' + id, (q) => { q.scale(3, 3); drawRacket(q, 0, 0, -1.185, 0, (c) => c, INK, null, toolBase(id)); });
-  else if (slot === 'gadget') f = fitted('gadget:' + id, (q) => { q.scale(4, 4); const b = gadgetBase(id); if (b === 'smoke') smoke(q); else if (b === 'flash') flash(q); else if (b === 'rattle') rattle(q); else grenade(q); });
+  else if (slot === 'gadget') f = fitted('gadget:' + id, (q) => { q.scale(4, 4); const b = gadgetBase(id); if (b === 'food') food(q, id); else if (b === 'smoke') smoke(q); else if (b === 'flash') flash(q); else if (b === 'rattle') rattle(q); else grenade(q); });
   else if (slot === 'gun') f = fitted('gun:' + id, (q) => { q.scale(4, 4); sidearm(q, id); });
   else {
     // v2.13: the armour piece on its own, not a person wearing it

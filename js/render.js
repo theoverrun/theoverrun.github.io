@@ -917,7 +917,8 @@ export class Renderer {
         // v2.9: remote swings and shots play their full animation from the moment they start
         if (p.sw && !p._sw0) p._swT = 0.22; p._sw0 = p.sw; p._swT = Math.max(0, (p._swT || 0) - 1 / 60);
         if (p.sh && !p._sh0) p._shT = 0.24; p._sh0 = p.sh; p._shT = Math.max(0, (p._shT || 0) - 1 / 60);
-        this.fig(g, x, feet, p.look || {}, { anim: p.dn ? 'down' : p.a, t: t + 0.37, f: p.f, swing: p._swT > 0 ? p._swT / 0.22 : 0, dir: p.sd === 1 ? 'up' : p.sd === 2 ? 'down' : 'side', shoot: p._shT > 0 ? p._shT / 0.24 : 0, shootUp: p.sh === 2, carry: !!p.car, gun: !!(p.look && p.look.gun && p.look.gun !== 'none'), seed: 5 }, cd);
+        p.crK = (p.crK || 0) + ((p.cr && !p.dn ? 1 : 0) - (p.crK || 0)) * 0.3;
+        this.fig(g, x, feet, p.look || {}, { anim: p.dn ? 'down' : p.a, crouch: p.crK > 0.02 ? p.crK : 0, t: t + 0.37, f: p.f, swing: p._swT > 0 ? p._swT / 0.22 : 0, dir: p.sd === 1 ? 'up' : p.sd === 2 ? 'down' : 'side', shoot: p._shT > 0 ? p._shT / 0.24 : 0, shootUp: p.sh === 2, carry: !!p.car, gun: !!(p.look && p.look.gun && p.look.gun !== 'none'), seed: 5 }, cd);
         if (p.car) A.drawItemIcon(g, p.car, x, feet - 74 + Math.sin(t * 4) * 2, 0.9, ITEMS[p.car] && ITEMS[p.car].color);
         if (p.dn) this.downRing(g, x, feet, p);
       }
@@ -957,9 +958,9 @@ export class Renderer {
       } else {
         if (b.grapple) { g.strokeStyle = INK; g.lineWidth = 3.5; g.beginPath(); g.moveTo(x, b.y + 14); g.lineTo(b.grapple.x, b.grapple.y); g.stroke(); g.strokeStyle = '#c9a26b'; g.lineWidth = 1.8; g.beginPath(); g.moveTo(x, b.y + 14); g.lineTo(b.grapple.x, b.grapple.y); g.stroke(); }
         if (b.dashT > 0) { for (let k = 1; k <= 3; k++) { this.fig(g, x - b.facing * k * 16, feet, m.look, { anim: 'dash', t, f: b.facing, alpha: 0.18 / k, noShadow: true, noRacket: true }, cd); } }
-        const crK = m.crouch && !m.downed; if (crK) { g.save(); g.translate(x, feet); g.scale(1.06, 0.72); g.translate(-x, -feet); }
-        this.fig(g, x, feet, m.look, { anim: m.downed ? 'down' : m.anim, walk: crK && m.anim === 'run', t, f: b.facing, swing: m.swingT > 0 ? m.swingT / 0.22 : 0, dir: m.swingDir, shoot: m.shootT > 0 ? m.shootT / 0.24 : 0, shootUp: !!m.shootUp, carry: !!m.carry, gun: !!(m.look && m.look.gun && m.look.gun !== 'none'), alpha: blink ? 0.35 : 1, land: 0 }, cd);
-        if (crK) g.restore();
+        // v2.19: a real crouch pose, eased down and back up
+        const crK = m.crouch && !m.downed; m.crK = (m.crK || 0) + ((crK ? 1 : 0) - (m.crK || 0)) * 0.3;
+        this.fig(g, x, feet, m.look, { anim: m.downed ? 'down' : m.anim, crouch: m.downed ? 0 : (m.crK > 0.02 ? m.crK : 0), t, f: b.facing, swing: m.swingT > 0 ? m.swingT / 0.22 : 0, dir: m.swingDir, shoot: m.shootT > 0 ? m.shootT / 0.24 : 0, shootUp: !!m.shootUp, carry: !!m.carry, gun: !!(m.look && m.look.gun && m.look.gun !== 'none'), alpha: blink ? 0.35 : 1, land: 0 }, cd);
         // v2.16: charge-up meter over your head while you hold a heavy swing
         if (m.charging > 0.12) { const k = Math.min(1, m.charging / 0.5), full = k >= 1; this.after(g, (gg) => { gg.save(); gg.translate(x, b.y - 18); gg.lineWidth = 4; gg.strokeStyle = 'rgba(0,0,0,0.5)'; gg.beginPath(); gg.arc(0, 0, 9, 0, 7); gg.stroke(); gg.strokeStyle = full ? (Math.floor(t * 12) % 2 ? '#fff3c4' : '#ffc83d') : '#ffc83d'; gg.beginPath(); gg.arc(0, 0, 9, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); gg.stroke(); gg.restore(); }); }
         if (m.carry) A.drawItemIcon(g, m.carry, x, feet - 74 + Math.sin(t * 4) * 2, 0.9, ITEMS[m.carry].color);
@@ -1217,6 +1218,8 @@ export class Renderer {
     }
     // prisoners you got out, following you
     for (const p of c.pris) {
+      // v2.19: the camouflage cover they build at the exit with your scrap
+      if (p.freed && p.camo > 0 && !(p.safe >= 1) && inView(p.x, p.y)) this.camoCover(g, p, t);
       if (!p.freed || p.safe >= 1 || (p.fade || 0) >= 1 || p.hid || !inView(p.x, p.y)) continue;
       const pd = PRISONERS[p.n], al = (1 - (p.safe || 0)) * (1 - (p.fade || 0));
       const look = p.role === 'weapon' ? { ...pd.look, tool: p.tool || 'rpin' } : pd.look;
@@ -1224,7 +1227,8 @@ export class Renderer {
       // v2.16: they hop and drop like you do, and walk the same way
       const air = Math.abs(p.vyv || 0) > 70 && p.tied == null && !p.dead ? (p.vyv < 0 ? 'jump' : 'fall') : null;
       const pan = p.dead ? 'down' : air || (p.walk > 0 ? 'run' : 'idle');
-      this.fig(g, p.x, p.y, look, { anim: pan, t: t + p.k * 0.7, f: p.f || 1, noRacket: p.role !== 'weapon' || p.tied != null, swing: p.swing > 0 ? p.swing / 0.3 : 0, alpha: al, flash: p.fl > 0 ? 1 : 0, hurt: p.fl > 0 }, pd.cd);
+      p.crK = (p.crK || 0) + ((p.cower && !p.dead && p.tied == null ? 1 : 0) - (p.crK || 0)) * 0.12;
+      this.fig(g, p.x, p.y, look, { anim: pan, crouch: p.crK > 0.02 ? p.crK : 0, t: t + p.k * 0.7, f: p.f || 1, noRacket: p.role !== 'weapon' || p.tied != null, swing: p.swing > 0 ? p.swing / 0.3 : 0, alpha: al, flash: p.fl > 0 ? 1 : 0, hurt: p.fl > 0 }, pd.cd);
       // v2.16: steel cuffs at the wrists, behind the back
       if (p.tied != null && !p.dead) this.cuffs(g, p.x, p.y, p.f || 1, p.tied);
       this.after(g, (gg) => {
@@ -1235,6 +1239,30 @@ export class Renderer {
         gg.restore();
       });
     }
+  }
+  // v2.19: a camouflage cover: a frame of pipes, a scrap-metal sheet and a torn tarp, with rubble and a bit of
+  // cardboard piled on so it reads as junk. It goes up piece by piece while they build (p.camo 0..1)
+  camoCover(g, p, t) {
+    const k = Math.min(1, p.camo || 0), x = p.x, y = p.y;
+    g.save(); g.translate(x, y);
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(0, 0, 26, 5, 0, 0, 7); g.fill();
+    // frame
+    if (k > 0.05) { g.strokeStyle = '#2a2c30'; g.lineWidth = 3; g.beginPath(); g.moveTo(-20, 0); g.lineTo(-14, -26 * Math.min(1, k * 3)); g.moveTo(20, 0); g.lineTo(13, -24 * Math.min(1, k * 3)); g.stroke(); }
+    // scrap sheet leaned on the frame
+    if (k > 0.3) { const q = Math.min(1, (k - 0.3) * 3); g.save(); g.globalAlpha *= q; A.inkRect(g, -22, -30, 30, 30, '#5d6258', 2, 11); g.fillStyle = 'rgba(150,80,40,0.35)'; g.fillRect(-18, -12, 9, 6); g.fillRect(-6, -26, 7, 4); g.fillStyle = '#26282b'; for (const [bx, by] of [[-19, -27], [4, -27], [-19, -4], [4, -4]]) g.fillRect(bx, by, 2, 2); g.restore(); }
+    // a torn tarp thrown over the top
+    if (k > 0.6) { const q = Math.min(1, (k - 0.6) * 3); g.save(); g.globalAlpha *= q;
+      g.fillStyle = '#3e4a36'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.moveTo(-24, -6); g.quadraticCurveTo(-18, -36, 2, -34); g.quadraticCurveTo(20, -32, 25, -4); g.lineTo(19, -9); g.lineTo(15, -2); g.lineTo(9, -8); g.lineTo(4, 0); g.lineTo(-2, -7); g.lineTo(-9, -1); g.lineTo(-15, -8); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(255,255,240,0.08)'; g.beginPath(); g.ellipse(-4, -28, 12, 3, -0.2, 0, 7); g.fill();
+      g.fillStyle = '#2f382a'; g.fillRect(-10, -22, 6, 3); g.fillRect(6, -18, 7, 3);
+      g.restore(); }
+    // cardboard and rubble on top to finish it
+    if (k > 0.85) { const q = Math.min(1, (k - 0.85) * 6); g.save(); g.globalAlpha *= q; A.inkRect(g, 5, -40, 14, 10, '#a07c4e', 2, 13); g.fillStyle = '#6a6a66'; g.beginPath(); g.ellipse(-14, -33, 5, 3, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(-6, -36, 3, 2, 0, 0, 7); g.fill(); g.restore(); }
+    // while building, a hammer tap now and then
+    if (k < 1 && Math.sin(t * 9) > 0.92) { g.fillStyle = 'rgba(255,240,200,0.8)'; g.fillRect(-2 + Math.sin(t * 3) * 10, -30, 2, 2); }
+    // done: one eye peeks out from the dark under the tarp
+    if (k >= 1 && Math.sin(t * 0.9 + (p.k | 0) * 2) > 0.6) { g.fillStyle = '#e8e2cf'; g.fillRect(-2 + (p.k | 0) * 5, -9, 2, 2); }
+    g.restore();
   }
   drawDealer(g, d, t, inView) {
     const dd = dealerById(d.id); if (!dd) return;
@@ -1317,7 +1345,28 @@ export class Renderer {
     // v2.16: containers redrawn with light on top, shade on the side, bolts, wear and a little label
     const hi = 'rgba(255,248,225,0.16)', lo = 'rgba(0,0,0,0.28)';
     const bolt = (x, y) => { g.fillStyle = '#20201c'; g.fillRect(x - 1, y - 1, 2.4, 2.4); g.fillStyle = 'rgba(255,240,210,0.35)'; g.fillRect(x - 1, y - 1, 1, 1); };
-    if (kind === 'crate') {
+    // v2.19: the rare crates: long military cases with a coloured band, an emblem and a soft glow
+    if (kind === 'wcrate' || kind === 'acrate' || kind === 'gcrate') {
+      const P = { wcrate: ['#3b3f2c', '#e8792b', 'WEAPONS'], acrate: ['#2f3d4f', '#5aa9e6', 'ARMOUR'], gcrate: ['#2d4440', '#3ee0b0', 'GADGETS'] }[kind];
+      if (!o) { const gl = 0.18 + 0.1 * Math.sin(t * 3 + c.x); const rg = g.createRadialGradient(0, -14, 4, 0, -14, 40); rg.addColorStop(0, `rgba(255,255,255,${gl * 0.5})`); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.fillRect(-40, -54, 80, 60); }
+      A.inkRect(g, -24, -24, 48, 24, P[0], 2, 7);
+      g.fillStyle = hi; g.fillRect(-22, -22, 44, 2); g.fillStyle = lo; g.fillRect(14, -22, 8, 20);
+      g.fillStyle = P[1]; g.fillRect(-24, -14, 48, 4);
+      g.fillStyle = '#1b1d20'; g.fillRect(-24, -24, 4, 24); g.fillRect(20, -24, 4, 24);
+      bolt(-21, -21); bolt(21, -21); bolt(-21, -3); bolt(21, -3);
+      // emblem plate
+      g.fillStyle = '#16181b'; g.fillRect(-7, -21, 14, 6);
+      g.fillStyle = P[1]; g.strokeStyle = P[1]; g.lineWidth = 1.4;
+      if (kind === 'wcrate') { g.beginPath(); g.moveTo(-4, -16); g.lineTo(4, -20); g.moveTo(-4, -20); g.lineTo(4, -16); g.stroke(); }
+      else if (kind === 'acrate') { g.beginPath(); g.moveTo(-3, -20); g.lineTo(3, -20); g.lineTo(3, -18); g.lineTo(0, -15.5); g.lineTo(-3, -18); g.closePath(); g.fill(); }
+      else { g.beginPath(); g.moveTo(1, -20.5); g.lineTo(-2, -17.5); g.lineTo(0.5, -17.5); g.lineTo(-1, -15.5); g.lineTo(2.5, -18.5); g.lineTo(0, -18.5); g.closePath(); g.fill(); }
+      g.fillStyle = 'rgba(240,232,210,0.55)'; g.font = '700 5px PopT'; g.textAlign = 'center'; g.fillText(P[2], 0, -4);
+      if (o || K > 0) {
+        g.fillStyle = '#0c0d0e'; g.fillRect(-21, -25, 42, 3 + 2 * K);
+        g.save(); g.translate(-24, -24); g.rotate(-0.5 * K); A.inkRect(g, 0, -6, 48, 6, P[0], 2, 7); g.fillStyle = P[1]; g.fillRect(0, -3, 48, 1.5); g.restore();
+      }
+      if (!o) { const sp = (t * 0.8 + c.x * 0.01) % 1; g.fillStyle = `rgba(255,250,230,${0.9 * (1 - sp)})`; g.fillRect(-1, -32 - sp * 14, 2, 2); }
+    } else if (kind === 'crate') {
       A.inkRect(g, -19, -25, 38, 25, '#6a6243', 2, 2);
       // planks
       g.fillStyle = 'rgba(0,0,0,0.18)'; for (let i = 0; i < 3; i++) g.fillRect(-17, -23 + i * 8, 34, 1);
@@ -1486,17 +1535,26 @@ export class Renderer {
     g.globalAlpha = 1;
   }
 
+  // v2.19: the tutorial card wraps its lines, shows touch wording on touch screens, and matches the new HUD look
   drawTutorial(g, game) {
     const T = game.tut, st = TUTORIAL[T.i]; if (!st) return;
-    const w = 520, h = 96, x = VW / 2 - w / 2, y = 84 + (T.t < 0.3 ? (1 - T.t / 0.3) * -16 : 0);
+    const w = 560, x = VW / 2 - w / 2, pad = 22;
+    const wrap = (txt, font, max) => { g.font = font; const out = []; let line = ''; for (const wd of txt.split(' ')) { const tl = line ? line + ' ' + wd : wd; if (g.measureText(tl).width > max && line) { out.push(line); line = wd; } else line = tl; } if (line) out.push(line); return out; };
+    const main = wrap((this.touch && st.touch) || st.text, '600 15px PopT', w - pad * 2), why = wrap(st.why, '600 12.5px PopT', w - pad * 2);
+    const h = 62 + main.length * 19 + why.length * 16 + 10, y = 84 + (T.t < 0.3 ? (1 - T.t / 0.3) * -16 : 0);
     g.save(); g.globalAlpha = Math.min(1, T.t / 0.25);
-    this.card(g, x, y, w, h, '#ffc83d', { r: 14 });
-    g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(`TUTORIAL ${T.i + 1} / ${TUTORIAL.length}`, x + 22, y + 24);
-    g.font = 'italic 22px Pop'; g.fillStyle = '#ffc83d'; g.fillText(st.title, x + 22, y + 50);
-    g.font = '600 15px PopT'; g.fillStyle = '#f4ead6'; g.fillText(st.text, x + 22, y + 72, w - 44);
-    g.font = '600 12.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.fillText(st.why, x + 22, y + 89, w - 44);
-    if (st.k === 'read') { const p = 0.6 + 0.4 * Math.sin(this.t * 5); g.font = 'italic 12px Pop'; g.textAlign = 'right'; g.fillStyle = `rgba(255,200,61,${p})`; g.fillText('PRESS E OR SPACE', x + w - 20, y + 24); g.textAlign = 'left'; }
-    for (let i = 0; i < TUTORIAL.length; i++) { g.fillStyle = i < T.i ? '#5dff7a' : i === T.i ? '#ffc83d' : 'rgba(255,255,255,0.15)'; g.beginPath(); g.arc(x + w - 24 - (TUTORIAL.length - 1 - i) * 13, y + h - 12, 3.5, 0, 7); g.fill(); }
+    g.fillStyle = 'rgba(10,12,17,0.9)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w - 12, y); g.lineTo(x + w, y + 12); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(244,234,214,0.14)'; g.lineWidth = 1; g.stroke();
+    g.fillStyle = '#ffc83d'; g.fillRect(x, y, 4, h);
+    g.textAlign = 'left';
+    g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(`TUTORIAL ${T.i + 1} / ${TUTORIAL.length}`, x + pad, y + 22);
+    g.font = 'italic 24px Pop'; g.fillStyle = '#ffc83d'; g.fillText(st.title.toUpperCase(), x + pad, y + 48);
+    let yy = y + 70;
+    g.font = '600 15px PopT'; g.fillStyle = '#f4ead6'; for (const ln of main) { g.fillText(ln, x + pad, yy); yy += 19; }
+    g.font = '600 12.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.62)'; for (const ln of why) { g.fillText(ln, x + pad, yy); yy += 16; }
+    if (st.k === 'read') { const p = 0.6 + 0.4 * Math.sin(this.t * 5); g.font = 'italic 12px Pop'; g.textAlign = 'right'; g.fillStyle = `rgba(255,200,61,${p})`; g.fillText(this.touch ? 'TAP USE OR JUMP' : 'PRESS E OR SPACE', x + w - 20, y + 22); g.textAlign = 'left'; }
+    if (st.k === 'crouch' && T.cr > 0) { g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x + pad, y + h - 8, w - pad * 2, 3); g.fillStyle = '#5dff7a'; g.fillRect(x + pad, y + h - 8, (w - pad * 2) * Math.min(1, T.cr / 0.8), 3); }
+    for (let i = 0; i < TUTORIAL.length; i++) { g.fillStyle = i < T.i ? '#5dff7a' : i === T.i ? '#ffc83d' : 'rgba(255,255,255,0.15)'; g.fillRect(x + w - 22 - (TUTORIAL.length - 1 - i) * 11, y + 36, 7, 3); }
     g.restore();
   }
 
@@ -1758,8 +1816,9 @@ export class Renderer {
     const w = 300, x = VW / 2 - w / 2, y = VH / 2 + slit + 14;
     this.card(g, x, y, w, 52, col);
     g.textAlign = 'center';
-    g.font = 'italic 18px Pop'; g.fillStyle = col; g.fillText(close ? 'HE IS RIGHT THERE' : near ? 'FOOTSTEPS NEARBY' : 'HIDDEN', VW / 2, y + 23);
-    g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.72)'; g.fillText(close ? 'Stay still. He will move on.' : near ? 'Wait for him to pass' : 'Move or press E to get out', VW / 2, y + 41);
+    // v2.19: no status words: your own whisper from inside the hiding spot
+    g.font = 'italic 15px PopT'; g.fillStyle = col; g.fillText(close ? '"He\'s right there. Don\'t breathe."' : near ? '"Footsteps... stay still."' : '"Okay. Nobody saw me."', VW / 2, y + 23);
+    g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.fillText(close || near ? 'Wait for him to pass' : 'Move or press E to get out', VW / 2, y + 41);
     g.textAlign = 'left';
   }
 

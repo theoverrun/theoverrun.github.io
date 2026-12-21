@@ -106,6 +106,25 @@ export function drawFigure(g, x, feet, look = {}, st = {}, cdef) {
   Object.defineProperty(g, 'lineWidth', { configurable: true, get() { const v = d.get.call(this); return v < 4 * k ? v / k : v; }, set(v) { d.set.call(this, v < 4 ? v * k : v); } });
   try { return drawFigure0(g, x, feet, look, st, cdef); } finally { delete g.lineWidth; }
 }
+// v2.19: our own run cycle, drawn from key poses: contact, down, passing, push-off, then the knee folds up and comes
+// through high. Each row is [phase 0..1, value]; values in between ease smoothly.
+const RUN_TH = [[0, 0.5], [0.12, 0.28], [0.3, -0.22], [0.46, -0.7], [0.56, -0.78], [0.7, -0.15], [0.86, 0.72], [1, 0.5]];
+const RUN_KN = [[0, 0.18], [0.12, 0.62], [0.3, 0.32], [0.46, 0.14], [0.56, 0.55], [0.7, 2.05], [0.86, 1.25], [1, 0.18]];
+function keyAt(K, u) {
+  u = ((u % 1) + 1) % 1;
+  for (let i = 1; i < K.length; i++) if (u <= K[i][0]) { const [u0, v0] = K[i - 1], [u1, v1] = K[i]; const k = (u - u0) / (u1 - u0 || 1); return v0 + (v1 - v0) * (0.5 - Math.cos(k * Math.PI) / 2); }
+  return K[K.length - 1][1];
+}
+// two-bone leg reach: hip to a foot spot, knee bending forward
+function legIK(hip, foot, T, S) {
+  let dx = foot.x - hip.x, dy = foot.y - hip.y, d = Math.hypot(dx, dy);
+  const mx = T + S - 0.05; if (d > mx) { dx *= mx / d; dy *= mx / d; d = mx; }
+  const base = Math.atan2(dx, dy), al = Math.acos(Math.max(-1, Math.min(1, (T * T + d * d - S * S) / (2 * T * d || 1))));
+  const th = base + al, k = { x: hip.x + Math.sin(th) * T, y: hip.y + Math.cos(th) * T }, a = { x: hip.x + dx, y: hip.y + dy };
+  return { k, a, ang: Math.atan2(a.x - k.x, a.y - k.y) };
+}
+const lerpP = (p, q, k) => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
+
 function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   const s = st.scale || 1, f = st.f || 1, t = st.t || 0;
   const anim = st.anim || 'idle';
@@ -152,7 +171,16 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   const ph = t * (anim === 'dash' ? 20 : chase ? 15 : 13) + seed;
   let lift = run || chase && Math.abs(st.vx || 0) > 40 ? Math.abs(Math.sin(ph)) * 2.8 : anim === 'idle' ? (Math.sin(t * 2.4 + seed) * 0.5 + 0.5) * 1.1 : 0;
   const moving = run || (chase && Math.abs(st.vx || 0) > 40);
+  // v2.19: the sprint uses the key-pose cycle (not soldiers, the red player or a calm walk)
+  const gait = anim === 'run' && !red && !st.walk && !(st.crouch > 0.5);
+  const gu = ph / (Math.PI * 2);
+  if (gait) lift = 0.9 - 1.5 * Math.cos(Math.PI * 2 * (2 * gu - 0.24));
+  // v2.19: crouching: 0 standing, 1 all the way down (the game eases it, so going down and coming up are animated)
+  const crK = Math.max(0, Math.min(1, st.crouch || 0)), crWalk = crK > 0 && anim === 'run';
+  if (crK > 0) lift = lift * (1 - crK) + crK * (crWalk ? -7.5 + Math.abs(Math.sin(ph * 0.7)) * 0.8 : -9.5 + Math.sin(t * 2.2 + seed) * 0.4);
   let lean = anim === 'dash' ? 0.42 : moving ? (st.walk ? 0.05 : red ? 0.24 : 0.15) : anim === 'wall' ? -0.08 : 0;
+  if (gait) lean = 0.2 + Math.sin(Math.PI * 4 * gu - 0.6) * 0.035;
+  if (crK > 0) lean = lean * (1 - crK) + crK * (crWalk ? 0.42 : 0.3);
   const swK = st.swing > 0 ? 1 - st.swing : -1;
   const SWP = st.dir === 'up' ? SWINGS.up : st.dir === 'down' ? SWINGS.down : (SWINGS[toolBase(look.tool)] || SWINGS.racket);
   if (swK >= 0) { lean += Math.sin(swK * Math.PI) * SWP.lean; lift -= (SWP.dip || 0) * Math.sin(swK * Math.PI); }
@@ -180,6 +208,7 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     let th, kn;
     if (anim === 'dash') { th = back ? -0.95 : 0.95; kn = back ? 0.6 : 0.25; }
     // v2.15: st.walk is a calm walk: a shorter stride and less knee lift than a sprint
+    else if (gait) { const u = gu + (back ? 0.5 : 0); th = keyAt(RUN_TH, u); kn = keyAt(RUN_KN, u); }
     else if (moving) { const wk = st.walk ? 0.5 : 1; th = Math.sin(p) * (red ? 0.85 : 0.95) * wk; kn = Math.max(0, Math.sin(p - 1.3)) * 1.55 * (st.walk ? 0.6 : 1) + 0.12; }
     else if (anim === 'jump') { th = back ? -0.25 : 0.85; kn = back ? 0.55 : 1.5; }
     else if (anim === 'fall') { th = back ? -0.4 : 0.35; kn = back ? 0.35 : 0.9; }
@@ -191,7 +220,13 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     else { th = back ? -0.13 : 0.13; kn = 0.06; }
     const k = { x: hip.x + Math.sin(th) * THIGH + (back ? -1.2 : 1.2), y: hip.y + Math.cos(th) * THIGH };
     const a = { x: k.x + Math.sin(th - kn) * SHIN, y: k.y + Math.cos(th - kn) * SHIN };
-    return { k, a, ang: th - kn };
+    if (crK <= 0) return { k, a, ang: th - kn };
+    // v2.19: crouched, the feet stay planted and the knees fold: a low squat when still, short careful steps when moving
+    let fx, fy;
+    if (crWalk) { const q = back ? ph * 0.7 + Math.PI : ph * 0.7; fx = Math.cos(q) * 7 + (back ? -1 : 2); fy = -Math.max(0, -Math.sin(q)) * 3.2; }
+    else { fx = back ? -4.5 : 5.5; fy = 0; }
+    const C2 = legIK({ x: hip.x + (back ? -1.2 : 1.2), y: hip.y }, { x: fx, y: fy }, THIGH, SHIN);
+    return { k: lerpP(k, C2.k, crK), a: lerpP(a, C2.a, crK), ang: (th - kn) * (1 - crK) + C2.ang * crK };
   };
   const armPose = (back, kOv = -1) => {
     const p = back ? ph : ph + Math.PI;
@@ -211,6 +246,7 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     else if (st.lunge) { a = 1.55 + (back ? -0.15 : 0.1); el = -0.05; }
     else if (chase) { a = 1.3 + Math.sin(t * 11 + (back ? 1.7 : 0)) * 0.2; el = -0.25; }
     else if (anim === 'dash') { a = back ? -1.6 : -1.9; el = 0.4; }
+    else if (gait) { const u = gu + (back ? 0 : 0.5); const sw = keyAt(RUN_TH, u); a = sw * 1.05 + 0.1; el = 1.3 + Math.max(0, sw) * 0.3; }
     else if (moving) { a = -Math.sin(p) * (st.walk ? 0.45 : 1.05); el = st.walk ? -0.35 : -1.0; }
     // v2.12.1: arms reach out for balance instead of both going straight up over the head
     else if (anim === 'jump') { a = back ? -1.05 : 1.15; el = back ? 0.55 : -0.7; }
@@ -220,6 +256,11 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     else if (anim === 'stun') { a = Math.sin(t * 12 + (back ? 2 : 0)) * 1.3 + (back ? 2.1 : -2.1); el = 0.6; }
     else if (st.laugh) { a = back ? 0.5 : 0.4; el = -2.1 + Math.sin(t * 20) * 0.2; }
     else { a = back ? -0.12 : 0.22; el = -0.38 + Math.sin(t * 2.4 + seed) * 0.06; }
+    // v2.19: crouched, the arms come in close and forward, ready
+    if (crK > 0 && !st.carry && kk < 0 && !(shK > 0) && anim !== 'search') {
+      const ca = 0.78 + (crWalk ? Math.sin(ph * 0.7 + (back ? 0 : Math.PI)) * 0.18 : Math.sin(t * 2.2 + seed) * 0.03) + (back ? -0.12 : 0);
+      a = a * (1 - crK) + ca * crK; el = el * (1 - crK) + 0.95 * crK;
+    }
     const ox = back ? -SW * 0.35 : -SW * 0.05;
     const s0 = { x: sh.x + ox * Math.cos(lean), y: sh.y + 2 - ox * Math.sin(lean) };
     const e = { x: s0.x + Math.sin(a) * UA, y: s0.y + Math.cos(a) * UA };

@@ -98,6 +98,12 @@ export const KIT = {
     D('breach', 'Breacher Charge', 3, 'grenade', 1.6, 1, 2, 'A Korp breaching charge. Massive blast.'),
     D('blackout', 'Blackout Bomb', 4, 'smoke', 2.2, 2, 3, 'A room-sized cloud that lasts a long time.'),
     D('emp', 'Korp EMP Core', 5, 'flash', 2, 2, 3, 'Knocks out drones and turrets and dazes everyone nearby.'),
+    // v2.19: foods: use one like a gadget to get hearts back
+    D('apple', 'Apple', 0, 'food', 1, 2, 4, 'Crunchy. Eat it for one heart back.'),
+    D('bar', 'Energy Bar', 1, 'food', 1, 3, 5, 'One heart back, and you get three of them.'),
+    D('sandwich', 'Sandwich', 2, 'food', 2, 2, 3, 'Two hearts back.'),
+    D('soup', 'Can of Soup', 3, 'food', 3, 1, 2, 'Still warm somehow. Three hearts back.'),
+    D('pie', "Nan's Pie", 4, 'food', 9, 1, 2, 'Every heart back.'),
   ],
   armor: [
     A('none', 'Street Clothes', 0, 'none', 0, 1, 1, 'Light and quick. Three hearts.', 0),

@@ -68,7 +68,10 @@ export const PRISONERS = [
   { name: 'Bo', look: { char: 'chloe', shirt: '#41624a', skin: '#9a6644', hat: 'headband', extra: 'none', tool: 'none', gun: 'none', armor: 'none' }, cd: { hair: 'long', hairColor: '#2e1c10' } },
 ];
 export const PRISON_LINES = {
-  freed: ['You came for us? Thank you!', 'Finally! Get me out of here.', 'I owe you one. Lead the way.'],
+  freed: ['You came for us? Thank you! We will wait by the exit.', 'Finally! I will head for the way out and keep my head down.', 'I owe you one. See you at the exit.'],
+  camo: ['There. Nobody will see us under this.', 'Done. Just a pile of junk, right?', 'Under we go. Wake us when it is time.'],
+  // v2.19: scrap now buys a camouflage cover at the exit
+  camoGive: ['Scrap? I can build us a cover with that.', 'Leave it to me. They will walk right past.', 'Give me a moment and we vanish.'],
   scrap: ['Scrap? I can make noise with that.', 'Leave the distractions to me.', 'They will never know where it came from.'],
   weapon: ['Now we are talking. I will cover you.', 'Point me at a Korp.', 'They took my freedom. I am taking it back.'],
   lure: ['Hey, tin heads! Over here!', 'Catch!', 'Look the other way!'],

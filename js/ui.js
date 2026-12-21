@@ -1,6 +1,6 @@
 // The Overrun — menus and panels (DOM over the canvas): title, What's New, main menu, wardrobe,
 // comic pages, settings, controls, pause, keypad, notes, results and connection messages.
-import { VERSION, VERSION_LABEL, UPDATE_LOG } from './config.js';
+import { VERSION, VERSION_LABEL, UPDATE_LOG, DIFFS } from './config.js';
 import { COSMETICS, save, resetSave, charDef, storyLook, charUnlocked } from './save.js';
 import { CHAPTERS, ABILITIES, PAGES, FREE_ROAM } from './chapters.js';
 import { drawFigure, SKINS } from './figure.js';
@@ -275,6 +275,10 @@ export class UI {
     const counter = (ic, val, label, cls) => el('div', { class: 'pill hcount ' + cls, title: label }, [icon(ic), el('b', { text: val }), el('span', { text: label })]);
     const raidN = free ? 5 : nextN;
     const raidBtn = el('button', { class: 'hdeploy', type: 'button', 'aria-label': free ? 'Free Roam' : 'Deploy', onclick: (e) => { e.preventDefault(); sfx('uiOpen'); need(); if (free) this.app.startFree(); else this.firstPlay(() => (this.app.deploy || this.app.startSolo)()); } }, [el('span', { text: free ? 'Enter Free Roam' : 'Deploy' }), el('i', { text: '›' })]);
+    // v2.19: difficulty, picked before the raid
+    const diffDesc = el('small', { class: 'hddesc', text: DIFFS[sv.diff ?? 1].desc });
+    const diffBtns = DIFFS.map((d) => el('button', { class: 'hdbtn' + ((sv.diff ?? 1) === d.id ? ' on' : ''), type: 'button', 'aria-label': 'Difficulty ' + d.name, onclick: (e) => { e.preventDefault(); sfx('click'); sv.diff = d.id; save(); diffBtns.forEach((b, i) => b.classList.toggle('on', i === d.id)); diffDesc.textContent = d.desc; } }, [el('span', { text: d.name })]));
+    const diffPick = el('div', { class: 'hdiff' }, [el('div', { class: 'hdrow' }, diffBtns), diffDesc]);
     const raid = el('div', { class: 'hraid' }, [
       el('div', { class: 'hrhead' }, [el('span', { text: 'Next raid' }), el('span', { class: 'hrn', text: free ? 'FREE ROAM' : `CH 0${nextN}` })]),
       el('div', { class: 'ncart' }, [ncv]),
@@ -284,6 +288,7 @@ export class UI {
         free ? null : el('div', { class: 'ncstars' }, [0, 1, 2].map((i) => icon('star', i < starsOf(nextN) ? 'on' : ''))),
         pips,
       ]),
+      diffPick,
       raidBtn,
     ]);
     void raidN; void nextCard; void tile;
@@ -432,7 +437,10 @@ export class UI {
   tutorialBar(on) {
     const old = $('.tutbar', this.root); if (old) old.remove();
     if (!on) return;
-    const b = el('div', { class: 'tutbar' }, [btn('Skip tutorial', () => { this.game && this.game.endTutorial(true); }, 'small')]);
+    // v2.19: restyled to match the tutorial card and the rest of the HUD
+    const sk = el('button', { class: 'tskip', type: 'button', 'aria-label': 'Skip tutorial', onclick: (e) => { e.preventDefault(); sfx('click'); this.game && this.game.endTutorial(true); } }, [el('span', { class: 'tsk1', text: 'Skip tutorial' }), el('span', { class: 'tsk2', text: '»' })]);
+    sk.addEventListener('pointerenter', () => sfx('uiHover'));
+    const b = el('div', { class: 'tutbar' }, [sk]);
     this.root.appendChild(b);
   }
   // the story so far: the opening and every chapter intro you have seen

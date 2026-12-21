@@ -1439,3 +1439,22 @@ html, body, #ui { font-synthesis: none; }
 /* v2.18: the corner tag on pop-ups sits on the title plate, so it can't push the pop-up into showing a scrollbar corner */
 .panel:not(.fullpage) > .phead { position: relative; }
 .panel:not(.fullpage) > .phead::after { content: ''; position: absolute; right: 0; bottom: 0; width: 46px; height: 6px; background: repeating-linear-gradient(135deg, var(--tf-red) 0 6px, transparent 6px 10px); pointer-events: none; }
+
+/* v2.19: difficulty picker on the Next raid card */
+.home .hdiff { padding: 2px 10px 8px; display: flex; flex-direction: column; gap: 5px; }
+.home .hdrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.home .hdbtn { font: 800 italic 13px/1 'Finals', 'Pop', sans-serif; letter-spacing: .05em; text-transform: uppercase; color: rgba(255,246,220,.7); background: rgba(255,255,255,.06); border: 0; border-radius: 3px; padding: 7px 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,240,207,.12); transition: background .15s, color .15s; }
+.home .hdbtn:hover { background: rgba(255,255,255,.12); color: #fff6dc; }
+.home .hdbtn.on { background: #e2453c; color: #fff; box-shadow: none; }
+.home .hdbtn:nth-child(1).on { background: #3e9b6a; }
+.home .hdbtn:nth-child(3).on { background: #7d1f1a; box-shadow: inset 0 0 0 1px #e2453c; }
+.home .hddesc { font: 500 11px/1.3 'Inter', sans-serif; color: rgba(255,246,220,.62); min-height: 2.6em; }
+
+/* v2.19: Skip tutorial button, in the same look as the tutorial card */
+.tutbar { top: 18px !important; }
+.tutbar .tskip { display: flex; align-items: stretch; gap: 0; border: 0; padding: 0; cursor: pointer; background: transparent; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%); box-shadow: none; }
+.tutbar .tskip .tsk1 { display: block; padding: 10px 14px 9px 16px; background: rgba(10,12,17,.9); color: #f4ead6; font: 800 italic 15px/1 'Finals', 'Pop', sans-serif; letter-spacing: .08em; text-transform: uppercase; border-left: 4px solid #ffc83d; transition: background .15s, color .15s; }
+.tutbar .tskip .tsk2 { display: grid; place-items: center; width: 30px; background: #ffc83d; color: #0c0a04; font: 800 18px/1 'Pop', sans-serif; transition: transform .15s; }
+.tutbar .tskip:hover .tsk1 { background: rgba(28,30,38,.95); color: #fff; }
+.tutbar .tskip:hover .tsk2 { transform: translateX(2px); }
+.tutbar .tskip:active { transform: translateY(1px); }
