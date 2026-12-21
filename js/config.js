@@ -1,9 +1,21 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.16.0';
-export const VERSION_LABEL = 'v2.16';
+export const VERSION = '2.17.0';
+export const VERSION_LABEL = 'v2.17';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.17.0', date: '2026-12-21', title: 'Tripwire',
+    summary: 'Laser tripwires to jump or crouch past, high ledge routes in every room, a relay for online play on school Wi-Fi, a bolder THE FINALS look, cuffs on caught traders and a Skip that works first time.',
+    items: [
+      'Laser tripwires across the floor in every chapter and in Free Roam. Jump over the low beams and crouch under the high ones. Break one and an alarm pulls soldiers, drones and the Enforcer over. It switches back on after a while',
+      'Every room has a higher route now: a chain of ledges above the street, with scrap up there for whoever climbs',
+      'Online lobbies can use the same Cloudflare relay as Hoop Havoc, so players on school Wi-Fi can join each other when a direct link is blocked',
+      'Menus use a heavy condensed italic font like THE FINALS, with red sponsor-style tags on the corners and square item tiles',
+      'Traders a soldier catches wear the same steel cuffs as the people from the cages',
+      'Skip on a cutscene works on the first press, also on touch screens',
+    ],
+  },
   {
     version: '2.16.0', date: '2026-12-21', title: 'Cuffed',
     summary: 'A new home at theoverrun.github.io, calmer fights with no pop-ups, soldiers who handcuff the people you free and walk them back to the cages, crouching, charge attacks, friends who hide with you and THE FINALS-style menus.',

@@ -474,6 +474,40 @@ export class Game {
       }
       if (this.me.isDiboy) R.camps = [];
     }
+    // v2.17: laser tripwires across the floor. Jump over a low beam, crouch under a high one. Break one and an
+    // alarm pulls soldiers, drones and the Enforcer to it. They switch back on after a while.
+    R.lasers = [];
+    {
+      const lrng = mulberry32((cfg.seed ^ 0x51ed27 ^ (ch.n | 0) * 0x2545f491) >>> 0);
+      const want = ch.free ? 10 : 2 + (ch.n | 0);
+      const near = (q, px, py, r) => Math.abs(px - (q.gx + 1.5) * TILE) < r * TILE && Math.abs(py - q.gy * TILE) < 3 * TILE;
+      const spots = [];
+      for (const rm of w.rooms) {
+        if (!ch.free && rm.zone !== ch.zone) continue;
+        for (let ty = rm.gy + 4; ty < rm.gy + rm.h; ty++) for (let tx = rm.gx + 3; tx < rm.gx + rm.w - 6; tx++) {
+          let good = true;
+          for (let o = -1; o <= 3 && good; o++) { const xx = tx + o; if (w.tile(xx, ty) !== T_SOLID || w.solidAt(xx, ty - 1) || w.solidAt(xx, ty - 2) || w.solidAt(xx, ty - 3) || w.tile(xx, ty - 1) === T_SPIKE || w.tile(xx, ty - 1) === 2) good = false; }
+          if (good) spots.push({ gx: tx, gy: ty });
+        }
+      }
+      const ok = (q) => Math.hypot((q.gx + 1.5) * TILE - R.spawn.x, q.gy * TILE - R.spawn.y) > 12 * TILE
+        && !(w.portals || []).some((pt) => Math.abs(pt.tx - q.gx - 1) < 5 && Math.abs(pt.ty - q.gy) < 4)
+        && !R.items.some((i) => near(q, i.x, i.y, 4)) && !R.closets.some((c) => near(q, c.x, c.y, 4)) && !R.caches.some((c) => near(q, c.x, c.y, 3))
+        && !R.camps.some((c) => near(q, c.x, c.y, 8)) && !(R.dealer && near(q, R.dealer.x, R.dealer.y, 5))
+        && !(R.exits || []).some((e) => near(q, (e.gx + (e.w || 1) / 2) * TILE, (e.gy + (e.h || 1)) * TILE, 6 + (e.w || 1) / 2))
+        && !Object.values(R.slots).some((sl) => near(q, (sl.gx + sl.w / 2) * TILE, sl.gy * TILE, 4 + sl.w / 2))
+        && !Object.values(R.doors).some((d) => near(q, (d.gx + 0.5) * TILE, (d.gy + d.h) * TILE, 4))
+        && !(R.keypads || []).concat(R.notes || []).some((k) => near(q, (k.tx + 0.5) * TILE, k.ty * TILE, 4));
+      const cands = spots.filter(ok);
+      for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(lrng() * (i + 1)); [cands[i], cands[j]] = [cands[j], cands[i]]; }
+      for (const q of cands) {
+        if (R.lasers.length >= want) break;
+        const x0 = q.gx * TILE, y = q.gy * TILE;
+        if (R.lasers.some((L) => Math.abs(L.x0 - x0) < 10 * TILE && Math.abs(L.y - y) < 4 * TILE)) continue;
+        R.lasers.push({ id: R.lasers.length, x0, x1: x0 + 3 * TILE, y, high: lrng() < 0.5 ? 1 : 0, on: 1, offT: 0 });
+      }
+      if (this.me.isDiboy) R.lasers = [];
+    }
     delete R._spots;
     const isDib = cfg.diboy === m.pid;
     const late = !!syncState || !(cfg.players || []).includes(m.pid);
@@ -482,7 +516,7 @@ export class Game {
     Object.assign(m, {
       hp: 3 + kit.armor.hp, maxHp: 3 + kit.armor.hp, downed: false, downT: 0, out: late, escaped: false, hidden: null, carry: null, isDiboy: isDib, stun: 0, lifted: null, ext: null,
       corks: kit.gun.shots + (kit.gun.shots && cd.id === 'sarah' ? 4 : 0), grenades: kit.gadget.start, bits: 3, tossCd: 0, secondWind: this.isSolo(), spectate: null,
-      reviveT: 0, invuln: 0, scrapsRound: 0, plateSent: {}, swingT: 0, lungeT: 0, parryStreak: 0, pogoChain: 0, lastBulletHit: -9,
+      reviveT: 0, invuln: 0, scrapsRound: 0, plateSent: {}, laserSent: {}, swingT: 0, lungeT: 0, parryStreak: 0, pogoChain: 0, lastBulletHit: -9,
     });
     if (isDib) {
       const ep2 = w.toGlobal(...ch.enforcer);
@@ -769,6 +803,16 @@ export class Game {
       case 'loot': if (R && R.scraps) { for (let i = 0; i < e.n; i++) R.scraps.push({ x: e.x + (i - (e.n - 1) / 2) * 16, y: e.y - 14, got: false, drop: 1 }); } break;
       case 'unrelease': R.released = false; if (this.enemies && this.enemies.enf) { const en = this.enemies.enf; en.st = 'wait'; en.path = null; } this.voice(["I watched the Enforcer's heli leave. He must have lost us.", 'He is pulling back. I think we lost him.', 'The big guy is gone. For now.']); break;
       case 'plate': this.openDoor(e.door); sfx('door'); this.voice(['Something opened down below.', 'I heard a door open down there.']); break;
+      case 'laser': {
+        const L = R && R.lasers && R.lasers[e.id]; if (!L) break;
+        L.on = e.on ? 1 : 0;
+        if (!L.on) {
+          L.offT = 14; L.flash = 0.5;
+          sfx('alarm', this.hearing((L.x0 + L.x1) / 2, L.y));
+          if (e.pid === m.pid) { this.voice([L.high ? 'Ugh, I hit the laser. Should have ducked.' : 'Ugh, I tripped the laser. They know I am here.', 'That set off an alarm. Move!']); }
+        } else if (m.laserSent) delete m.laserSent[L.id];
+        break;
+      }
       case 'keypad': if (e.ok) { this.openDoor(e.door); sfx('granted'); this.addFx('ACCESS GRANTED', e.x, e.y - 60, '#4fae5b'); } break;
       default: break;
     }
@@ -989,6 +1033,16 @@ export class Game {
         const ok = String(r.code) === R.code;
         if (ok && !R.doors[k.opens].open) this.hostEvent({ k: 'keypad', ok: true, door: k.opens, x: (k.tx + 0.5) * TILE, y: k.ty * TILE });
         else if (!ok) this.net.isHost && pid === this.me.pid ? (sfx('deny'), this.toast('Wrong password.')) : this.net.sendTo(pid, { t: 'ev', e: { k: 'msg', text: 'Wrong password.' } });
+        break;
+      }
+      case 'laser': {
+        const L = R.lasers && R.lasers[r.id];
+        if (!L || !L.on) return;
+        L.on = 0; L.offT = 14;
+        const cx = (L.x0 + L.x1) / 2;
+        this.hostEvent({ k: 'laser', id: L.id, on: 0, pid });
+        this.hear(cx, L.y - 20, 16 * TILE, 4);
+        for (const g of (this.enemies && this.enemies.grunts) || []) if (!(g.ko > 0) && !g.cuff && Math.abs(g.x + 11 - cx) < 18 * TILE && Math.abs(g.y + g.h - L.y) < 6 * TILE) { g.hunt = Math.max(g.hunt || 0, 6); g.lastSeenX = cx; }
         break;
       }
       case 'plate': {
@@ -2006,6 +2060,13 @@ export class Game {
       if (m.plateSent[pl.id] || R.doors[pl.opens].open) continue;
       if (b.onGround && Math.abs(cx - (pl.tx + 0.5) * TILE) < 22 && Math.abs(b.y + b.h - pl.ty * TILE) < 4) { m.plateSent[pl.id] = true; this.req({ k: 'plate', id: pl.id }); }
     }
+    // v2.17: laser tripwires: a low beam you jump over, a high beam you crouch under
+    if ((m.hidden === null || m.hidden === undefined) && !m.downed && !m.isDiboy && !m.lifted) for (const L of R.lasers || []) {
+      if (!L.on || (m.laserSent || {})[L.id]) continue;
+      if (b.x + b.w < L.x0 + 6 || b.x > L.x1 - 6) continue;
+      const by = L.y - (L.high ? 36 : 9), top = b.y + (m.crouch ? b.h * 0.34 : 0);
+      if (by > top && by < b.y + b.h) { (m.laserSent = m.laserSent || {})[L.id] = true; this.req({ k: 'laser', id: L.id }); }
+    }
   }
 
   spectateInput(p) {
@@ -2079,6 +2140,7 @@ export class Game {
       for (const s of survivors) if (s.hd !== null && s.hd !== undefined && !s.dn && v.hdSeen === s.pid) { /* reserved */ }
     }
     this.updateRattles(dt);
+    for (const L of this.R.lasers || []) if (!L.on && (L.offT -= dt) <= 0) { L.on = 1; this.hostEvent({ k: 'laser', id: L.id, on: 1 }); }
     this.updateTurrets(dt, vis);
     this.updateTicks(dt, vis);
     this.updateDrones(dt, vis);

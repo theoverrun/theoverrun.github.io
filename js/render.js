@@ -542,6 +542,23 @@ export class Renderer {
     // keypads, plates, notes
     for (const k of R.keypads || []) { const x = k.tx * TILE, y = k.ty * TILE; this.box(g, x + 4, y - 60, 24, 32, '#3a3640', 3); this.led(g, x + 16, y - 52, 3, R.doors[k.opens].open ? '#5aff8a' : '#ff4a4a'); g.fillStyle = '#c9ced4'; for (let i = 0; i < 6; i++) g.fillRect(x + 9 + (i % 3) * 5, y - 45 + Math.floor(i / 3) * 6, 3, 3); }
     for (const p of R.platesDef || []) { const x = p.tx * TILE, y = p.ty * TILE; const down = R.doors[p.opens].open; this.box(g, x + 2, y - (down ? 3 : 7), TILE - 4, down ? 3 : 7, '#e8c227', 2); }
+    // v2.17: laser tripwires: two small posts with a red beam between them (low: jump it, high: crouch under it)
+    for (const L of R.lasers || []) {
+      if (!inView((L.x0 + L.x1) / 2, L.y)) continue;
+      const by = L.y - (L.high ? 36 : 9), ph = L.high ? 42 : 16;
+      for (const px of [L.x0 + 3, L.x1 - 3]) {
+        g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(px - 5, L.y - 2, 10, 2);
+        A.inkRect(g, px - 3, L.y - ph, 6, ph, '#3a3f47', 1.5, 2);
+        g.fillStyle = L.on ? '#ff3b3b' : '#5a2424'; g.fillRect(px - 2, by - 2, 4, 4);
+      }
+      if (L.on) {
+        const fl = 0.75 + Math.sin(t * 23 + L.id) * 0.15;
+        g.save(); g.globalCompositeOperation = 'lighter';
+        g.strokeStyle = `rgba(255,40,40,${0.25 * fl})`; g.lineWidth = 6; g.beginPath(); g.moveTo(L.x0 + 3, by); g.lineTo(L.x1 - 3, by); g.stroke();
+        g.strokeStyle = `rgba(255,120,110,${0.9 * fl})`; g.lineWidth = 1.6; g.beginPath(); g.moveTo(L.x0 + 3, by); g.lineTo(L.x1 - 3, by); g.stroke();
+        g.restore();
+      } else if (Math.floor(t * 4) % 2) { g.fillStyle = 'rgba(255,60,60,0.7)'; g.fillRect((L.x0 + L.x1) / 2 - 2, L.y - ph - 8, 4, 4); }
+    }
     for (const n of R.notes || []) { const x = n.tx * TILE, y = n.ty * TILE; g.save(); g.translate(x + 16, y - 26); g.rotate(0.1 + Math.sin(t * 2) * 0.05); A.inkRect(g, -10, -12, 20, 24, '#fff6a8', 2, 3); g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 1; for (let l = -6; l < 10; l += 5) { g.beginPath(); g.moveTo(-6, l); g.lineTo(6, l); g.stroke(); } g.restore(); }
     // closets
     for (const c of R.closets) {
@@ -1207,7 +1224,7 @@ export class Renderer {
       const pan = p.dead ? 'down' : air || (p.walk > 0 ? 'run' : 'idle');
       this.fig(g, p.x, p.y, look, { anim: pan, t: t + p.k * 0.7, f: p.f || 1, noRacket: p.role !== 'weapon' || p.tied != null, swing: p.swing > 0 ? p.swing / 0.3 : 0, alpha: al, flash: p.fl > 0 ? 1 : 0, hurt: p.fl > 0 }, pd.cd);
       // v2.16: steel cuffs at the wrists, behind the back
-      if (p.tied != null && !p.dead) { const bx = p.x - (p.f || 1) * 6, by = p.y - 22; g.save(); g.strokeStyle = '#c8ccd4'; g.lineWidth = 1.8; g.beginPath(); g.arc(bx - 2, by, 2.4, 0, 7); g.stroke(); g.beginPath(); g.arc(bx + 2.5, by + 1, 2.4, 0, 7); g.stroke(); g.strokeStyle = '#8a9099'; g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + 0.6, by + 0.6); g.stroke(); if (p.tied > 0) { g.globalAlpha = 0.8; g.fillStyle = '#ffffff'; g.beginPath(); g.arc(bx, by, 4 + (1.4 - p.tied) * 3, 0, 7); g.fill(); } g.restore(); }
+      if (p.tied != null && !p.dead) this.cuffs(g, p.x, p.y, p.f || 1, p.tied);
       this.after(g, (gg) => {
         gg.save(); gg.globalAlpha = al; gg.font = '700 9px PopT'; gg.textAlign = 'center'; gg.fillStyle = '#a8ff8f';
         // v2.15: just their name over their head; v2.16: and a small health bar once they've been hurt
@@ -1251,7 +1268,19 @@ export class Renderer {
     if (d.point) { const P = d.point, bob = Math.sin(t * 6) * 4; g.save(); g.fillStyle = dd.col; g.strokeStyle = '#0e0916'; g.lineWidth = 2; g.beginPath(); g.moveTo(P.x - 8, P.y - 18 + bob); g.lineTo(P.x + 8, P.y - 18 + bob); g.lineTo(P.x, P.y - 6 + bob); g.closePath(); g.fill(); g.stroke(); g.restore(); }
     const al = 1 - d.safe;
     this.fig(g, d.x, d.y, dd.look, { anim: d.walk > 0 ? 'run' : 'idle', t: t + 0.6, f: d.f || 1, noRacket: true, alpha: al }, dd.cd);
+    // v2.17: a trader a soldier caught wears the same steel cuffs
+    if (d.cuffT != null) this.cuffs(g, d.x, d.y, d.f || 1, d.cuffT);
     this.after(g, (gg) => { gg.save(); gg.globalAlpha = al; gg.font = '700 9px PopT'; gg.textAlign = 'center'; gg.fillStyle = dd.col; gg.fillText(dd.name, d.x, d.y - 58); gg.restore(); });
+  }
+
+  // v2.16: steel cuffs at the wrists, behind the back (white flash while they go on)
+  cuffs(g, x, y, f, tied) {
+    const bx = x - f * 6, by = y - 22;
+    g.save(); g.strokeStyle = '#c8ccd4'; g.lineWidth = 1.8;
+    g.beginPath(); g.arc(bx - 2, by, 2.4, 0, 7); g.stroke(); g.beginPath(); g.arc(bx + 2.5, by + 1, 2.4, 0, 7); g.stroke();
+    g.strokeStyle = '#8a9099'; g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + 0.6, by + 0.6); g.stroke();
+    if (tied > 0) { g.globalAlpha = 0.8; g.fillStyle = '#ffffff'; g.beginPath(); g.arc(bx, by, 4 + (1.4 - tied) * 3, 0, 7); g.fill(); }
+    g.restore();
   }
 
   // a Tick: a flat Korp crawler with four legs and one red eye

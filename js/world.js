@@ -555,6 +555,7 @@ export class World {
       d.build(b);
       b.openings(); // re-carve so passages always stay open
       if (kind !== 'hq') dressRoom(b, d);
+      if (kind !== 'hq') upperRoute(b, d);
       const gx = (d.cx - minCX) * CELL_W;
       const gy = (d.cy - minCY) * CELL_H;
       const room = { ...d, gx, gy, w: b.w, h: b.h, deco: b.deco, index: this.rooms.length };
@@ -792,6 +793,35 @@ export function roomList() { return ROOMS.map((r) => ({ id: r.id, name: r.name, 
 // v2.7: dress every room with a little extra wear: rubble on long floors, water stains and vents on
 // indoor walls, wires under ceilings and puddles outside. Seeded by the room id so it never changes.
 const OUTDOOR = new Set(['highway', 'street', 'yard', 'roof', 'tower']);
+// v2.17: an upper route through each room: a chain of thin ledges above the street, with scrap up there.
+// Thin ledges never block anyone (you jump up through them and drop down with Down), so they can't cut a room off.
+function upperRoute(b, d) {
+  if (d.ch !== 1) return;
+  let h = 2166136261; for (const ch of d.id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909); return ((h >>>= 0) % 10000) / 10000; };
+  const floor = b.h - 2;
+  const free = (x, y, len) => {
+    if (x < 2 || x + len > b.w - 2) return false;
+    for (let yy = y - 3; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + len; xx++) { if (yy < 1 || yy >= floor) return false; if (b.get(xx, yy) !== T_EMPTY) return false; }
+    for (let yy = y - 2; yy <= y + 3; yy++) for (let xx = x - 2; xx <= x + len + 1; xx++) if (b.get(xx, yy) === T_ONEWAY) return false;
+    for (const q of b.deco) if (xx0(q) < x + len + 1 && xx0(q) + (q.w || 1) > x - 1 && q.y < y + 1 && q.y + (q.h || 1) > y - 3) return false;
+    for (const o of b.objects) if (o.x >= x - 1 && o.x <= x + len && o.y >= y - 3 && o.y <= y + 1) return false;
+    return true;
+  };
+  const xx0 = (q) => q.x;
+  let x = 3 + Math.floor(rnd() * 4), y = floor - 4, n = 0, placed = 0;
+  while (x < b.w - 6 && n < 60) {
+    n++;
+    const len = 3 + Math.floor(rnd() * 2);
+    if (free(x, y, len)) {
+      b.plat(x, y, len); placed++;
+      if (placed % 2 === 0) b.scrap(x + 1, y);
+      x += len + 2 + Math.floor(rnd() * 3);
+      y = Math.max(5, Math.min(floor - 4, y + [-2, -2, -1, 0, 1, -3][Math.floor(rnd() * 6)]));
+    } else { x += 2; if (rnd() < 0.3) y = Math.max(5, Math.min(floor - 4, y + (rnd() < 0.5 ? -1 : 1))); }
+  }
+}
+
 function dressRoom(b, d) {
   let seed = 0; for (const ch of String(d.id)) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };

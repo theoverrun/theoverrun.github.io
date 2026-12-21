@@ -2,7 +2,33 @@
 // Uses PeerJS (WebRTC) with the free public PeerJS server for finding each other.
 import { NET_PREFIX, MAX_PLAYERS } from './config.js';
 
-const PEER_OPTS = { debug: 0, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
+const PEER_OPTS = { debug: 0, config: { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] } };
+
+// v2.17: the Cloudflare relay (the same one Hoop Havoc uses). A small Cloudflare Worker hands out short-lived
+// relay logins; its secret key stays on Cloudflare, never in this page. When a direct link between two
+// browsers is blocked (school Wi-Fi often does this), the game goes through the relay instead.
+// If the Worker can't be reached or says no, the game carries on with direct links only.
+const TURN_URL = 'https://hoop-turn.themorningfallcorp.workers.dev/';
+const TURN_PICK = [/^turn:.*:3478\?transport=udp$/, /^turn:.*:80\?transport=tcp$/, /^turns:.*:443\?transport=tcp$/];
+let turnAt = 0, turnLoading = null;
+export function loadRelay() {
+  // only on the real site, so tests and local copies never call out
+  if (typeof fetch !== 'function' || typeof location === 'undefined' || location.hostname !== 'theoverrun.github.io' || (typeof window !== 'undefined' && window.__netTest)) return Promise.resolve(false);
+  if (turnAt && Date.now() - turnAt < 3.6e6) return Promise.resolve(true);
+  if (turnLoading) return turnLoading;
+  const ac = typeof AbortController === 'function' ? new AbortController() : null, to = setTimeout(() => ac && ac.abort(), 4000);
+  turnLoading = fetch(TURN_URL, ac ? { signal: ac.signal } : {}).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    const list = j && j.iceServers; if (!Array.isArray(list) || !list.length) return false;
+    const clean = list.filter((q) => q.username && q.credential).map((q) => {
+      const u = [].concat(q.urls || []).filter((x) => !/:53(\?|$)/.test(x)), pick = u.filter((x) => TURN_PICK.some((r) => r.test(x)));
+      return { ...q, urls: pick.length ? pick : u.slice(0, 3) };
+    }).filter((q) => q.urls.length);
+    if (!clean.length) return false;
+    PEER_OPTS.config.iceServers = [PEER_OPTS.config.iceServers[0], ...clean]; turnAt = Date.now(); return true;
+  }).catch(() => false).finally(() => { clearTimeout(to); turnLoading = null; });
+  return turnLoading;
+}
+export function relayReady() { return !!turnAt; }
 
 class Base {
   constructor() { this.handlers = {}; this.isHost = true; this.myId = 'local'; this.online = false; this.code = ''; }
@@ -32,6 +58,10 @@ export class PeerNet extends Base {
 
   // Become a host with this id. Resolves true, or rejects with an error type.
   host(roomId) {
+    return loadRelay().then(() => this._host(roomId));
+  }
+
+  _host(roomId) {
     return new Promise((resolve, reject) => {
       let peer;
       try { peer = this._newPeer(NET_PREFIX + roomId); } catch (e) { reject('nopeer'); return; }
@@ -66,6 +96,11 @@ export class PeerNet extends Base {
   }
 
   _clientPeer() {
+    if (this.peer && !this.peer.destroyed && this.peer.open) return Promise.resolve(this.peer);
+    return loadRelay().then(() => this._clientPeer2());
+  }
+
+  _clientPeer2() {
     return new Promise((resolve, reject) => {
       if (this.peer && !this.peer.destroyed && this.peer.open) { resolve(this.peer); return; }
       let peer;

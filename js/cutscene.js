@@ -289,7 +289,9 @@ export function playCutscene(root, name, onDone) {
   const next = () => { i++; st = 0; if (i >= shots.length) finish(); };
   const onKey = (e) => { if (['Space', 'Enter', 'ArrowRight'].includes(e.code)) { e.preventDefault(); next(); } else if (e.code === 'Escape') finish(); };
   window.addEventListener('keydown', onKey);
-  skip.addEventListener('click', finish);
+  // v2.17: Skip works on the first press, also on touch screens (the press no longer reaches the scene)
+  for (const ev of ['pointerdown', 'touchstart', 'mousedown']) skip.addEventListener(ev, (e) => { e.stopPropagation(); if (e.cancelable) e.preventDefault(); finish(); }, { passive: false });
+  skip.addEventListener('click', (e) => { e.stopPropagation(); finish(); });
   cv.addEventListener('pointerup', next);
   const tick = (now) => {
     if (done || !wrap.isConnected) return;
