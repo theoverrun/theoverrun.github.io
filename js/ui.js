@@ -1,7 +1,7 @@
 // The Overrun — menus and panels (DOM over the canvas): title, What's New, main menu, wardrobe,
 // comic pages, settings, controls, pause, keypad, notes, results and connection messages.
 import { VERSION, VERSION_LABEL, UPDATE_LOG, DIFFS } from './config.js';
-import { COSMETICS, save, resetSave, charDef, storyLook, charUnlocked } from './save.js';
+import { COSMETICS, save, resetSave, charDef, storyLook, charUnlocked, freeOpen } from './save.js';
 import { CHAPTERS, ABILITIES, PAGES, FREE_ROAM } from './chapters.js';
 import { drawFigure, SKINS } from './figure.js';
 import { setVolumes, sfx } from './audio.js';
@@ -313,7 +313,7 @@ export class UI {
           el('div', { class: 'hlabel', text: 'Operations' }),
           op('Play Solo', 'You against the Korp', () => { need(); this.firstPlay(() => this.app.startSolo()); }, 'primary', 'play'),
           op('Quick Play', 'Jump into an open lobby', () => { need(); this.app.quickPlay(busy); }, '', 'crowd'),
-          op('Free Roam', free ? `The whole city · Level ${sv.level || 1}` : 'Finish the campaign to unlock', () => { if (!free) { sfx('deny'); busy('Escape all 4 chapters to unlock Free Roam.'); return; } need(); this.app.startFree(); }, free ? '' : 'locked', free ? 'flag' : 'lock'),
+          op('Free Roam', freeOpen(sv) ? `The whole city · Level ${sv.level || 1}` : 'Escape Chapter 1 to unlock', () => { if (!freeOpen(sv)) { sfx('deny'); busy('Escape Chapter 1 to unlock Free Roam.'); return; } need(); this.app.startFree(); }, freeOpen(sv) ? '' : 'locked', freeOpen(sv) ? 'flag' : 'lock'),
           el('div', { class: 'hroom' }, [
             el('div', { class: 'hrt' }, [icon('door'), el('b', { text: 'Private Room' }), el('small', { text: 'Play with friends by code' })]),
             el('div', { class: 'joinrow' }, [btn('Create', () => { need(); this.app.createRoom(busy); }, 'online'), code, btn('Join', join, 'online')]),
@@ -511,12 +511,12 @@ export class UI {
       if (kind === 'table') {
         const grid = el('div', { class: 'chgrid' });
         for (const ch of [...CHAPTERS, FREE_ROAM]) {
-          const locked = (ch.free ? !this.sv.campaignDone : ch.n > this.sv.chapters) && !(g.net.online && !host);
+          const locked = (ch.free ? !freeOpen(this.sv) : ch.n > this.sv.chapters) && !(g.net.online && !host);
           const on = g.lobby.chapter === ch.n;
           const cv = el('canvas', { width: '320', height: '120', class: 'chcv' });
           const b = el('button', { class: 'chcard' + (on ? ' on' : '') + (locked ? ' locked' : ''), type: 'button' }, [
             el('div', { class: 'chart' }, [cv, el('span', { class: 'chn', text: ch.free ? 'FR' : String(ch.n) }), on ? el('span', { class: 'chsel', text: 'Selected' }) : null, locked ? el('div', { class: 'chlock' }, [icon('lock'), el('span', { text: 'Locked' })]) : null]),
-            el('div', { class: 'chinfo' }, [el('b', { text: ch.title }), el('span', { text: locked ? (ch.free ? 'Finish the campaign to unlock' : 'Escape Chapter ' + (ch.n - 1) + ' to unlock') : ch.place }), locked || ch.free ? null : el('div', { class: 'ncstars' }, [0, 1, 2].map((i) => icon('star', i < ((this.sv.stars || {})[ch.n] || 0) ? 'on' : '')))]),
+            el('div', { class: 'chinfo' }, [el('b', { text: ch.title }), el('span', { text: locked ? (ch.free ? 'Escape Chapter 1 to unlock' : 'Escape Chapter ' + (ch.n - 1) + ' to unlock') : ch.place }), locked || ch.free ? null : el('div', { class: 'ncstars' }, [0, 1, 2].map((i) => icon('star', i < ((this.sv.stars || {})[ch.n] || 0) ? 'on' : '')))]),
           ]);
           try { paintChapter(cv, ch.n, 0); } catch (e) { /* decoration */ }
           b.disabled = !host || locked;
@@ -643,7 +643,8 @@ export class UI {
       box.appendChild(el('p', { class: 'hint lootlbl', text: `New gear (${r.newLoot.length}) · equip it in the inventory (M)` }));
       box.appendChild(strip);
     }
-    if (r.campaignNew) box.appendChild(el('div', { class: 'reward' }, [el('b', { text: 'Campaign complete!' }), el('span', { text: 'Free Roam and custom looks are unlocked. Find Free Roam on the home page and at the Map Table.' })]));
+    if (r.campaignNew) box.appendChild(el('div', { class: 'reward' }, [el('b', { text: 'Campaign complete!' }), el('span', { text: 'Custom looks are unlocked in the Wardrobe.' })]));
+    if (r.freeNew) box.appendChild(el('div', { class: 'reward' }, [el('b', { text: 'Free Roam is open!' }), el('span', { text: 'The whole city is yours to explore. Find Free Roam on the home page and at the Map Table.' })]));
     // v2.15: go again straight from here: the next chapter after a win, the same one after a loss
     const again = (n) => () => { this.closeAll(); g.hostBackToHQ(); setTimeout(() => { if (g.scene === 'hq') { g.setLobby({ chapter: n }); g.hostStartRound(); } }, 380); };
     if (r.isHost) {

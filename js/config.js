@@ -1,9 +1,20 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.19.1';
-export const VERSION_LABEL = 'v2.19.1';
+export const VERSION = '2.20.0';
+export const VERSION_LABEL = 'v2.20';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.20.0', date: '2026-12-21', title: 'Open City',
+    summary: 'Free Roam now opens as soon as you escape Chapter 1, not after the whole campaign.',
+    items: [
+      'Free Roam opens once you escape Chapter 1. If you already have, it is open for you now',
+      'Escaping Chapter 1 for the first time shows a Free Roam is open card on the results screen',
+      'The Free Roam button on the home page and the Map Table say Escape Chapter 1 to unlock until then',
+      'Custom looks still unlock when you finish all 4 chapters',
+      'After an update your browser loads the new game files straight away, instead of mixing in old ones for a few minutes',
+    ],
+  },
   {
     version: '2.19.1', date: '2026-12-21', title: 'Pick Your Fight, tidied',
     summary: 'The difficulty picker on the home screen is smaller, so it no longer covers your scrap and chapter counters.',

@@ -3216,6 +3216,8 @@ export class Game {
       if (R && R.camps) for (const c of R.camps) for (const p of c.pris) if (p.freed && p.by === m.pid && !p.dead && p.tied == null) { sv.prisoners = sv.prisoners || []; if (sv.prisoners.length < 24) { sv.prisoners.push({ n: p.n, at: Date.now() }); savedP++; } }
       if (R && R.dealer && R.dealer.freed) { sv.dealers = sv.dealers || []; if (!sv.dealers.includes(R.dealer.id)) { sv.dealers.push(R.dealer.id); var dealerNew = R.dealer.id; } }
       if (res.chapter === 1 && !sv.gun) { sv.gun = true; reward = reward || 'gun'; if (!sv.look.gun || sv.look.gun === 'none') sv.look.gun = 'popgun'; }
+      // v2.20: escaping Chapter 1 the first time opens Free Roam
+      if (res.chapter === 1 && (sv.chapters | 0) < 2 && !sv.campaignDone) var freeNew = true;
       if (!ch.free) sv.chapters = Math.max(sv.chapters, Math.min(4, res.chapter + 1));
       if (res.chapter === 4 && !sv.campaignDone) { sv.campaignDone = true; var campaignNew = true; }
     } else if (won) scraps += 30;
@@ -3224,7 +3226,7 @@ export class Game {
     sv.scraps += scraps - m.scrapsRound; // round scraps were added as you picked them up
     save();
     if (won) sfx('escape'); else sfx('lose');
-    this.env.ui.results({ res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, free: !!ch.free, xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null });
+    this.env.ui.results({ res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null });
   }
 
   hostBackToHQ() {

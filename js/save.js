@@ -102,3 +102,6 @@ export function charDef(id) { return COSMETICS.characters.find((c) => c.id === i
 
 // v2.12: who you can play as: Sarah and the Survivor from the start, Stan and Chloe once you have found them
 export const charUnlocked = (sv, id) => !(id === 'stan' || id === 'chloe') || (sv.friends || []).includes(id);
+
+// v2.20: Free Roam opens once Chapter 1 is escaped (saves that already did it, and finished campaigns, count too)
+export const freeOpen = (sv) => !!(sv && (sv.campaignDone || (sv.chapters | 0) >= 2));

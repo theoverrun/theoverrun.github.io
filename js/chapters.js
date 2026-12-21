@@ -140,7 +140,7 @@ export function abilitiesFor(chapterN, owned = []) {
   return { dash: set.has('dash'), walljump: set.has('walljump'), grapple: set.has('grapple'), double: set.has('double') };
 }
 
-// v2.4: Free Roam, unlocked when the campaign is finished. The whole city, no objectives:
+// v2.4: Free Roam (v2.20: unlocked once Chapter 1 is escaped). The whole city, no objectives:
 // scavenge scrap, fight the Korp, open weapon caches, level up, and extract back to your HQ.
 const ALL = (k) => CHAPTERS.flatMap((c) => c[k]);
 export const FREE_ROAM = {
