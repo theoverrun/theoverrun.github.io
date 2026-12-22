@@ -1756,7 +1756,7 @@ html body .panel.trade .invl, html body .panel.trade .invr { background: var(--s
 html body .panel.trade .tdeal { background: rgba(255,255,255,.03) !important; box-shadow: inset 0 0 0 1px var(--sg-line) !important; clip-path: none !important; transform: none !important; }
 html body .panel.trade .tdeal.on, html body .panel.trade .tdeal.sel, html body .panel.trade .tdeal:hover { background: rgba(241,236,224,.08) !important; box-shadow: inset 0 0 0 1px var(--sg-line2), inset 3px 0 0 var(--sg-red) !important; }
 html body .panel.trade .thead, html body .panel.trade .tsub { text-shadow: none !important; }
-html body .panel.wardrobe .preview, html body .panel.wardrobe .opts, html body .panel.pages .pgrid, html body .panel.story .stack { background: var(--sg-panel) !important; box-shadow: inset 0 0 0 1px var(--sg-line) !important; border: 0 !important; border-radius: 0 !important; }
+html body .panel.wardrobe .preview, html body .panel.wardrobe .opts, html body .panel.story .stack.sgnone { background: var(--sg-panel) !important; box-shadow: inset 0 0 0 1px var(--sg-line) !important; border: 0 !important; border-radius: 0 !important; }
 html body .panel.wardrobe .opt, html body .panel .pick, html body .panel .chsel { border-radius: 0 !important; background: rgba(255,255,255,.035) !important; box-shadow: inset 0 0 0 1px var(--sg-line) !important; clip-path: none !important; }
 html body .panel.wardrobe .opt.on, html body .panel .pick.on, html body .panel .chsel.on, html body .panel.wardrobe .opt:hover, html body .panel .pick:hover, html body .panel .chsel:hover { background: rgba(241,236,224,.09) !important; box-shadow: inset 0 0 0 1.5px var(--sg-cream) !important; }
 html body .panel.wardrobe .sw { border-radius: 0 !important; }
@@ -1765,3 +1765,24 @@ html body .panel .tdbtn { border-radius: 0 !important; clip-path: none !importan
 html body .panel .tdbtn.on { background: var(--sg-cream) !important; color: var(--sg-ink) !important; box-shadow: none !important; }
 html body .panel.results .rrow, html body .panel.results .reward { border-radius: 0 !important; background: rgba(255,255,255,.035) !important; box-shadow: inset 0 0 0 1px var(--sg-line) !important; }
 html body .panel.results .rrow b, html body .panel.results .reward b { font-family: 'Cond', sans-serif !important; }
+/* inventory fixes after the live check */
+html body .panel.inv.fullpage .sgthree .invfig { flex: none !important; width: 132px !important; height: 162px !important; max-height: none !important; margin: 0 !important; object-fit: contain; }
+html body .panel.inv.fullpage .sgthree .invslots { padding: 0 !important; justify-content: start !important; }
+html body .panel.inv.fullpage .sgthree .invslots .invtile.slot { width: 49px !important; height: 49px !important; }
+html body .panel.inv.fullpage .sgthree .invtile .invon { right: auto !important; left: 4px !important; width: auto !important; height: 11px !important; display: block !important; padding: 0 4px !important; font-size: 0 !important; line-height: 11px !important; }
+html body .panel.inv.fullpage .sgthree .invtile .invon::before { font: 700 7.5px/11px 'PopT'; color: var(--sg-ink); }
+html body .panel.inv.fullpage .sgthree .invsearch { height: 20px !important; margin: 0 10px 8px !important; padding: 0 8px !important; font: 500 9.5px 'PopT' !important; width: auto !important; }
+html body .panel.inv.fullpage .sgthree .invhint { font: 500 10px/1.5 'PopT' !important; color: var(--sg-muted) !important; }
+html body .panel.inv.fullpage .sgthree .invstats { display: grid !important; }
+html body .panel.inv.fullpage .sgthree .invstat { display: grid !important; grid-template-columns: 50px 1fr 22px !important; align-items: center !important; text-align: left !important; }
+html body .panel.inv.fullpage .sgthree .invstat i { display: block !important; position: relative !important; height: 6px !important; width: auto !important; background: rgba(255,255,255,.08) !important; }
+html body .panel.inv.fullpage .sgthree .invstat i::after { content: '' !important; position: absolute !important; left: 0; top: 0; bottom: 0; width: var(--v) !important; background: var(--sg-cream) !important; }
+html body .panel.inv.fullpage .sgthree .invact .invstate:not(.lock) { display: none !important; }
+html body .panel .invcash { clip-path: none !important; border-radius: 0 !important; background: rgba(255,255,255,.05) !important; box-shadow: inset 0 0 0 1px var(--sg-line) !important; color: var(--sg-cream) !important; }
+html body .panel.wardrobe .wlock { border-radius: 0 !important; background: rgba(255,255,255,.03) !important; box-shadow: inset 0 0 0 1px var(--sg-line) !important; border: 0 !important; }
+html body .panel.wardrobe .preview { overflow: hidden; }
+html body .panel.fullpage .btn { font-size: 12px !important; padding: 8px 16px !important; min-height: 0 !important; }
+html body .panel.story .stack .btn { text-align: left; justify-content: flex-start; }
+html body .panel, html body .panel .lcard, html body .panel .lslot, html body .panel .rrow, html body .panel .reward, html body .lootcard { clip-path: none !important; }
+html body .panel:not(.fullpage) { box-shadow: 0 10px 40px rgba(0,0,0,.55), inset 0 0 0 1px var(--sg-line) !important; border: 0 !important; }
+html body .panel.sgroom .joinrow .btn { white-space: nowrap; }

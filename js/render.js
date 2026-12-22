@@ -2192,7 +2192,7 @@ export class Renderer {
       g.save(); this.uiAt(g, 0, 0);
       if (!game.net.online) this.card(g, 14, 12, 316, 58, '#7fe3ff');
       if (!game.net.online) {
-      g.font = '700 20px Cond'; g.fillStyle = '#f4ead6'; g.fillText('MY HQ', 26, 47);
+      g.font = '700 20px Cond'; g.fillStyle = '#f4ead6'; g.fillText('My HQ', 26, 47);
       g.font = '600 13.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)';
       const players = game.roster.size;
       g.fillText(game.net.online ? `${players} in the room${game.net.roomCode ? ' · code ' + game.net.roomCode : ''}` : `Solo · ${diffOf({ diff: game.lobby.diff }).name}`, 124, 36);

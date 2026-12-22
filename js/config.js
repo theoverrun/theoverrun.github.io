@@ -1,9 +1,18 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.36.0';
-export const VERSION_LABEL = 'v2.36';
+export const VERSION = '2.36.1';
+export const VERSION_LABEL = 'v2.36.1';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.36.1', date: '2026-12-22', title: 'Signal',
+    summary: 'Small fixes to the new look.',
+    items: [
+      'Inventory: your slots fit their panel, item stats show as bars again, and the stash count reads 0 / 8',
+      'The rail shows Traders as the open tab on the Traders page, and Settings sits flat in it',
+      'Pop-ups lose their cut corners, and Esc closes the private room box',
+    ],
+  },
   {
     version: '2.36.0', date: '2026-12-22', title: 'Signal',
     summary: 'A new look for every screen, laid out like ARC Raiders, in our own colours and art.',

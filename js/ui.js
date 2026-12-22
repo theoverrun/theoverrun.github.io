@@ -114,7 +114,7 @@ export class UI {
       }
     }
     // v2.36: pages opened from the home screen keep the rail of tabs on their left
-    const tabOf = { traders: 'Traders', inv: 'Inventory', wardrobe: 'Wardrobe', pages: 'Comics', story: 'Story' };
+    const tabOf = { trade: 'Traders', inv: 'Inventory', wardrobe: 'Wardrobe', pages: 'Comics', story: 'Story' };
     const tabK = Object.keys(tabOf).find((k) => new RegExp('\\b' + k + '\\b').test(cls));
     const withRail = page && this.screen === 'menu' && !(this.game && this.game.scene === 'round');
     const wrap = el('div', { class: 'modal' + (page ? ' pagemode' : '') + (withRail ? ' withrail' : '') }, withRail ? [this.rail(tabK ? tabOf[tabK] : ''), box] : [box]);
@@ -139,7 +139,7 @@ export class UI {
       }),
       el('div', { class: 'sgrfill' }),
       el('button', { class: 'sgtab sgsmall', type: 'button', 'aria-label': 'Controls', onclick: (e) => { e.preventDefault(); sfx('click'); this.controls(); } }, [icon('pad'), el('span', { text: 'Controls' })]),
-      el('button', { class: 'sgtab sgsmall hgear', type: 'button', 'aria-label': 'Settings', onclick: (e) => { e.preventDefault(); sfx('click'); this.settings(); } }, [icon('gear'), el('span', { text: 'Settings' })]),
+      el('button', { class: 'sgtab sgsmall', type: 'button', 'aria-label': 'Settings', onclick: (e) => { e.preventDefault(); sfx('click'); this.settings(); } }, [icon('gear'), el('span', { text: 'Settings' })]),
       el('button', { class: 'sgver ver verbtn', type: 'button', 'aria-label': "What's New", text: VERSION_LABEL, onclick: () => { sfx('uiOpen'); this.allUpdates(); } }),
     ]);
     return r;
@@ -256,7 +256,7 @@ export class UI {
     code.addEventListener('focus', () => { this.typing = true; });
     code.addEventListener('blur', () => { this.typing = false; });
     code.addEventListener('input', () => { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
-    code.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+    code.addEventListener('keydown', (e) => { if (e.key === 'Enter') { if (this.stack.length) this.close(); join(); } else if (e.key === 'Escape' && this.stack.length) { e.stopPropagation(); this.close(); code.blur(); } });
     const status = el('p', { class: 'status', id: 'netstatus' });
     const busy = (t) => { status.textContent = t; s.classList.toggle('busy', !!t); };
     const need = () => { if (!cleanName(name.value)) { sv.name = 'Survivor' + Math.floor(Math.random() * 90 + 10); name.value = sv.name; save(); } };
@@ -320,7 +320,7 @@ export class UI {
       const box = this.panel('Private room', 'sgroom', () => this.close());
       box.dataset.soft = '1';
       box.appendChild(el('p', { class: 'sgsub', text: 'Make a room and share its code, or type a friend\'s code to join them.' }));
-      box.appendChild(el('div', { class: 'joinrow' }, [btn('Create a room', () => { this.close(); need(); this.app.createRoom(busy); }, 'online'), code, btn('Join', () => { this.close(); join(); }, 'online')]));
+      box.appendChild(el('div', { class: 'joinrow' }, [btn('Create', () => { this.close(); need(); this.app.createRoom(busy); }, 'online'), code, btn('Join', () => { this.close(); join(); }, 'online')]));
       setTimeout(() => code.focus(), 30);
     };
     const tabsDef = [['home', 'Home', () => {}], ['bag', 'Inventory', () => this.inventory()], ['trade', 'Traders', () => this.traders()], ['shirt', 'Wardrobe', () => this.wardrobe()], ['book', 'Comics', () => this.pages()], ['page', 'Story', () => this.story()]];
@@ -914,7 +914,7 @@ export class UI {
       head.innerHTML = '';
       head.appendChild(el('b', { class: 'invtitle', text: inRaid ? 'Your gear' : 'Stash' }));
       if (inRaid && g.R) { const bn = (g.R.newLoot || []).length, bs = bagSize(sv.look); head.appendChild(el('span', { class: 'invstash' + (bn >= bs ? ' full' : ''), title: 'What you can carry out of this raid. Roomier gear carries more.', text: `Backpack ${bn} / ${bs}` })); { const su = stashUsed(sv), sc = stashCap(sv); head.appendChild(el('span', { class: 'invstash' + (su >= sc ? ' full' : ''), title: 'Your stash at camp, counting what is in your backpack. Backpack gear moves there when you extract.', text: `Camp ${su} / ${sc}` })); } const ds = btn('Drop 10 scrap', () => { if (g.dropScrap(10)) { this.refreshCash && this.refreshCash(box); ds.textContent = 'Dropped 10 scrap'; } else sfx('deny'); }, 'small'); ds.classList.add('invdrop'); head.appendChild(ds); }
-      else { const su = stashUsed(sv), sc = stashCap(sv); head.appendChild(el('span', { class: 'invstash' + (su >= sc ? ' full' : ''), title: (sv.packs | 0) < STASH_PACKS_MAX ? 'Find Bram the Packer in a raid for more slots' : 'Bram has given you every slot he can', text: `Stash ${su} / ${sc}` })); }
+      else { const su = stashUsed(sv), sc = stashCap(sv); head.appendChild(el('span', { class: 'invstash' + (su >= sc ? ' full' : ''), title: (sv.packs | 0) < STASH_PACKS_MAX ? 'Find Bram the Packer in a raid for more slots' : 'Bram has given you every slot he can', text: `${su} / ${sc}` })); }
       const sb = el('button', { type: 'button', class: 'invsort', text: sortBy === 'rar' ? 'Sort: Rarest first' : 'Sort: A to Z' });
       sb.addEventListener('click', () => { sfx('click'); sortBy = sortBy === 'rar' ? 'name' : 'rar'; drawTabs(); drawGrid(); });
       head.appendChild(sb);
