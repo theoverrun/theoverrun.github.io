@@ -947,6 +947,7 @@ export class Game {
       }
       case 'pgive': {
         const c = R && R.camps && R.camps[e.id], p = c && c.pris[e.pk]; if (!p) break;
+        if (e.role === 'camo' && e.by === m.pid) { this.sv.scraps = Math.max(0, (this.sv.scraps | 0) - CAMO_COST); save(); }
         p.role = e.role; p.camo = 0; p.uses = e.role === 'scrap' ? 3 : 99; p.cd = 1.5; if (e.tool && e.role === 'weapon') { const ti = kitItem('tool', e.tool); p.tool = ti && ti.id === e.tool ? e.tool : 'rpin'; }
         this.addTalk(PRISON_LINES[e.role === 'camo' ? 'camoGive' : e.role][(p.n + 1) % 3], p.x, p.y - 58, 'prisoner', 2.4);
         sfx('pickup', this.hearing(p.x, p.y));
@@ -1165,7 +1166,7 @@ export class Game {
         break;
       }
       case 'camp': { const c = (R.camps || [])[r.id | 0]; if (!c || c.open || !c.hasKey || pl.dib || pl.dn || !near(c.x, c.y - 20, 110)) return; this.hostEvent({ k: 'campfree', id: c.id, pid }); break; }
-      case 'pgive': { const c = (R.camps || [])[r.id | 0], q = c && c.pris[r.p | 0]; if (!q || !q.freed || q.by !== pid || q.role || (r.role !== 'scrap' && r.role !== 'weapon' && r.role !== 'camo')) return; this.hostEvent({ k: 'pgive', id: c.id, pk: q.k, role: r.role, tool: r.role === 'weapon' && /^[a-z0-9]{1,16}$/.test(String(r.tool || '')) ? r.tool : null }); break; }
+      case 'pgive': { const c = (R.camps || [])[r.id | 0], q = c && c.pris[r.p | 0]; if (!q || !q.freed || q.by !== pid || q.role || (r.role !== 'scrap' && r.role !== 'weapon' && r.role !== 'camo')) return; this.hostEvent({ k: 'pgive', id: c.id, pk: q.k, by: pid, role: r.role, tool: r.role === 'weapon' && /^[a-z0-9]{1,16}$/.test(String(r.tool || '')) ? r.tool : null }); break; }
       case 'dealer': {
         const d = R.dealer;
         if (!d || d.freed || pl.dib || pl.dn || !near(d.x, d.y - 20, 100)) return;
@@ -2377,7 +2378,7 @@ export class Game {
     const opts = [];
     // v2.19: no more weapons for them: scrap buys them a camouflage cover at the exit
     if (!p.role && p.wait) {
-      opts.push({ label: `Give ${nm} ${CAMO_COST} scrap`, sub: `${nm} builds a camouflage cover at the exit and hides under it. Soldiers walk right past it`, off: (sv.scraps | 0) < CAMO_COST, on: () => { sv.scraps -= CAMO_COST; save(); this.req({ k: 'pgive', id: cid, p: k, role: 'camo' }); } });
+      opts.push({ label: `Give ${nm} ${CAMO_COST} scrap`, sub: `${nm} builds a camouflage cover at the exit and hides under it. Soldiers walk right past it`, off: (sv.scraps | 0) < CAMO_COST, on: () => { if ((sv.scraps | 0) < CAMO_COST) return; this.req({ k: 'pgive', id: cid, p: k, role: 'camo' }); } }); // v2.37: the scrap is taken when the cover is really agreed, not before
     }
     if (false) {
       // v2.14: any weapon or sidearm in your bag, what you found this raid and what you brought with you
