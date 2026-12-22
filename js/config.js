@@ -1,9 +1,16 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.36.1';
-export const VERSION_LABEL = 'v2.36.1';
+export const VERSION = '2.36.2';
+export const VERSION_LABEL = 'v2.36.2';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.36.2', date: '2026-12-22', title: 'Signal',
+    summary: 'Item stats on the Inventory page.',
+    items: [
+      'Power, Reach, Speed and Parry show as full-width bars beside each item again',
+    ],
+  },
   {
     version: '2.36.1', date: '2026-12-22', title: 'Signal',
     summary: 'Small fixes to the new look.',

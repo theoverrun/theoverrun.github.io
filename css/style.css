@@ -1786,3 +1786,9 @@ html body .panel.story .stack .btn { text-align: left; justify-content: flex-sta
 html body .panel, html body .panel .lcard, html body .panel .lslot, html body .panel .rrow, html body .panel .reward, html body .lootcard { clip-path: none !important; }
 html body .panel:not(.fullpage) { box-shadow: 0 10px 40px rgba(0,0,0,.55), inset 0 0 0 1px var(--sg-line) !important; border: 0 !important; }
 html body .panel.sgroom .joinrow .btn { white-space: nowrap; }
+html body .panel.inv.fullpage .sgthree .invstats { display: flex !important; flex-direction: column !important; gap: 9px !important; width: 100% !important; grid-template-columns: none !important; }
+html body .panel.inv.fullpage .sgthree .invstat { display: flex !important; align-items: center !important; gap: 8px !important; width: 100% !important; }
+html body .panel.inv.fullpage .sgthree .invstat > span { flex: none !important; width: 48px !important; text-align: left !important; }
+html body .panel.inv.fullpage .sgthree .invstat > i { flex: 1 1 auto !important; min-width: 40px !important; }
+html body .panel.inv.fullpage .sgthree .invstat > em { flex: none !important; width: 22px !important; }
+html body .panel.inv.fullpage .sgthree .invdet { align-items: stretch !important; text-align: left !important; }
