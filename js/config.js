@@ -1,9 +1,21 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.28.0';
-export const VERSION_LABEL = 'v2.28';
+export const VERSION = '2.29.0';
+export const VERSION_LABEL = 'v2.29';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.29.0', date: '2026-12-22', title: 'Smooth Run',
+    summary: 'A speed and fixes update: the game draws each frame with less work, and a few things that were off are fixed. Nothing new to learn.',
+    items: [
+      'Faster drawing: big layers like the fog, the foreground and the props are drawn on whole pixels, the foreground only where it has something, and each drone body is drawn once and reused. In a slow test most places now take a third to a half less time per frame',
+      'Turrets far off screen are not drawn, and rackets draw their strings in one go',
+      'Dark rooms use fewer light holes for the wall lamps, so they cost less',
+      'Fixed: Chapter 3 could have only one tripwire, or none. Every chapter now has at least three',
+      'Fixed: the Free Roam panel counted lockers and searched soldiers as caches. It counts Korp caches only now',
+      'The Tab map in Free Roam lists this raid\'s jobs and how far along they are, instead of a line that was cut off',
+    ],
+  },
   {
     version: '2.28.0', date: '2026-12-22', title: 'Lights On',
     summary: 'Every area looks different now: deep halls with their own lights indoors, and a lit-up city with landmarks outside. Still dark, still the same layouts.',

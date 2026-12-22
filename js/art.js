@@ -251,8 +251,8 @@ export function drawBackdrop(g, theme, cam, VW, VH, quality) {
   for (const L of B.layers) {
     if (quality === 'low' && L.f < 0.2) continue;
     const W = L.c.width;
-    let ox = -((cam.x * L.f) % W); if (ox > 0) ox -= W;
-    const oy = clamp(-(cam.y % 1088) * L.f * 0.3, -60, 60);
+    let ox = Math.round(-((cam.x * L.f) % W)); if (ox > 0) ox -= W;
+    const oy = Math.round(clamp(-(cam.y % 1088) * L.f * 0.3, -60, 60));
     for (let x = ox; x < VW; x += W) g.drawImage(L.c, x, oy);
   }
 }
@@ -1190,7 +1190,9 @@ export function roomLights(room) {
   // v2.28: in dark rooms the lamps in the back-wall bays cut through the dark too (their glow is already baked in)
   const bayL = room.dark ? bayLampMap.get(bayKey(room)) : null, Sc = SCENE[room.theme];
   const hadOwn = L.length;
-  if (bayL && Sc) for (const b of bayL) L.push({ x: room.gx * TILE + b.x, y: room.gy * TILE + b.y, r: b.r * 1.25, c: `rgba(${Sc.acc},`, a: Math.min(0.8, b.a * 1.6), bay: 1 });
+  // v2.29: one darkness light per patch of wall (lamps close together share one), so dark rooms stay cheap
+  const seenCell = new Set();
+  if (bayL && Sc) for (const b of bayL) if (!seenCell.has(Math.floor(b.x / 260) + ',' + Math.floor(b.y / 260)) && seenCell.add(Math.floor(b.x / 260) + ',' + Math.floor(b.y / 260))) L.push({ x: room.gx * TILE + b.x, y: room.gy * TILE + b.y, r: b.r * 1.25, c: `rgba(${Sc.acc},`, a: Math.min(0.8, b.a * 1.6), bay: 1 });
   if (!hadOwn && !T.out && !room.dark) L.push({ x: (room.gx + room.w / 2) * TILE, y: (room.gy + 2) * TILE, r: 420, c: `rgba(${T.glow},`, a: 0.22, flick: 0.05 });
   if (!hadOwn && room.dark) L.push({ x: (room.gx + room.w / 2) * TILE, y: (room.gy + 3) * TILE, r: 260, c: 'rgba(255,220,160,', a: 0.3 });
   return L;
@@ -1424,7 +1426,24 @@ export function drawDroneShape(g, x, y, t, alert, s = 1, parked = false, kind = 
       g.strokeStyle = INK; g.lineWidth = 2.2; g.beginPath(); g.moveTo(sd * 24 - w, -15); g.lineTo(sd * 24 + w, -15); g.stroke();
     }
   }
-  // body
+  // v2.29: the body (and its armour while it is whole) is drawn once into a small picture and reused,
+  // instead of every plate being drawn again each frame
+  if (!parked && mk) {
+    const n = DRONE_PLATES.length, whole = armor == null || Math.ceil(armor * n - 0.001) >= n, key = kind + (alert ? 1 : 0) + (whole && armor != null ? 'a' : '');
+    let sp = droneSprites.get(key);
+    if (!sp) { sp = mk(DS_W * DS_K, DS_H * DS_K); const sg = sp.getContext('2d'); sg.scale(DS_K, DS_K); sg.translate(DS_W / 2, DS_Y); sg.lineJoin = 'round'; sg.lineCap = 'round'; droneBody(sg, alert, kind); if (whole && armor != null) drawDroneArmor(sg, 1, 0, 0); droneSprites.set(key, sp); }
+    g.drawImage(sp, -DS_W / 2, -DS_Y, DS_W, DS_H);
+    if (kind === 'snitch') { g.fillStyle = alert ? '#ff2a1a' : '#e8c227'; g.beginPath(); g.arc(0, -25, 2.4, 0, 7); g.fill(); g.strokeStyle = 'rgba(232,194,39,0.5)'; g.lineWidth = 1; for (const r of [5, 9]) { g.beginPath(); g.arc(0, -25, r + (t * 6 % 4), -2.4, -0.7); g.stroke(); } }
+    if (!whole) drawDroneArmor(g, armor, t, x * 0.01);
+    g.restore(); return;
+  }
+  droneBody(g, alert, kind);
+  if (kind === 'snitch' && !parked) { g.strokeStyle = 'rgba(232,194,39,0.5)'; g.lineWidth = 1; for (const r of [5, 9]) { g.beginPath(); g.arc(0, -25, r + (t * 6 % 4), -2.4, -0.7); g.stroke(); } }
+  if (!parked && armor != null) drawDroneArmor(g, armor, t, x * 0.01);
+  g.restore();
+}
+const droneSprites = new Map(), DS_W = 48, DS_H = 50, DS_Y = 32, DS_K = 2.5;
+function droneBody(g, alert, kind) {
   const bg = g.createRadialGradient(-5, -6, 2, 0, 0, 18);
   bg.addColorStop(0, '#dfe5ea'); bg.addColorStop(0.6, '#8e98a2'); bg.addColorStop(1, '#4a525c');
   g.fillStyle = bg; g.beginPath(); g.ellipse(0, 0, 16, 12, 0, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
@@ -1440,15 +1459,12 @@ export function drawDroneShape(g, x, y, t, alert, s = 1, parked = false, kind = 
     g.strokeStyle = INK; g.lineWidth = 2.6; g.beginPath(); g.moveTo(0, -11); g.lineTo(0, -24); g.stroke();
     g.strokeStyle = '#c9ced4'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, -11); g.lineTo(0, -24); g.stroke();
     g.fillStyle = alert ? '#ff2a1a' : '#e8c227'; g.beginPath(); g.arc(0, -25, 2.4, 0, 7); g.fill();
-    if (!parked) { g.strokeStyle = 'rgba(232,194,39,0.5)'; g.lineWidth = 1; for (const r of [5, 9]) { g.beginPath(); g.arc(0, -25, r + (t * 6 % 4), -2.4, -0.7); g.stroke(); } }
   } else {
     // Wasp: red band and two short barrels underneath
     g.fillStyle = '#e2453c'; g.fillRect(-12, -7, 24, 3);
     g.fillStyle = '#2b2f36'; g.strokeStyle = INK; g.lineWidth = 1.4;
     for (const sd of [-1, 1]) { g.fillRect(sd * 7 - 2, 8, 4, 6); g.strokeRect(sd * 7 - 2, 8, 4, 6); }
   }
-  if (!parked && armor != null) drawDroneArmor(g, armor, t, x * 0.01);
-  g.restore();
 }
 
 export function drawItemIcon(g, kind, x, y, s = 1, color = '#e8c227') {

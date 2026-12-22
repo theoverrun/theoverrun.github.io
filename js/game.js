@@ -523,6 +523,24 @@ export class Game {
         if (R.lasers.some((L) => Math.abs(L.x0 - x0) < 10 * TILE && Math.abs(L.y - y) < 4 * TILE)) continue;
         R.lasers.push({ id: R.lasers.length, x0, x1: x0 + 3 * TILE, y, high: lrng() < 0.5 ? 1 : 0, on: 1, offT: 0 });
       }
+      // v2.29: on some random layouts (camps and crates landing where the tripwires go) a chapter ended up with
+      // only one. If so, go round again with a little less room kept around crates and camps, and closer together
+      if (R.lasers.length < Math.min(want, 3)) {
+        const ok2 = (q) => Math.hypot((q.gx + 1.5) * TILE - R.spawn.x, q.gy * TILE - R.spawn.y) > 10 * TILE
+          && !(w.portals || []).some((pt) => Math.abs(pt.tx - q.gx - 1) < 4 && Math.abs(pt.ty - q.gy) < 4)
+          && !R.items.some((i) => near(q, i.x, i.y, 3)) && !R.closets.some((c) => near(q, c.x, c.y, 3)) && !R.caches.some((c) => near(q, c.x, c.y, 2))
+          && !R.camps.some((c) => near(q, c.x, c.y, 5)) && !(R.dealer && near(q, R.dealer.x, R.dealer.y, 4))
+          && !(R.exits || []).some((e) => near(q, (e.gx + (e.w || 1) / 2) * TILE, (e.gy + (e.h || 1)) * TILE, 5 + (e.w || 1) / 2))
+          && !Object.values(R.slots).some((sl) => near(q, (sl.gx + sl.w / 2) * TILE, sl.gy * TILE, 3 + sl.w / 2))
+          && !Object.values(R.doors).some((d) => near(q, (d.gx + 0.5) * TILE, (d.gy + d.h) * TILE, 3))
+          && !(R.keypads || []).concat(R.notes || []).some((k) => near(q, (k.tx + 0.5) * TILE, k.ty * TILE, 3));
+        for (const q of spots.filter(ok2)) {
+          if (R.lasers.length >= Math.min(want, 3)) break;
+          const x0 = q.gx * TILE, y = q.gy * TILE;
+          if (R.lasers.some((L) => Math.abs(L.x0 - x0) < 7 * TILE && Math.abs(L.y - y) < 4 * TILE)) continue;
+          R.lasers.push({ id: R.lasers.length, x0, x1: x0 + 3 * TILE, y, high: lrng() < 0.5 ? 1 : 0, on: 1, offT: 0 });
+        }
+      }
       if (this.me.isDiboy) R.lasers = [];
     }
     delete R._spots;

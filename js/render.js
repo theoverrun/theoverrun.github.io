@@ -267,7 +267,8 @@ export class Renderer {
     }
     lg.globalCompositeOperation = 'source-atop'; lg.fillStyle = 'rgba(7,10,18,0.64)'; lg.fillRect(0, 0, VW, VH); lg.globalCompositeOperation = 'source-over';
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
-    if (rim) g.drawImage(this.pr, 1.6, -1.8);
+    // v2.29: whole-pixel offsets: a copy at a fraction of a pixel is several times slower on software canvases
+    if (rim) g.drawImage(this.pr, 2, -2);
     g.drawImage(L, 0, 0);
     g.restore();
     if (defer.length) { g.save(); g.globalCompositeOperation = 'lighter'; for (const d of defer) this.glow(g, ...d); g.restore(); }
@@ -284,20 +285,30 @@ export class Renderer {
     drawFigure(g, x, feet, look, { ...st, night: st.soldier ? 0.42 : st.red ? 0.72 : 0.5 }, cd);
   }
 
+  // v2.29: the second fog band, scaled once instead of every frame
+  fog7(theme, F) { const c = (this._fog7 = this._fog7 || {}); if (!c[theme]) { const k = A.makeCanvas(F.width, Math.round(F.height * 0.7)); k.getContext('2d').drawImage(F, 0, 0, k.width, k.height); c[theme] = k; } return c[theme]; }
+  fgBands(theme, FG) {
+    const c = (this._fgb = this._fgb || {}); if (c[theme]) return c[theme];
+    const TH = 140, BH = 150, top = A.makeCanvas(FG.width, TH), bot = A.makeCanvas(FG.width, BH);
+    top.getContext('2d').drawImage(FG, 0, 0, FG.width, TH, 0, 0, FG.width, TH);
+    bot.getContext('2d').drawImage(FG, 0, FG.height - BH, FG.width, BH, 0, 0, FG.width, BH);
+    return (c[theme] = { top, bot, botY: FG.height - BH });
+  }
   // two drifting fog bands near the floor and a soft dark foreground strip
   drawFog(g, theme, cam, out) {
     const F = A.fogStrip(theme), W = F.width, t = this.t;
     g.save();
     g.globalAlpha = out ? 0.85 : 0.35;
     let ox = -((cam.x * Z * 0.55 + t * 14) % W); if (ox > 0) ox -= W;
-    for (let x = ox; x < VW; x += W) g.drawImage(F, x, VH - F.height + 20);
+    ox = Math.round(ox); for (let x = ox; x < VW; x += W) g.drawImage(F, x, VH - F.height + 20);
     g.globalAlpha = out ? 0.6 : 0.25;
     ox = -((cam.x * Z * 0.9 + t * 26 + 400) % W); if (ox > 0) ox -= W;
-    for (let x = ox; x < VW; x += W) g.drawImage(F, x, VH - F.height * 0.7, W, F.height * 0.7);
+    const F7 = this.fog7(theme, F); ox = Math.round(ox); for (let x = ox; x < VW; x += W) g.drawImage(F7, x, VH - F7.height);
     g.globalAlpha = 0.9;
     const FG = A.foregroundStrip(theme, VH), FW = FG.width;
     ox = -((cam.x * Z * 1.25) % FW); if (ox > 0) ox -= FW;
-    for (let x = ox; x < VW; x += FW) g.drawImage(FG, x, 0);
+    // v2.29: the foreground strip is empty in the middle, so only its top and bottom bands are drawn
+    const FB = this.fgBands(theme, FG); ox = Math.round(ox); for (let x = ox; x < VW; x += FW) { g.drawImage(FB.top, x, 0); g.drawImage(FB.bot, x, FB.botY); }
     g.restore();
   }
 
@@ -977,7 +988,8 @@ export class Renderer {
       g.restore();
     }
     // sentry turrets
-    if (E) for (const tu of E.turrets || []) this.turret(g, tu, game);
+    // v2.29: a turret's laser reaches about 9 tiles, so one further off screen than that is not drawn
+    if (E) for (const tu of E.turrets || []) if (this.inView(tu.x, tu.y, 320, 320)) this.turret(g, tu, game);
     // drones are drawn with the props; their alarm glow goes here
     if (E) for (const d of E.drones) {
       if (!d.dead && d.alert) { g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, d.rx, d.ry + 2, 30, 'rgba(255,60,40,', 0.6); g.restore(); }
@@ -2637,7 +2649,7 @@ export class Renderer {
     g.fillStyle = '#c79bff'; A.roundRect(g, bx, by, Math.max(9, bw * Math.min(1, xp / need)), 9, 4); g.fill();
     g.font = '600 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.72)';
     g.fillText(`${xp} / ${need} XP`, bx, by + 24);
-    const open = (R.caches || []).filter((c) => !c.open).length, found = (sv.found || []).length;
+    const open = (R.caches || []).filter((c) => c.kind === 'cache' && !c.body && !c.open).length, found = (sv.found || []).length; // v2.29: Korp caches only, not lockers, bodies or crates
     g.fillText(`Weapons found ${found}/4  ·  Caches left ${open}`, bx, by + 42);
     g.fillStyle = '#5dff7a'; g.fillText('Extract at any metro cart', bx, by + 60);
     // v2.27: jobs everyone in the raid works on together, the bounty and the posters
@@ -2908,14 +2920,15 @@ export class Renderer {
     sect(R.exitOpen ? 'EXTRACT NOW' : 'OBJECTIVE');
     const lines = [];
     if (m.isDiboy) lines.push(['Hunt down the survivors', false]);
-    else if (R.free) { lines.push(['Search the city for chests and caches', false]); lines.push(['Extract at any metro cart', false]); }
+    // v2.29: Free Roam lists this raid's jobs (the old line was cut off at this width)
+    else if (R.free) { for (const J of R.jobs || []) { const d = JOBS_REF.find((q) => q.id === J.id); if (d) lines.push([`${d.text} (${J.have | 0}/${J.need})`, !!J.done]); } if (!(R.jobs || []).length) lines.push(['Search chests and Korp caches', false]); lines.push(['Extract at any metro cart', false]); }
     else if (R.exitOpen) lines.push([R.ch.exit.label, false]);
     else { for (const s2 of Object.values(R.slots)) for (const n of s2.needs) lines.push([ITEMS[n].name + ' to ' + s2.label, s2.filled.includes(n)]); }
     g.font = '600 12.5px PopT'; py += 6;
     for (const [txt, ok] of lines.slice(0, 5)) {
       g.fillStyle = ok ? '#5dff7a' : 'rgba(244,234,214,0.3)'; g.fillRect(20, py - 8, 6, 6);
       g.fillStyle = ok ? 'rgba(244,234,214,0.4)' : 'rgba(244,234,214,0.85)';
-      let tx = txt; while (tx.length > 4 && g.measureText(tx).width > PW - 54) tx = tx.slice(0, -2) + '.';
+      const tx = fitTxt(g, txt, PW - 54);
       g.fillText(tx, 34, py); py += 19;
     }
     // legend

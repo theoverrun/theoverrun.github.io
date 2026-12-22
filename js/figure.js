@@ -763,7 +763,8 @@ export function drawRacket(g, hx, hy, ang, swing, C, ink, shoulder, tool = 'rack
   g.fillStyle = C('#8a8a8a') === '#8a8a8a' ? 'rgba(255,255,255,0.55)' : 'rgba(150,200,225,0.16)'; g.beginPath(); g.ellipse(0, -21, 7.5, 10.5, 0, 0, 7); g.fill();
   g.strokeStyle = 'rgba(27,24,32,0.45)'; g.lineWidth = 0.8;
   g.save(); g.beginPath(); g.ellipse(0, -21, 7.5, 10.5, 0, 0, 7); g.clip();
-  for (let k = -6; k <= 6; k += 2.4) { g.beginPath(); g.moveTo(k, -32); g.lineTo(k, -10); g.stroke(); g.beginPath(); g.moveTo(-8, -21 + k * 1.4); g.lineTo(8, -21 + k * 1.4); g.stroke(); }
+  // v2.29: all the strings in one path and one stroke (was 12 strokes per racket per frame)
+  g.beginPath(); for (let k = -6; k <= 6; k += 2.4) { g.moveTo(k, -32); g.lineTo(k, -10); g.moveTo(-8, -21 + k * 1.4); g.lineTo(8, -21 + k * 1.4); } g.stroke();
   g.restore();
   g.beginPath(); g.ellipse(0, -21, 7.5, 10.5, 0, 0, 7); g.strokeStyle = ink; g.lineWidth = 3.2; g.stroke();
   g.strokeStyle = C('#e8c227'); g.lineWidth = 1.4; g.beginPath(); g.ellipse(0, -21, 7.5, 10.5, 0, 0, 7); g.stroke();
