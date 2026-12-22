@@ -683,9 +683,10 @@ export class World {
     }
     const byRow = new Map();
     for (const s of segs) { if (!byRow.has(s.r)) byRow.set(s.r, []); byRow.get(s.r).push(s); }
-    const clearPath = (ax, ar, bx, br) => {
+    const clearPath = (ax, ar, bx, br) => clearArc(ax, ar, bx, br, 1.6) || clearArc(ax, ar, bx, br, 1.1); // v2.31: a lower arc too, for low ceilings
+    const clearArc = (ax, ar, bx, br, lift) => {
       // parabola from feet (ax+0.5, ar) to (bx+0.5, br); apex above the higher point
-      const top = Math.min(ar, br) - 1.6;
+      const top = Math.min(ar, br) - lift;
       for (let i = 1; i < 14; i++) {
         const t = i / 14;
         const x = ax + 0.5 + (bx - ax) * t;
@@ -699,7 +700,7 @@ export class World {
       return true;
     };
     for (const a of segs) {
-      for (let r = a.r - 5; r <= a.r + 14; r++) {
+      for (let r = a.r - 5; r <= a.r + 24; r++) { // v2.31: longer drops count too (nobody takes fall damage)
         const list = byRow.get(r);
         if (!list) continue;
         for (const b of list) {

@@ -72,6 +72,7 @@ export class Renderer {
   }
 
   draw(game, dt) {
+    this._tags = []; // v2.31: name tags placed this frame, so tags of people standing together stack instead of overlapping
     this.perf(dt); this._dt = dt;
     const g = this.g, q = this.quality();
     const w = game.world;
@@ -384,7 +385,7 @@ export class Renderer {
       const q = hqFolkPos(i, game.time || 0);
       drawFigure(g, q.x, q.y, pd.look, { anim: q.anim || (q.walk ? 'run' : 'idle'), walk: q.walk, t: q.ts ?? ((game.time || 0) + i), f: q.f, vx: q.walk ? q.f * 60 : 0, noRacket: true, night: 0.12 }, pd.cd);
       this.after(g, (gg) => {
-        gg.save(); gg.font = '700 9px PopT'; gg.textAlign = 'center'; gg.fillStyle = 'rgba(168,255,143,0.8)'; gg.fillText(pd.name, q.x, q.y - (q.sleep ? 30 : 58));
+        gg.save(); gg.font = '700 9px PopT'; gg.textAlign = 'center'; gg.fillStyle = 'rgba(168,255,143,0.8)'; gg.fillText(pd.name, q.x, this.tagY(gg, pd.name, q.x, q.y - (q.sleep ? 30 : 58)));
         if (q.sleep) { gg.fillStyle = 'rgba(220,230,255,0.6)'; gg.font = '700 10px PopT'; const zt = ((game.time || 0) * 0.6) % 1; gg.globalAlpha = 1 - zt; gg.fillText('z', q.x + 12 + zt * 8, q.y - 34 - zt * 14); }
         gg.restore();
       });
@@ -1088,6 +1089,14 @@ export class Renderer {
     this.drawLootFx(g, game);
   }
 
+  // v2.31: the height for a name tag that doesn't overlap a tag already placed this frame (it moves up a line)
+  tagY(g, text, x, y) {
+    const T = this._tags || (this._tags = []), w = g.measureText(text).width + 6;
+    let yy = y;
+    for (let k = 0; k < 8; k++) { const hit = T.some((q) => Math.abs(q.x - x) < (q.w + w) / 2 && Math.abs(q.y - yy) < 11); if (!hit) break; yy -= 12; }
+    T.push({ x, y: yy, w });
+    return yy;
+  }
   // health pips over a hurt enemy
   pips(g, x, y, n, max) {
     const w = 7, gap = 3, tw = max * w + (max - 1) * gap;
@@ -1354,8 +1363,9 @@ export class Renderer {
       this.after(g, (gg) => {
         gg.save(); gg.globalAlpha = al; gg.font = '700 9px PopT'; gg.textAlign = 'center'; gg.fillStyle = '#a8ff8f';
         // v2.15: just their name over their head; v2.16: and a small health bar once they've been hurt
-        gg.fillText(pd.name, p.x, p.y - 58);
-        const hp = p.hp ?? 3; if (hp < 3 && !p.dead) { gg.fillStyle = 'rgba(0,0,0,0.6)'; gg.fillRect(p.x - 13, p.y - 54, 26, 4); gg.fillStyle = hp > 1 ? '#a8ff8f' : '#ff6a5e'; gg.fillRect(p.x - 13, p.y - 54, 26 * hp / 3, 4); }
+        const ty = this.tagY(gg, pd.name, p.x, p.y - 58);
+        gg.fillText(pd.name, p.x, ty);
+        const hp = p.hp ?? 3; if (hp < 3 && !p.dead) { gg.fillStyle = 'rgba(0,0,0,0.6)'; gg.fillRect(p.x - 13, ty + 4, 26, 4); gg.fillStyle = hp > 1 ? '#a8ff8f' : '#ff6a5e'; gg.fillRect(p.x - 13, ty + 4, 26 * hp / 3, 4); }
         gg.restore();
       });
     }
@@ -2040,7 +2050,7 @@ export class Renderer {
       g.font = 'italic 24px Pop'; g.fillStyle = '#f4ead6'; g.fillText('MY HQ', 26, 47);
       g.font = '600 13.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)';
       const players = game.roster.size;
-      g.fillText(game.net.online ? `${players} in the room${game.net.roomCode ? ' · code ' + game.net.roomCode : ''}` : 'Solo', 124, 36);
+      g.fillText(game.net.online ? `${players} in the room${game.net.roomCode ? ' · code ' + game.net.roomCode : ''}` : `Solo · ${diffOf({ diff: game.lobby.diff }).name}`, 124, 36);
       g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(`Next: ${game.lobby.chapter === 5 ? 'Free Roam' : 'Chapter ' + game.lobby.chapter + ', ' + ((CHAPTERS[game.lobby.chapter - 1] || {}).title || '')}${game.lobby.mode === 'player' ? ' · a player is the Enforcer' : ''}`, 124, 56);
       }
       g.restore(); g.save(); this.uiAt(g, VW, 0); this.scrapCount(g, VW - 150, 12); g.restore();

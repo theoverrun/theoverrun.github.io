@@ -1,9 +1,21 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.30.0';
-export const VERSION_LABEL = 'v2.30';
+export const VERSION = '2.31.0';
+export const VERSION_LABEL = 'v2.31';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.31.0', date: '2026-12-22', title: 'Way Out',
+    summary: 'People you free now really make it to the exit on their own, and you can pick the difficulty at the Map Table in your HQ.',
+    items: [
+      'Fixed: people you freed from a camp jumped too short and got stuck jumping under ledges on the way out. Their jumps were cut short every time; now they jump as high as you do, use their second jump, jump over gaps, drop through thin floors and step out from under a ledge before jumping',
+      'If they still cannot get somewhere, they work out another way on foot over the floors from where they stand. They never skip a hard spot while you are watching',
+      'Every camp now has a way out on foot: longer drops and jumps under low ceilings count, so the Chapter 3 and Chapter 4 exits can be reached too',
+      'Stan and Chloe jump properly too: their jumps were being cut short the same way',
+      'Names over people standing together stack instead of overlapping',
+      'Pick Scout, Raider or Overrun at the Map Table in your HQ, under the chapters. In a room the host picks it and everyone sees it, and your HQ card shows the difficulty',
+    ],
+  },
   {
     version: '2.30.0', date: '2026-12-22', title: 'Polish',
     summary: 'A refining update: no new features, just smoother places, clearer screens and a few rough edges filed down.',

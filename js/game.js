@@ -48,7 +48,7 @@ export function swingBox(b, f, dir, big = 1, fin = false) {
 export const HQ_STATIONS = [
   { id: 'wardrobe', x: 8, w: 3, label: 'Wardrobe' },
   { id: 'pages', x: 13, w: 3, label: 'Comic Wall' },
-  { id: 'table', x: 18, w: 3, label: 'Map Table: pick a chapter' },
+  { id: 'table', x: 18, w: 3, label: 'Map Table: pick a chapter and difficulty' },
   { id: 'radio', x: 23, w: 2, label: 'Radio: pick the mode' },
   { id: 'locker', x: 27, w: 3, label: 'E: open your stash chest (all your gear)' },
   { id: 'trader-weapons', x: 41, w: 3, label: 'Weapons stall', dealer: 'weapons' },
@@ -1982,6 +1982,9 @@ export class Game {
   }
   escRoute(p) {
     const R = this.R, T = (R.trail && R.trail[p.by]) || [], goal = p.wait;
+    // v2.31: a way over the floors they can really walk and jump comes first; your own footsteps only where there is none
+    // (your path can use gear they don't have, like a grapple or a wall jump)
+    if (!this.escTrailFirst) { const nav = this.navPoints(p.x, p.y, goal.x, goal.y); if (nav && nav.length) return nav; }
     let iNear = -1, dn = Infinity;
     for (let i = 0; i < T.length; i++) { const d = Math.abs(T[i].x - p.x) + Math.abs(T[i].y - p.y) * 1.5; if (d < dn) { dn = d; iNear = i; } }
     let route = [];
@@ -2017,7 +2020,9 @@ export class Game {
     W.age = (W.age || 0) + dt;
     if (W.key !== key || !W.route || (key === 'follow' && W.age > 1)) { W.key = key; W.route = plan() || []; W.i = 0; W.age = 0; W.best = Infinity; W.stuck = 0; W.fail = 0; }
     const R2 = W.route;
-    while (W.i < R2.length - 1 && Math.abs(R2[W.i].x - (b.x + b.w / 2)) < 10 && Math.abs(R2[W.i].y - (b.y + b.h)) < 20) W.i++;
+    // v2.31: a landing spot only counts once they stand on it (passing up through a thin floor is not landing)
+    const landed = (q) => q.door == null || (b.onGround && Math.abs(q.y - (b.y + b.h)) < 6);
+    while (W.i < R2.length - 1 && Math.abs(R2[W.i].x - (b.x + b.w / 2)) < 10 && Math.abs(R2[W.i].y - (b.y + b.h)) < 20 && landed(R2[W.i])) W.i++;
     const tg = R2[W.i];
     const fx = b.x + b.w / 2, fy = b.y + b.h;
     if (!tg) { this.walkRest(p, dt); p.walk = 0; return true; }
@@ -2032,15 +2037,35 @@ export class Game {
     const dx = tg.x - fx, dy = tg.y - fy, last = W.i >= R2.length - 1;
     const arrive = last && Math.abs(dx) < (tg.soft ? 10 : 7) && Math.abs(dy) < 26 && b.onGround;
     if (arrive) { b.vx *= 0.5; stepBody(b, {}, w, dt, {}, []); p.x = b.x + b.w / 2; p.y = b.y + b.h; p.walk = 0; p.vyv = b.vy; return true; }
-    if (!last && Math.abs(dx) < 14 && dy > -26 && dy < 36) { W.i++; return this.walkRoute(p, 0, sp, plan, key); }
+    if (!last && Math.abs(dx) < (tg.door != null ? 24 : 14) && dy > -26 && dy < 36 && landed(tg)) { W.i++; return this.walkRoute(p, 0, sp, plan, key); }
     const inp = { left: dx < -5, right: dx > 5, jumpPressed: false, jump: false };
+    // v2.31: under a ledge or a ceiling with the next point above: step out from under it first (to the nearer open
+    // side), so the jump goes up past the edge instead of into the underside of it
+    if (b.onGround && dy < -TILE) {
+      const roofAt = (x) => { const c = Math.floor(x / TILE), r0 = Math.floor((b.y - 2) / TILE); for (let r = r0; r >= r0 - 2; r--) if (w.solidAt(c, r)) return true; return false; };
+      const roofed = roofAt(b.x + 2) || roofAt(b.x + b.w - 2);
+      if (roofed) {
+        let go = 0;
+        for (let k = 1; k <= 6 && !go; k++) for (const s of [Math.sign(-dx) || -1, Math.sign(dx) || 1]) { const x = fx + s * k * TILE * 0.5; if (!roofAt(x - b.w / 2 + 2) && !roofAt(x + b.w / 2 - 2) && w.groundBelow(x, fy - 8) != null && Math.abs(w.groundBelow(x, fy - 8) - fy) < 8) { go = s; break; } }
+        if (go) { inp.left = go < 0; inp.right = go > 0; W.out = go; }
+      } else W.out = 0;
+    }
     const dir = Math.sign(dx) || b.facing || 1, ahead = Math.floor((fx + dir * 14) / TILE);
     let wall = false; for (let r = Math.floor((b.y + 4) / TILE); r <= Math.floor((b.y + b.h - 4) / TILE); r++) if (w.solidAt(ahead, r)) wall = true;
-    if (b.onGround && ((dy < -0.6 * TILE && Math.abs(dx) < 4 * TILE) || (wall && (inp.left || inp.right)))) { inp.jumpPressed = true; inp.jump = true; }
-    if (!b.onGround && b.vy < 0 && dy < -TILE) inp.jump = true;
-    if (!b.onGround && b.vy > -60 && dy < -0.5 * TILE && !W.dj) { inp.jumpPressed = true; inp.jump = true; W.dj = 1; }
+    if (b.onGround && !W.out && ((dy < -0.6 * TILE && Math.abs(dx) < 4 * TILE) || (wall && (inp.left || inp.right)))) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; }
+    // v2.31: a gap ahead and the point is across it (not down in it): jump at the edge instead of walking off
+    if (b.onGround && !W.out && (inp.left || inp.right) && dy < 1.5 * TILE && Math.abs(dx) > TILE) { const cx = Math.floor((fx + dir * 16) / TILE), r0 = Math.floor((fy + 4) / TILE); let floor = false; for (let r = r0; r <= r0 + 1; r++) { const t = w.tile(cx, r); if (w.solidAt(cx, r) || t === 2) floor = true; } if (!floor) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; W.gapJ = 1; } }
+    if (W.gapJ && !b.onGround && b.vy < 0) inp.jump = inp.jumpHeld = true;
+    if (b.onGround) W.gapJ = 0;
+    // v2.31: keep holding jump while the point is still above your feet, and use the second jump at the top of the
+    // first whenever you are still short of it, even by a little
+    if (!b.onGround && b.vy < 0 && dy < -2) inp.jump = inp.jumpHeld = true;
+    if (!b.onGround && b.vy > -60 && dy < -2 && Math.abs(dx) < 5 * TILE && !W.dj) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; W.dj = 1; }
     if (b.onGround) W.dj = 0;
-    stepBody(b, inp, w, dt, { dash: false, walljump: true, grapple: false, double: true }, [], sp);
+    // v2.31: a point below through a thin platform: drop through it
+    if (b.onGround && b.onOneway && dy > 0.75 * TILE && Math.abs(dx) < 1.5 * TILE) inp.downPressed = true;
+    // v2.31: no wall kicks for them: a kick at the top of a jump sent them flying back the way they came
+    stepBody(b, inp, w, dt, { dash: false, walljump: false, grapple: false, double: true }, [], sp);
     p.x = b.x + b.w / 2; p.y = b.y + b.h; p.vyv = b.vy;
     if (Math.abs(b.vx) > 20) { p.f = Math.sign(b.vx); p.walk += dt; } else p.walk = 0;
     // stuck: try the next point, and only once nobody is looking, step onto the point they are walking to
@@ -2048,10 +2073,23 @@ export class Game {
     if (W.pi !== W.i) { W.pi = W.i; W.ptT = 0; } W.ptT = (W.ptT || 0) + dt;
     if (d < W.best - 6) { W.best = d; W.stuck = 0; } else W.stuck += dt;
     const hid = (x, y) => this.unseenBy(x, y) && this.unseenBy(W.px ?? x, W.py ?? y);
-    const nobody = W.stuck > 1.2 || W.ptT > 4 ? hid(p.x, p.y) && this.unseenBy(tg.x, tg.y) : false;
-    if (W.stuck > 2.5 || W.fail || W.ptT > 7 || nobody) {
-      if (hid(p.x, p.y) && this.unseenBy(tg.x, tg.y)) { if (typeof window !== 'undefined' && window.__dbgWalk) console.log('SNAP', Math.round(p.x), Math.round(p.y), '->', Math.round(tg.x), Math.round(tg.y)); b.x = tg.x - b.w / 2; b.y = tg.y - b.h - 1; b.vx = b.vy = 0; p.x = tg.x; p.y = tg.y; W.i++; W.stuck = 0; W.best = Infinity; W.fail = 0; }
-      else if (W.stuck > 6) { W.fail = 1; } // they wait there, in plain sight, until nobody is looking
+    // v2.31: stuck: work out a way on foot over the floors from where they stand (your own path can use gear they don't
+    // have, like a grapple or a wall jump). Only after six tries in a row that got nowhere, and only where nobody can see
+    // them or the spot, do they step over to the next point. Nobody ever skips a hard spot while you watch.
+    if (W.pi2 !== W.i) { W.pi2 = W.i; W.replan = 0; }
+    if (W.stuck > 1.6 || W.ptT > 7 || W.fail) {
+      if ((W.replan | 0) >= 6 && hid(p.x, p.y) && this.unseenBy(tg.x, tg.y)) { if (typeof window !== 'undefined' && window.__dbgWalk) console.log('SNAP', Math.round(p.x), Math.round(p.y), '->', Math.round(tg.x), Math.round(tg.y)); b.x = tg.x - b.w / 2; b.y = tg.y - b.h - 1; b.vx = b.vy = 0; p.x = tg.x; p.y = tg.y; W.i++; W.stuck = 0; W.best = Infinity; W.fail = 0; }
+      else {
+        const goal = R2[R2.length - 1], nav = goal && this.navPoints(p.x, p.y, goal.x, goal.y);
+        W.replan = (W.replan | 0) + 1; W.fail = 0;
+        if (nav && nav.length) { W.route = nav; W.i = 0; W.pi2 = 0; } else if (W.i < R2.length - 1) W.i++;
+        W.best = Infinity; W.stuck = 0; W.ptT = 0;
+      }
+    }
+    // v2.31: fell off the way (landed well below the last point): work out the way again from here
+    if (b.onGround && W.i > 0 && R2[W.i - 1] && fy > R2[W.i - 1].y + 2 * TILE && fy > tg.y + 2 * TILE) {
+      const goal = R2[R2.length - 1], nav = goal && this.navPoints(p.x, p.y, goal.x, goal.y);
+      if (nav && nav.length) { W.route = nav; W.i = 0; W.best = Infinity; W.stuck = 0; W.ptT = 0; }
     }
     if (p.y > w.H * TILE) { W.fail = 1; }
     return false;
@@ -3762,8 +3800,8 @@ export class Game {
         if (Math.abs(mx - sx) > 18 * TILE || Math.abs(my - sy) > 8 * TILE) { S.awake = 0; shout('Ugh. Lost her.'); }
         const dx = mx - sx; inp.left = dx < -20; inp.right = dx > 20;
         const ahead = Math.floor((sx + Math.sign(dx) * 16) / TILE), feetRow = Math.floor((sy - 4) / TILE);
-        if (b.onGround && (inp.left || inp.right) && w.solidAt(ahead, feetRow)) { inp.jumpPressed = true; inp.jump = true; }
-        if (b.onGround && my < sy - 1.5 * TILE && Math.abs(dx) < 3 * TILE) { inp.jumpPressed = true; inp.jump = true; }
+        if (b.onGround && (inp.left || inp.right) && w.solidAt(ahead, feetRow)) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; }
+        if (b.onGround && my < sy - 1.5 * TILE && Math.abs(dx) < 3 * TILE) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; }
         b.facing = Math.sign(dx) || b.facing;
         if (Math.abs(dx) < 40 && Math.abs(my - sy) < 30 && S.hitCd <= 0) {
           S.hitCd = 1.4; S.swingT = 0.22; sfx('swing', 0.6);
@@ -3819,7 +3857,7 @@ export class Game {
         H.t += dt;
         const d = H.tx - sx, inp = { left: d < -8, right: d > 8, jumpPressed: false, jump: false };
         const ahead = Math.floor((sx + Math.sign(d) * 16) / TILE), feetRow = Math.floor((sy - 4) / TILE);
-        if (b.onGround && (inp.left || inp.right) && w.solidAt(ahead, feetRow)) { inp.jumpPressed = true; inp.jump = true; }
+        if (b.onGround && (inp.left || inp.right) && w.solidAt(ahead, feetRow)) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; }
         stepBody(b, inp, w, dt, { dash: false, walljump: true, grapple: false, double: true }, [], 1.15);
         b.facing = Math.sign(d) || b.facing; S.anim = Math.abs(b.vx) > 30 ? 'run' : 'idle';
         if (Math.abs(d) <= 10 || H.t > 5) { H.run = false; H.hid = true; b.vx = 0; if (H.cl != null && Math.abs(d) <= 10) b.x = R.closets[H.cl].x - b.w / 2; else H.cl = null; }
@@ -3893,8 +3931,8 @@ export class Game {
     const dx = goal - sx, inp = { left: dx < -14, right: dx > 14, jumpPressed: false, jump: false };
     // hop up ledges and follow you upward
     const ahead = Math.floor((sx + Math.sign(dx) * 16) / TILE), feetRow = Math.floor((sy - 4) / TILE);
-    if (b.onGround && (inp.left || inp.right) && w.solidAt(ahead, feetRow)) { inp.jumpPressed = true; inp.jump = true; }
-    if (b.onGround && my < sy - 1.5 * TILE && Math.abs(mx - sx) < 4 * TILE) { inp.jumpPressed = true; inp.jump = true; }
+    if (b.onGround && (inp.left || inp.right) && w.solidAt(ahead, feetRow)) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; }
+    if (b.onGround && my < sy - 1.5 * TILE && Math.abs(mx - sx) < 4 * TILE) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; }
     // v2.24: when you crouch, they crouch too (and creep along slower)
     S.crouch = Math.max(0, Math.min(1, (S.crouch || 0) + (m.crouch && !foe && !S.task ? 1 : -1) * dt * 6));
     stepBody(b, inp, w, dt, { dash: false, walljump: true, grapple: false, double: true }, [], S.crouch > 0.5 ? 0.55 : 0.95);

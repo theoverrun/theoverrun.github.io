@@ -277,7 +277,7 @@ export class UI {
     const raidBtn = el('button', { class: 'hdeploy', type: 'button', 'aria-label': free ? 'Free Roam' : 'Deploy', onclick: (e) => { e.preventDefault(); sfx('uiOpen'); need(); if (free) this.app.startFree(); else this.firstPlay(() => (this.app.deploy || this.app.startSolo)()); } }, [el('span', { text: free ? 'Enter Free Roam' : 'Deploy' }), el('i', { text: '›' })]);
     // v2.19: difficulty, picked before the raid
     const diffDesc = el('small', { class: 'hddesc', text: DIFFS[sv.diff ?? 1].desc });
-    const diffBtns = DIFFS.map((d) => el('button', { class: 'hdbtn' + ((sv.diff ?? 1) === d.id ? ' on' : ''), type: 'button', 'aria-label': 'Difficulty ' + d.name, onclick: (e) => { e.preventDefault(); sfx('click'); sv.diff = d.id; save(); diffBtns.forEach((b, i) => b.classList.toggle('on', i === d.id)); diffDesc.textContent = d.desc; } }, [el('span', { text: d.name })]));
+    const diffBtns = DIFFS.map((d) => el('button', { class: 'hdbtn' + ((sv.diff ?? 1) === d.id ? ' on' : ''), type: 'button', 'aria-label': 'Difficulty ' + d.name, onclick: (e) => { e.preventDefault(); sfx('click'); sv.diff = d.id; save(); if (this.game && this.game.net && this.game.net.isHost && !this.game.net.online) this.game.setLobby({ diff: d.id }); diffBtns.forEach((b, i) => b.classList.toggle('on', i === d.id)); diffDesc.textContent = d.desc; } }, [el('span', { text: d.name })]));
     const diffPick = el('div', { class: 'hdiff' }, [el('div', { class: 'hdrow' }, diffBtns), diffDesc]);
     const raid = el('div', { class: 'hraid' }, [
       el('div', { class: 'hrhead' }, [el('span', { text: 'Next raid' }), el('span', { class: 'hrn', text: free ? 'FREE ROAM' : `CH 0${nextN}` })]),
@@ -384,7 +384,7 @@ export class UI {
     p.classList.remove('hidden');
     const code = String(net.code || '').toUpperCase(), pub = !!net.publicLobby;
     const names = [...g.roster.values()].map((r) => r.name || 'Survivor');
-    const key = [code, pub, names.join('|'), g.lobby.chapter, g.lobby.mode, net.isHost].join('/');
+    const key = [code, pub, names.join('|'), g.lobby.chapter, g.lobby.mode, g.lobby.diff, net.isHost].join('/');
     if (p._key === key) return; p._key = key;
     p.innerHTML = '';
     const ch = g.lobby.chapter === 5 ? 'Free Roam' : `Chapter ${g.lobby.chapter}`;
@@ -399,7 +399,7 @@ export class UI {
       p.appendChild(el('p', { class: 'hqrhint', text: 'Friends join from Private Room on the home screen with this code.' }));
     } else p.appendChild(el('p', { class: 'hqrhint', text: 'Anyone on Quick Play can drop in. Up to 8 players.' }));
     p.appendChild(el('div', { class: 'hqrlist' }, names.slice(0, 8).map((n, i) => el('span', { class: 'hqrp' + (i === 0 ? ' host' : '') }, [el('i'), document.createTextNode(n), i === 0 ? el('em', { text: 'host' }) : null].filter(Boolean)))));
-    p.appendChild(el('div', { class: 'hqrnext', text: `${names.length} of 8 · Next: ${ch}${g.lobby.mode === 'player' ? ' · a player is the Enforcer' : ''}` }));
+    p.appendChild(el('div', { class: 'hqrnext', text: `${names.length} of 8 · Next: ${ch} on ${DIFFS[g.lobby.diff ?? 1].name}${g.lobby.mode === 'player' ? ' · a player is the Enforcer' : ''}` }));
   }
 
   refreshChipThrottled(now) { if (now - (this._chipT || 0) > 1000) { this._chipT = now; this.refreshChip(); } }
@@ -527,6 +527,16 @@ export class UI {
           grid.appendChild(b);
         }
         body.appendChild(grid);
+        // v2.31: pick the difficulty here too. The host picks it for the whole room; everyone else sees what they picked
+        const dcur = g.lobby.diff ?? this.sv.diff ?? 1;
+        const drow = el('div', { class: 'tdiff' }, [el('b', { class: 'tdlab', text: 'Difficulty' }), el('div', { class: 'tdbtns' }, DIFFS.map((d) => {
+          const b = el('button', { class: 'tdbtn' + (dcur === d.id ? ' on' : ''), type: 'button', 'aria-label': 'Difficulty ' + d.name }, [el('span', { text: d.name })]);
+          b.disabled = !host;
+          b.addEventListener('pointerenter', () => { if (!b.disabled) sfx('uiHover'); });
+          b.addEventListener('click', () => { sfx('click'); if (g.setLobby({ diff: d.id })) { this.sv.diff = d.id; save(); } box._refresh(); });
+          return b;
+        })), el('small', { class: 'tddesc', text: DIFFS[dcur].desc })]);
+        body.appendChild(drow);
       } else {
         const modes = [
           ['bot', 'Bot Enforcer', 'The Enforcer is a bot. Everyone works together to extract.'],
