@@ -1,9 +1,28 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.32.0';
-export const VERSION_LABEL = 'v2.32';
+export const VERSION = '2.33.0';
+export const VERSION_LABEL = 'v2.33';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.33.0', date: '2026-12-22', title: 'Rescue Row',
+    summary: 'Search guards to find the cage key, hold to throw lures further, drone lights stop at walls, the Tab map is joined with no lines, and a bigger camp where the people you save work for you.',
+    items: [
+      'Cage keys no longer drop. One guard at each camp carries the key and nothing shows which one. Knock a guard down and hold E to search him. If he does not have it, another guard does',
+      'Searching a guard works even with a full backpack, and in a room everyone hears when someone finds the key',
+      'Fixed: searching a knocked-out soldier sometimes gave you nothing. That happened when his body had moved or he had been knocked out again somewhere else. Now every search shows what he had, or says why it could not happen',
+      'Hold T or O to throw a lure further. A tap throws it short, a full hold throws it far, and a dotted line shows where it will land. Press Hit while holding to put it away without spending scrap',
+      'Guards hear lures from further away, about 10 blocks on the same floor, and walk to where it landed',
+      'Drone lights stop at walls, floors, buses and buildings. Drones only spot you where their light actually reaches',
+      'New drone lights: a soft blue scan when calm, a flickering red beam that follows you when they are alerted, with dust and a pool of light where it lands',
+      'The Tab map has no more lines between areas. Areas that connect sit right next to each other. The long orange lines through your marker are gone',
+      'Camp is twice as big, with Rescue Row at the far end, so everyone you rescue has a place to stand',
+      'Rescued people raise your camp value (dealers count 2, Stan and Chloe 3). The camp board shows your level, from 1 to 6',
+      'At higher levels the people you saved work while you raid: scavengers bring scrap, scouts find gear, medics give you an extra heart, tinkerers make dealers cheaper',
+      'Collect what the camp found at the camp board. If your stash is full, it waits on the board until you have room, so nothing is lost',
+      'Only raids you extract from, or that last at least 2 minutes, count. Return to camp does not',
+    ],
+  },
   {
     version: '2.32.0', date: '2026-12-22', title: 'Tag Along',
     summary: 'Stan and Chloe move like you and the Enforcer hunts them too, the Tab map shows the whole place joined up, and Raider is easier.',

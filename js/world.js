@@ -471,17 +471,23 @@ const PORTALS = {
 
 // The HQ lobby is its own little map.
 const HQ_ROOM = {
-  id: 'HQ', name: 'My HQ', zone: 0, cx: 0, cy: 0, cw: 1, ch: 1, w: 60, theme: 'hq', open: [],
+  id: 'HQ', name: 'My HQ', zone: 0, cx: 0, cy: 0, cw: 1, ch: 1, w: 96, theme: 'hq', open: [],
   // v2.15: a survivors' camp on a ruined street: a fence with razor wire, tents, a tarp, sandbags and a wrecked car.
   // The practice range is gone.
   build(b) {
-    b.d('fence', 0, 11, 60, 4);
+    b.d('fence', 0, 11, 96, 4);
     b.d('campsign', 1.5, 8.6, 6, 2, { text: 'SAFE CAMP' });
     b.d('tent', 0.4, 11.2, 4.2, 3.8, { color: '#4a5a3e' });
     b.d('tarp', 17.4, 10.6, 8.8, 4.4, { color: '#2f4a5a' });
     b.d('car', 31, 14, 3, 1, { color: '#4a4c54' });
     b.d('tent', 34.6, 11.4, 4, 3.6, { color: '#6a4a36' });
     b.d('sandbags', 53.2, 13.8, 1.4, 1.2);
+    // v2.33: Rescue Row, the new east end of the camp, where the people you rescued live and work
+    b.d('campsign', 61.2, 8.6, 6, 2, { text: 'RESCUE ROW' });
+    b.d('tent', 67.8, 11.4, 4, 3.6, { color: '#3e5a52' });
+    b.d('tarp', 73.2, 10.6, 7.6, 4.4, { color: '#5a3e2f' });
+    b.d('tent', 82.4, 11.2, 4.2, 3.8, { color: '#5a4a6a' });
+    b.d('sandbags', 93.4, 13.8, 1.4, 1.2);
   },
 };
 

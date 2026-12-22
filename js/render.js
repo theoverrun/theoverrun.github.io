@@ -3,7 +3,7 @@ import { TILE, VIEW_W, VIEW_H, VERSION_LABEL, ZOOM, diffOf } from './config.js';
 import { T_SOLID } from './world.js';
 import { CHAPTERS, ITEMS } from './chapters.js';
 import { charDef } from './save.js';
-import { HQ_STATIONS, HQ_FOLK_X, hqFolkPos, TUTORIAL, xpNeed, extRise, extDrive, boxKind, TRINKETS, searchTime } from './game.js';
+import { campLevel, campValue, campCount, campRole, ROLE_NAME, HQ_STATIONS, HQ_FOLK_X, hqFolkPos, TUTORIAL, xpNeed, extRise, extDrive, boxKind, TRINKETS, searchTime, lureVel, BEAM, droneLamp, beamBlock } from './game.js';
 import * as A from './art.js';
 import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
@@ -21,6 +21,17 @@ const hexRGB = (h) => { const n = parseInt(h.slice(1), 16); return `${(n >> 16) 
 const VW = VIEW_W, VH = VIEW_H, Z = ZOOM, WVW = VIEW_W / ZOOM, WVH = VIEW_H / ZOOM;
 
 const FX_WORDS = new Set(['ACCESS GRANTED', 'BLOCK', 'GUARD BREAK']);
+// v2.33: a short fingerprint of a level's areas and doors, to match a Tab map layout worked out ahead of time
+export function mapSig(w) {
+  let h = 2166136261; const add = (t) => { for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } };
+  for (const r of w.rooms) add(`${r.id}:${r.gx},${r.gy},${r.w},${r.h};`);
+  for (const p of w.portals || []) add(`${p.id}:${p.tx},${p.ty}>${p.to.tx},${p.to.ty};`);
+  return h.toString(36);
+}
+const MAP_PRESETS = {
+  // Free Roam (Enlinement City)
+  '5mwm9f': {"CO":[0,0],"T1":[90,51],"T2":[90,51],"T3":[90,51],"T4":[90,51],"TP":[120,0],"M1":[420,-34],"M2":[420,-34],"M3":[420,-34],"M4":[420,-34],"H1":[411,34],"H2":[411,34],"H3":[411,34],"H5":[411,34],"Y1":[210,17],"Y3":[210,17],"Y4":[210,17],"Y2":[120,0],"PK":[501,85],"RM":[330,83],"S1":[381,85],"ST":[381,85],"H4":[364,51],"HS2":[347,68],"HS3":[317,119],"HS1":[407,68],"BS":[407,68]},
+};
 export class Renderer {
   constructor(canvas, sv) {
     this.c = canvas; this.g = canvas.getContext('2d', { alpha: false });
@@ -76,7 +87,7 @@ export class Renderer {
     this.perf(dt); this._dt = dt;
     const g = this.g, q = this.quality();
     const w = game.world;
-    const cam = { x: game.cam.x, y: game.cam.y };
+    const cam = { x: game.cam.x, y: game.cam.y }; this._cam = cam;
     if (game.shake > 0) { cam.x += (Math.random() - 0.5) * game.shake; cam.y += (Math.random() - 0.5) * game.shake; }
     cam.x = Math.round(cam.x * Z) / Z; cam.y = Math.round(cam.y * Z) / Z;
     const f = game.focusTarget();
@@ -333,7 +344,7 @@ export class Renderer {
     for (const r of vis) for (const L of this.lightsFor(r)) { const R1 = L.r * 1.1; if (L.x + R1 < cam.x || L.x - R1 > cam.x + WVW || L.y + R1 < cam.y || L.y - R1 > cam.y + WVH) continue; hole(L.x, L.y, R1, 0.85 * this.flick(L)); }
     const E = game.enemies;
     if (E) {
-      for (const d of E.drones) if (!d.dead) { this.cone(lg, (d.rx - cam.x) * S * Z, (d.ry - cam.y) * S * Z, S * Z, d.alert); hole(d.rx, d.ry, 60, 0.7); }
+      for (const d of E.drones) if (!d.dead) { const P = this.beamPoly(game.world, d); if (P.on) this.beamHole(lg, P, cam, S * Z); hole(d.rx, d.ry, 60, 0.7); }
       if (E.enf && game.R && game.R.released) hole(E.enf.rx + 14, E.enf.ry + 14, 50, 0.5);
       for (const p of E.proj) hole(p.x, p.y, 40, 0.6);
     }
@@ -347,6 +358,61 @@ export class Renderer {
     this.g.drawImage(this.light, 0, 0, VW, VH);
   }
 
+  // v2.33: a drone's searchlight as a fan of rays from its lamp, each stopped by the first solid tile it meets
+  // (walls, floors, ceilings, buses and buildings), so light never shows through anything. Worked out once per frame.
+  beamPoly(w, d) {
+    if (d._bp && d._bp.t === this.t) return d._bp;
+    const L = droneLamp(d, true), al = d.alert > 0, B = al ? BEAM.alert : BEAM.calm, ang = al ? d.ba || 0 : 0;
+    const P = { t: this.t, x: L.x, y: L.y, al, pts: [], on: false, hit: null };
+    const cam = this._cam; if (cam && (L.x < cam.x - B.len || L.x > cam.x + WVW + B.len || L.y > cam.y + WVH + 40 || L.y < cam.y - B.len)) { d._bp = P; return P; }
+    if (beamBlock(w, Math.floor(L.x / TILE), Math.floor(L.y / TILE))) { d._bp = P; return P; }
+    const N = 30;
+    for (let i = 0; i <= N; i++) {
+      const a = ang - B.half + (2 * B.half * i) / N, dx = Math.sin(a), dy = Math.cos(a);
+      let r = 0; const stepL = 6;
+      while (r < B.len) { const nr = r + stepL; if (beamBlock(w, Math.floor((L.x + dx * nr) / TILE), Math.floor((L.y + dy * nr) / TILE))) break; r = nr; }
+      // finish the ray right on the tile edge it hit
+      if (r < B.len) { let lo = r, hi = r + stepL; for (let k = 0; k < 3; k++) { const m = (lo + hi) / 2; if (beamBlock(w, Math.floor((L.x + dx * m) / TILE), Math.floor((L.y + dy * m) / TILE))) hi = m; else lo = m; } r = lo; }
+      P.pts.push([L.x + dx * r, L.y + dy * r, r < B.len - 1]);
+      if (i === N / 2 && r < B.len - 1) P.hit = { x: L.x + dx * r, y: L.y + dy * r };
+    }
+    P.on = true; P.len = B.len; d._bp = P; return P;
+  }
+  beamPath(g, P, ox = 0, oy = 0, k = 1) { g.beginPath(); g.moveTo((P.x - ox) * k, (P.y - oy) * k); for (const [x, y] of P.pts) g.lineTo((x - ox) * k, (y - oy) * k); g.closePath(); }
+  // the lit fan cuts through the darkness layer too, with the same shape
+  beamHole(lg, P, cam, k) {
+    const gr = lg.createRadialGradient((P.x - cam.x) * k, (P.y - cam.y) * k, 0, (P.x - cam.x) * k, (P.y - cam.y) * k, P.len * k);
+    gr.addColorStop(0, 'rgba(0,0,0,0.95)'); gr.addColorStop(0.7, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    lg.fillStyle = gr; this.beamPath(lg, P, cam.x, cam.y, k); lg.fill();
+  }
+  // the beam itself: a soft fan, a brighter core, scan lines sweeping down it, dust in the light and a pool where it lands.
+  // Calm: cool white-blue. Alerted: red, swung onto you and flickering.
+  beamDraw(g, P, d, t) {
+    const al = P.al, c = al ? '255,70,52' : '150,215,255', fl = al ? 0.85 + 0.15 * Math.sin(t * 31 + d.id) : 1;
+    g.save(); g.globalCompositeOperation = 'lighter';
+    const gr = g.createRadialGradient(P.x, P.y, 2, P.x, P.y, P.len);
+    gr.addColorStop(0, `rgba(${c},${0.36 * fl})`); gr.addColorStop(0.45, `rgba(${c},${0.13 * fl})`); gr.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = gr; this.beamPath(g, P); g.fill();
+    // core: a narrower, brighter fan down the middle
+    { const n = P.pts.length, a = Math.floor(n * 0.36), b = Math.ceil(n * 0.64); const cg = g.createRadialGradient(P.x, P.y, 2, P.x, P.y, P.len * 0.85); cg.addColorStop(0, `rgba(${c},${0.3 * fl})`); cg.addColorStop(1, `rgba(${c},0)`); g.fillStyle = cg; g.beginPath(); g.moveTo(P.x, P.y); for (let i = a; i <= b; i++) g.lineTo(P.pts[i][0], P.pts[i][1]); g.closePath(); g.fill(); }
+    // scan lines: thin arcs moving out from the lamp, only across the rays that reach that far (so they stop at walls too)
+    g.lineWidth = 1.2;
+    for (let k = 0; k < 3; k++) {
+      const f = ((t * (al ? 0.9 : 0.45) + k / 3) % 1), r = 20 + f * (P.len - 20); g.strokeStyle = `rgba(${c},${0.22 * (1 - f) * fl})`; g.beginPath(); let pen = false;
+      for (const [ex, ey] of P.pts) { const L = Math.hypot(ex - P.x, ey - P.y); if (L < r) { pen = false; continue; } const x = P.x + (ex - P.x) * r / L, y = P.y + (ey - P.y) * r / L; if (pen) g.lineTo(x, y); else { g.moveTo(x, y); pen = true; } }
+      g.stroke();
+    }
+    // dust drifting in the light
+    g.fillStyle = `rgba(${c},0.5)`;
+    for (let k = 0; k < 9; k++) { const u = ((k * 0.618 + t * 0.05) % 1), v = ((k * 0.377 + t * (0.03 + k * 0.004)) % 1); const i = Math.min(P.pts.length - 1, Math.floor(u * P.pts.length)); const [ex, ey] = P.pts[i]; const x = P.x + (ex - P.x) * v, y = P.y + (ey - P.y) * v; g.globalAlpha = 0.25 + 0.5 * Math.sin((t * 1.3 + k) * 2) ** 2; g.fillRect(x, y, 1.6, 1.6); }
+    // where the light lands: a bright pool along the edge it hits
+    g.globalAlpha = 1;
+    for (let i = 1; i < P.pts.length; i++) { const p0 = P.pts[i - 1], p1 = P.pts[i]; if (!p0[2] || !p1[2]) continue; const dd = Math.hypot(p1[0] - P.x, p1[1] - P.y), a = Math.max(0, 1 - dd / P.len) * (al ? 0.55 : 0.4) * fl; g.strokeStyle = `rgba(${c},${a})`; g.lineWidth = 2.2; g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke(); }
+    if (P.hit) { const dd = Math.hypot(P.hit.x - P.x, P.hit.y - P.y), a = Math.max(0, 1 - dd / P.len) * 0.5 * fl; const pg = g.createRadialGradient(P.hit.x, P.hit.y, 0, P.hit.x, P.hit.y, 34); pg.addColorStop(0, `rgba(${c},${a})`); pg.addColorStop(1, `rgba(${c},0)`); g.fillStyle = pg; g.fillRect(P.hit.x - 34, P.hit.y - 34, 68, 68); }
+    // the lamp's lens
+    const lg2 = g.createRadialGradient(P.x, P.y, 0, P.x, P.y, 14); lg2.addColorStop(0, `rgba(${al ? '255,190,170' : '230,248,255'},${0.9 * fl})`); lg2.addColorStop(0.35, `rgba(${c},${0.45 * fl})`); lg2.addColorStop(1, `rgba(${c},0)`); g.fillStyle = lg2; g.fillRect(P.x - 14, P.y - 14, 28, 28);
+    g.restore();
+  }
   cone(g, x, y, S, alert) {
     const len = 320 * S, spread = 130 * S;
     const gr = g.createLinearGradient(0, y, 0, y + len);
@@ -385,7 +451,7 @@ export class Renderer {
       const q = hqFolkPos(i, game.time || 0);
       drawFigure(g, q.x, q.y, pd.look, { anim: q.anim || (q.walk ? 'run' : 'idle'), walk: q.walk, t: q.ts ?? ((game.time || 0) + i), f: q.f, vx: q.walk ? q.f * 60 : 0, noRacket: true, night: 0.12 }, pd.cd);
       this.after(g, (gg) => {
-        gg.save(); gg.font = '700 9px PopT'; gg.textAlign = 'center'; gg.fillStyle = 'rgba(168,255,143,0.8)'; gg.fillText(pd.name, q.x, this.tagY(gg, pd.name, q.x, q.y - (q.sleep ? 30 : 58)));
+        gg.save(); gg.font = '700 9px PopT'; gg.textAlign = 'center'; gg.fillStyle = 'rgba(168,255,143,0.8)'; const nmT = `${pd.name} · ${ROLE_NAME[campRole(i)]}`; gg.fillText(nmT, q.x, this.tagY(gg, nmT, q.x, q.y - (q.sleep ? 30 : 58)));
         if (q.sleep) { gg.fillStyle = 'rgba(220,230,255,0.6)'; gg.font = '700 10px PopT'; const zt = ((game.time || 0) * 0.6) % 1; gg.globalAlpha = 1 - zt; gg.fillText('z', q.x + 12 + zt * 8, q.y - 34 - zt * 14); }
         gg.restore();
       });
@@ -412,7 +478,7 @@ export class Renderer {
         g.save(); g.globalCompositeOperation = 'lighter'; const sg = g.createLinearGradient(0, dy, 0, fy); sg.addColorStop(0, 'rgba(255,90,70,0.16)'); sg.addColorStop(1, 'rgba(255,90,70,0)');
         g.fillStyle = sg; g.beginPath(); g.moveTo(dx - 4, dy + 4); g.lineTo(dx - 70, fy); g.lineTo(dx + 70, fy); g.lineTo(dx + 4, dy + 4); g.closePath(); g.fill(); g.restore();
       }
-      for (const bx of [6.6, 25.9, 39.6]) {
+      for (const bx of [6.6, 25.9, 39.6, 73.6]) {
         const x = bx * TILE, fl = 0.75 + Math.sin(t * 13 + bx) * 0.12 + Math.sin(t * 7.3 + bx * 2) * 0.1;
         g.fillStyle = '#2a2a2e'; g.fillRect(x - 11, fy - 30, 22, 30); g.strokeStyle = INK; g.lineWidth = 2.4; g.strokeRect(x - 11, fy - 30, 22, 30);
         g.fillStyle = '#4a3a2e'; g.fillRect(x - 11, fy - 22, 22, 3); g.fillRect(x - 11, fy - 10, 22, 3);
@@ -431,6 +497,22 @@ export class Renderer {
         else { g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(x - 6, y + 2, 12, 6); }
       });
       // (v2.13: no trinket counter under the shelf)
+    }
+    // v2.33: the job spots on Rescue Row: a medic cot, a scrap pile, a lookout and a tinker bench
+    {
+      const has = (role) => campCount(this.sv, role) > 0;
+      // medic cot with a green cross
+      { const x = 69.4 * TILE; g.fillStyle = '#4a4f56'; g.fillRect(x - 4, fy - 14, 56, 8); g.fillStyle = '#2a2d32'; g.fillRect(x, fy - 6, 4, 6); g.fillRect(x + 44, fy - 6, 4, 6); g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(x - 4, fy - 14, 56, 8);
+        g.fillStyle = has('medic') ? '#5dff7a' : '#4a5a4e'; g.fillRect(x + 60, fy - 44, 18, 6); g.fillRect(x + 66, fy - 50, 6, 18); }
+      // scrap pile
+      { const x = 76.2 * TILE; g.fillStyle = '#5a5248'; g.beginPath(); g.moveTo(x - 20, fy); g.lineTo(x - 6, fy - 20); g.lineTo(x + 10, fy - 26); g.lineTo(x + 26, fy); g.closePath(); g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke();
+        g.fillStyle = '#e8c227'; for (let k = 0; k < (has('scavenger') ? 5 : 1); k++) g.fillRect(x - 10 + k * 7, fy - 8 - (k % 2) * 6, 4, 4); }
+      // lookout ladder
+      { const x = 80.2 * TILE; g.strokeStyle = '#6a5440'; g.lineWidth = 4; g.beginPath(); g.moveTo(x, fy); g.lineTo(x + 6, fy - 110); g.moveTo(x + 22, fy); g.lineTo(x + 16, fy - 110); g.stroke(); g.lineWidth = 2.5; for (let k = 1; k < 7; k++) { g.beginPath(); g.moveTo(x + k * 0.9, fy - k * 16); g.lineTo(x + 22 - k * 0.9, fy - k * 16); g.stroke(); }
+        g.fillStyle = '#3a2e24'; g.fillRect(x - 10, fy - 118, 44, 8); if (has('scout')) { g.fillStyle = '#ffc83d'; g.beginPath(); g.arc(x + 11, fy - 126, 3, 0, 7); g.fill(); } }
+      // tinker bench
+      { const x = 87.8 * TILE; g.fillStyle = '#5a4030'; g.fillRect(x, fy - 34, 64, 8); g.fillRect(x + 4, fy - 26, 6, 26); g.fillRect(x + 54, fy - 26, 6, 26); g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(x, fy - 34, 64, 8);
+        g.fillStyle = has('tinkerer') ? '#7fe3ff' : '#4a5560'; g.fillRect(x + 12, fy - 44, 14, 10); g.fillStyle = '#9aa0a8'; g.fillRect(x + 34, fy - 40, 18, 6); }
     }
     for (const s of HQ_STATIONS) {
       const x = s.x * TILE, w = s.w * TILE;
@@ -478,6 +560,18 @@ export class Renderer {
           g.fillStyle = '#8c949c'; for (const sx of [x - 2, x + w - 4]) g.fillRect(sx, top, 6, 50);
           g.fillStyle = '#c9a24a'; g.fillRect(cx - 6, top + 10, 12, 12); g.fillStyle = '#2a1e12'; g.fillRect(cx - 2, top + 14, 4, 5);
           this.after(g, (gg) => { gg.font = 'italic 14px Pop'; gg.textAlign = 'center'; gg.fillStyle = '#ffc83d'; gg.fillText('STASH', cx, top - 10); gg.textAlign = 'left'; });
+          break;
+        }
+        case 'board': {
+          // v2.33: the camp board: the camp's level, who does which job, and what they brought back
+          const L = campLevel(this.sv), haul = this.sv.campHaul || {}, n = (haul.sc ? 1 : 0) + (haul.items || []).length;
+          g.fillStyle = '#3a2e24'; g.fillRect(x + 8, fy - 70, 6, 70); g.fillRect(x + w - 14, fy - 70, 6, 70);
+          this.box(g, x - 6, fy - 128, w + 12, 66, '#6a5440', 4);
+          g.fillStyle = '#efe3c8'; g.fillRect(x + 2, fy - 120, w - 4, 50);
+          g.font = '800 15px Pop'; g.textAlign = 'center'; g.fillStyle = '#2a2018'; g.fillText('CAMP LV ' + L, x + w / 2, fy - 101);
+          g.font = '700 9.5px PopT'; g.fillText(`Value ${campValue(this.sv)}`, x + w / 2, fy - 88);
+          g.fillStyle = n ? '#2f7a3a' : 'rgba(42,32,24,0.55)'; g.fillText(n ? `${n} THING${n > 1 ? 'S' : ''} TO COLLECT` : 'NOTHING NEW', x + w / 2, fy - 76); g.textAlign = 'left';
+          if (n) this.after(g, (gg) => { gg.save(); gg.globalCompositeOperation = 'lighter'; this.glow(gg, x + w / 2, fy - 96, 70, 'rgba(120,255,140,', 0.22 + 0.08 * Math.sin(t * 3)); gg.restore(); });
           break;
         }
         case 'door': {
@@ -921,13 +1015,7 @@ export class Renderer {
     // drones' spotlight cones first (additive)
     if (E) {
       g.save(); g.globalCompositeOperation = 'lighter';
-      for (const d of E.drones) {
-        if (d.dead) continue;
-        const sg = g.createLinearGradient(0, d.ry, 0, d.ry + 320);
-        const c = d.alert ? '255,60,40' : '255,190,120';
-        sg.addColorStop(0, `rgba(${c},0.42)`); sg.addColorStop(0.5, `rgba(${c},0.14)`); sg.addColorStop(1, `rgba(${c},0)`);
-        g.fillStyle = sg; g.beginPath(); g.moveTo(d.rx - 5, d.ry + 10); g.lineTo(d.rx - 130, d.ry + 320); g.lineTo(d.rx + 130, d.ry + 320); g.lineTo(d.rx + 5, d.ry + 10); g.fill();
-      }
+      for (const d of E.drones) { if (d.dead) continue; const P = this.beamPoly(game.world, d); if (P.on) this.beamDraw(g, P, d, t); }
       g.restore();
     }
     // v2.11 Ticks
@@ -935,8 +1023,7 @@ export class Renderer {
     // grunts
     if (E) for (const gr of E.grunts) {
       const x = gr.rx + 11, feet = gr.ry + 44;
-      // v2.18: the camp guard who carries the cage key has it on his belt, so you know who to go for
-      if (gr.keyG && !(gr.ko > 0)) this.after(g, (gg) => { const kb = Math.sin(this.t * 4 + gr.id) * 1.5; this.keyIcon(gg, x, gr.ry - 12 + kb, 0.7); });
+      // v2.33: nothing shows which guard has the cage key: you find out by searching them
       // v2.13: the rifle and radio he dropped when he went down
       if (gr.gunAt) { g.save(); g.translate(gr.gunAt.x, gr.gunAt.y - 2); g.rotate(0.06); g.fillStyle = '#1d1f22'; g.strokeStyle = '#0a0a0c'; g.lineWidth = 1.4; g.beginPath(); g.rect(-13, -3, 22, 4); g.fill(); g.stroke(); g.beginPath(); g.rect(4, -1, 5, 6); g.fill(); g.stroke(); g.fillStyle = '#e2453c'; g.fillRect(-9, -2.4, 3, 1.4); g.restore(); }
       if (gr.radioAt) { g.save(); g.translate(gr.radioAt.x, gr.radioAt.y - 4); g.fillStyle = '#2b2f36'; g.strokeStyle = '#0a0a0c'; g.lineWidth = 1.3; g.beginPath(); g.rect(-3.5, -4, 7, 8); g.fill(); g.stroke(); g.beginPath(); g.moveTo(2, -4); g.lineTo(2, -11); g.stroke(); g.fillStyle = (t * 2) % 1 < 0.5 ? '#ff4a3a' : '#5a1a14'; g.fillRect(-2, -2.5, 2, 2); g.restore(); }
@@ -1065,6 +1152,7 @@ export class Renderer {
     // me
     const m = game.me;
     if (m.ext && m.ext.t < 3.2) this.drawExtraction(g, game, m.ext);
+    if (m.lureAim && m.hidden !== null && !(m.escaped || m.out)) this.lureArc(g, game, m);
     if (!(m.escaped || m.out) && m.hidden === null) {
       const b = m.body;
       const x = b.x + b.w / 2, feet = b.y + b.h;
@@ -1079,6 +1167,7 @@ export class Renderer {
         // v2.19: a real crouch pose, eased down and back up
         const crK = m.crouch && !m.downed; m.crK = (m.crK || 0) + ((crK ? 1 : 0) - (m.crK || 0)) * 0.3;
         if (!this.ragFig(g, 'me', x, feet, m.look, cd, b.facing, b.vx, m.downed ? 'down' : m.anim, game.world)) this.fig(g, x, feet, m.look, { anim: m.downed ? 'down' : m.anim, crouch: m.downed ? 0 : (m.crK > 0.02 ? m.crK : 0), t, f: b.facing, swing: m.swingT > 0 ? m.swingT / 0.22 : 0, dir: m.swingDir, shoot: m.shootT > 0 ? m.shootT / 0.24 : 0, shootUp: !!m.shootUp, carry: !!m.carry, gun: !!(m.look && m.look.gun && m.look.gun !== 'none'), alpha: blink ? 0.35 : 1, land: 0 }, cd);
+        if (m.lureAim) this.lureArc(g, game, m);
         // v2.25: three small pips under you count a combo; the third (the guard breaker) glows
         if (game.scene === 'round' && m.combo && game.time - (m.lastSwingAt ?? -9) < 0.6 && !m.downed) {
           const k = m.combo, fade = 1 - Math.max(0, (game.time - m.lastSwingAt - 0.35) / 0.25);
@@ -1608,6 +1697,27 @@ export class Renderer {
     const sk = /^#[0-9a-f]{6}$/i.test(look.skin || '') ? look.skin : '#f6d7b8', sh = /^#[0-9a-f]{6}$/i.test(look.shirt || '') ? look.shirt : '#5b9bd5';
     drawRagdoll(g, rd, INK, { shirt: sh, pants: '#3b4870', skin: sk, shoe: '#3a3440', hair: cd && cd.hair !== 'none' ? cd.hairColor : null });
     return true;
+  }
+
+  // v2.33: while you hold the throw button: the arc of the lure and where it lands, and how hard you are throwing
+  lureArc(g, game, m) {
+    const A = m.lureAim, b = m.body, w = game.world, k = A.k || 0;
+    const sb = A.hide ? { ...b, vx: 0 } : b;
+    let { vx, vy } = lureVel(sb, A.up, k), x = b.x + b.w / 2, y = b.y + 12;
+    const pts = []; let land = null;
+    for (let i = 0; i < 120; i++) {
+      vy += 1400 / 60; const nx = x + vx / 60, ny = y + vy / 60;
+      if (w.solidAt(Math.floor(nx / TILE), Math.floor(ny / TILE))) { if (w.solidAt(Math.floor(nx / TILE), Math.floor(y / TILE))) vx *= -0.4; else { land = { x, y: Math.floor(ny / TILE) * TILE }; break; } } else { x = nx; y = ny; }
+      if (i % 3 === 0) pts.push([x, y]);
+    }
+    g.save();
+    const full = k >= 1;
+    pts.forEach(([px, py], i) => { g.globalAlpha = 0.25 + 0.6 * (1 - i / pts.length); g.fillStyle = full ? '#ffd36b' : '#e8e2d0'; g.beginPath(); g.arc(px, py, 2.2, 0, 7); g.fill(); });
+    if (land) { g.globalAlpha = 0.9; g.strokeStyle = full ? '#ffd36b' : '#e8e2d0'; g.lineWidth = 2; g.beginPath(); g.ellipse(land.x, land.y - 1, 10 + Math.sin(this.t * 8) * 1.5, 3.5, 0, 0, 7); g.stroke(); }
+    // power bar over your head
+    const bx = b.x + b.w / 2 - 18, by = b.y - 30;
+    g.globalAlpha = 0.85; g.fillStyle = 'rgba(10,6,16,0.75)'; g.fillRect(bx - 1, by - 1, 38, 6); g.fillStyle = full ? '#ffd36b' : '#e8e2d0'; g.fillRect(bx, by, 36 * k, 4);
+    g.restore();
   }
 
   stars(g, x, y) {
@@ -2844,6 +2954,89 @@ export class Renderer {
     g.restore();
   }
 
+  // v2.33: the Tab map lays the areas out so that every door joins two areas that touch, like v1: no lines between
+  // places. Areas that already touch in the level stay as they are; places behind a door (houses, basements, the metro)
+  // are moved on the map only, next to the area whose door leads in. Returns room id -> offset in tiles.
+  mapLayout(w) {
+    if (w._mapLay) return w._mapLay;
+    const rooms = w.rooms;
+    // the big Free Roam city is worked out ahead of time (a long search finds the best fit), so the game only checks it
+    { const sig = mapSig(w), P = MAP_PRESETS[sig];
+      if (P) { const off = new Map(rooms.map((r) => [r.id, { x: (P[r.id] || [0, 0])[0], y: (P[r.id] || [0, 0])[1] }]));
+        const rs = rooms.map((r) => ({ x: r.gx + off.get(r.id).x, y: r.gy + off.get(r.id).y, w: r.w, h: r.h }));
+        let bad = false; for (let a = 0; a < rs.length && !bad; a++) for (let b = a + 1; b < rs.length; b++) { const p = rs[a], q = rs[b]; if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h) { bad = true; break; } }
+        if (!bad) { w._mapLay = off; w._mapFar = []; return off; } } }
+    // groups of areas that touch along an edge in the level
+    const par = new Map(rooms.map((r) => [r.id, r.id])), find = (a) => { while (par.get(a) !== a) a = par.get(a); return a; };
+    const touchR = (a, b) => ((a.x + a.w === b.x || b.x + b.w === a.x) && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0) || ((a.y + a.h === b.y || b.y + b.h === a.y) && Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0);
+    const rect = (r, o = { x: 0, y: 0 }) => ({ x: r.gx + o.x, y: r.gy + o.y, w: r.w, h: r.h });
+    for (const a of rooms) for (const b of rooms) if (a !== b && touchR(rect(a), rect(b))) par.set(find(a.id), find(b.id));
+    const groups = new Map(); for (const r of rooms) { const k = find(r.id); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    const roomOf = (tx, ty) => w.roomAt((tx + 0.5) * TILE, (ty - 0.5) * TILE) || w.roomAt((tx + 0.5) * TILE, (ty + 0.5) * TILE);
+    const links = [];
+    for (const pt of w.portals || []) { if (pt.id.endsWith('b')) continue; const ra = roomOf(pt.tx, pt.ty), rb = roomOf(pt.to.tx, pt.to.ty); if (ra && rb && ra !== rb) links.push([ra, { x: pt.tx + 0.5, y: pt.ty }, rb, { x: pt.to.tx + 0.5, y: pt.to.ty }]); }
+    const overl = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const down = (r) => /basement|cellar|metro|underpass|sewer/i.test(r.name);
+    const once = (root, variant, LK = links) => {
+      const off = new Map(), placed = [], done = new Set(), far = [];
+      const place = (gk, dx, dy) => { for (const r of groups.get(gk)) { off.set(r.id, { x: dx, y: dy }); placed.push(rect(r, { x: dx, y: dy })); } done.add(gk); };
+      const fits = (gk, dx, dy) => groups.get(gk).every((r) => { const q = rect(r, { x: dx, y: dy }); return !placed.some((p) => overl(p, q)); });
+      place(root, 0, 0);
+      const tryLink = (ra, A, rb, B) => {
+        const oa = off.get(ra.id), Ax = A.x + oa.x, Ay = A.y + oa.y, X = ra.gx + oa.x, Y = ra.gy + oa.y, gk = find(rb.id);
+        const fx = (Ax - X) / ra.w;
+        let sides;
+        if (fx < 0.2) sides = ['l', variant ? 'd' : 'u', variant ? 'u' : 'd', 'r'];
+        else if (fx > 0.8) sides = ['r', variant ? 'd' : 'u', variant ? 'u' : 'd', 'l'];
+        else sides = (down(rb) && !down(ra)) || (variant && !(down(ra) && !down(rb))) ? ['d', 'u', 'r', 'l'] : ['u', 'd', 'r', 'l'];
+        for (const sd of sides) {
+          let dx, dy; const alongX = sd === 'u' || sd === 'd';
+          if (sd === 'r') { dx = X + ra.w - rb.gx; dy = Math.round(Ay - B.y); } else if (sd === 'l') { dx = X - (rb.gx + rb.w); dy = Math.round(Ay - B.y); }
+          else if (sd === 'd') { dy = Y + ra.h - rb.gy; dx = Math.round(Ax - B.x); } else { dy = Y - (rb.gy + rb.h); dx = Math.round(Ax - B.x); }
+          const span = alongX ? ra.w + rb.w : ra.h + rb.h;
+          for (let k = 0; k <= span; k++) for (const sg of k ? [1, -1] : [1]) {
+            const ddx = alongX ? dx + sg * k : dx, ddy = alongX ? dy : dy + sg * k, q = rect(rb, { x: ddx, y: ddy });
+            const share = alongX ? Math.min(X + ra.w, q.x + q.w) - Math.max(X, q.x) : Math.min(Y + ra.h, q.y + q.h) - Math.max(Y, q.y);
+            if (share >= 2 && fits(gk, ddx, ddy)) { place(gk, ddx, ddy); return true; }
+          }
+        }
+        return false;
+      };
+      for (let moved = true; moved;) {
+        moved = false;
+        for (const [ra, A, rb, B] of LK) for (const [r0, P0, r1, P1] of [[ra, A, rb, B], [rb, B, ra, A]]) {
+          if (done.has(find(r1.id)) || !done.has(find(r0.id))) continue;
+          if (tryLink(r0, P0, r1, P1)) moved = true;
+        }
+      }
+      for (const gk of groups.keys()) if (!done.has(gk)) { const maxX = Math.max(...placed.map((p) => p.x + p.w)), minX = Math.min(...groups.get(gk).map((r) => r.gx)); place(gk, maxX + 2 - minX, 0); far.push(gk); }
+      const nApart = () => { let n = 0; for (const [ra, , rb] of links) if (!touchR(rect(ra, off.get(ra.id)), rect(rb, off.get(rb.id)))) n++; return n; };
+      // then fix doors that still join areas apart: move one of the two groups next to the other, if that is better overall
+      for (let it = 0; it < 3; it++) for (const [ra, A, rb, B] of links) {
+        if (touchR(rect(ra, off.get(ra.id)), rect(rb, off.get(rb.id)))) continue;
+        for (const [r0, P0, r1, P1] of [[ra, A, rb, B], [rb, B, ra, A]]) {
+          const gk = find(r1.id); if (gk === root) continue;
+          const before = nApart(), keep = groups.get(gk).map((r) => [r.id, off.get(r.id)]);
+          placed.length = 0; for (const r of rooms) if (find(r.id) !== gk) placed.push(rect(r, off.get(r.id)));
+          done.delete(gk);
+          if (tryLink(r0, P0, r1, P1) && nApart() < before) break;
+          for (const [id, o] of keep) off.set(id, o); done.add(gk); placed.length = 0; for (const r of rooms) placed.push(rect(r, off.get(r.id)));
+        }
+      }
+      const apart = nApart();
+      // keep it compact: the bounding box counts a little
+      const bx0 = Math.min(...placed.map((p) => p.x)), bx1 = Math.max(...placed.map((p) => p.x + p.w)), by0 = Math.min(...placed.map((p) => p.y)), by1 = Math.max(...placed.map((p) => p.y + p.h));
+      return { off, far, apart, cost: apart * 1e6 + far.length * 1e5 + (bx1 - bx0) * (by1 - by0) };
+    };
+    let best = null;
+    for (const root of groups.keys()) for (const variant of [0, 1]) { const L = once(root, variant); if (!best || L.cost < best.cost) best = L; }
+    // still a door between areas that can't touch: try the doors in other orders (the same every time)
+    if (best.apart || best.far.length) { let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      const big = [...groups.keys()].sort((p, q) => groups.get(q).length - groups.get(p).length).slice(0, 3);
+      for (let n = 0; n < 4 && (best.apart || best.far.length); n++) { const LK = links.slice(); for (let i = LK.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [LK[i], LK[j]] = [LK[j], LK[i]]; } for (const root of big) for (const variant of [0, 1]) { const L = once(root, variant, LK); if (L.cost < best.cost) best = L; } } }
+    w._mapLay = best.off; w._mapFar = best.far.map((k) => groups.get(k).map((r) => r.name).join(', ')); w._mapApart = best.apart;
+    return best.off;
+  }
   zoneOf(w, room) {
     if (!w._zones) {
       const par = new Map(w.rooms.map((r) => [r.id, r.id]));
@@ -3027,16 +3220,21 @@ export class Renderer {
     // v2.12.1: back to one big map of every place you have explored (fimi preferred it)
     // v2.15: a second Tab zooms in on the place you are in
     const zone = game.mapZoom && here ? this.zoneOf(w, here) : null;
+    // v2.33: map-only positions, so every door joins two areas that touch (no lines between places)
+    const LAY = this.mapLayout(w), Z0 = { x: 0, y: 0 };
+    const offR = (r) => (r && LAY.get(r.id)) || Z0;
+    const offP = (x, y) => offR(w.roomAt(x, y) || w.roomAt(x, y + 24) || w.roomAt(x, y - 24));
+    const RX = (r) => r.gx + offR(r).x, RY = (r) => r.gy + offR(r).y;
     let fx = 0, fy = 0, fw = w.W * TILE, fh = w.H * TILE;
     if (zone) {
       const zs = w.rooms.filter((r) => zone.has(r.id) && seenRoom(r.id));
-      const x0 = Math.min(...zs.map((r) => r.gx)), y0 = Math.min(...zs.map((r) => r.gy)), x1 = Math.max(...zs.map((r) => r.gx + r.w)), y1 = Math.max(...zs.map((r) => r.gy + r.h));
+      const x0 = Math.min(...zs.map((r) => RX(r))), y0 = Math.min(...zs.map((r) => RY(r))), x1 = Math.max(...zs.map((r) => RX(r) + r.w)), y1 = Math.max(...zs.map((r) => RY(r) + r.h));
       fx = x0 * TILE; fy = y0 * TILE; fw = (x1 - x0) * TILE; fh = (y1 - y0) * TILE;
     } else {
       // v2.22: the whole map fits the places you have found, so it fills the screen instead of a thin strip
       // v2.32: it fits the whole chapter now, since every area is drawn (unvisited ones as outlines)
       const zs = w.rooms;
-      if (zs.length) { const x0 = Math.min(...zs.map((r) => r.gx)), y0 = Math.min(...zs.map((r) => r.gy)), x1 = Math.max(...zs.map((r) => r.gx + r.w)), y1 = Math.max(...zs.map((r) => r.gy + r.h)); fx = (x0 - 4) * TILE; fy = (y0 - 6) * TILE; fw = (x1 - x0 + 8) * TILE; fh = (y1 - y0 + 10) * TILE; }
+      if (zs.length) { const x0 = Math.min(...zs.map((r) => RX(r))), y0 = Math.min(...zs.map((r) => RY(r))), x1 = Math.max(...zs.map((r) => RX(r) + r.w)), y1 = Math.max(...zs.map((r) => RY(r) + r.h)); fx = (x0 - 4) * TILE; fy = (y0 - 6) * TILE; fw = (x1 - x0 + 8) * TILE; fh = (y1 - y0 + 10) * TILE; }
     }
     // v2.24: the view slides smoothly between the whole map and the place you are in, and opens where you left it
     const V = mapView(game), fresh = !(this._mapSeen > this.t - 0.25); this._mapSeen = this.t;
@@ -3055,7 +3253,10 @@ export class Renderer {
       V.px += (V.tpx - V.px) * e; V.py += (V.tpy - V.py) * e; }
     const Cx = ax + aw / 2, Cy = ay + ah / 2;
     const sc = sc0 * V.z, scY = scY0 * V.z, ox = Cx + (ox0 - Cx) * V.z + V.px, oy = Cy + (oy0 - Cy) * V.z + V.py;
-    game._mapT = { ax, ay, aw, ah, inv: (x, y) => ({ x: (x - ox) / sc, y: (y - oy) / scY }), me: { x: ox + (m.body.x + m.body.w / 2) * sc, y: oy + (m.body.y + m.body.h / 2) * scY } };
+    const SX = (x, y) => ox + (x + offP(x, y).x * TILE) * sc, SY = (x, y) => oy + (y + offP(x, y).y * TILE) * scY;
+    // a point on the map back to the level: find the area drawn there and undo its map move
+    const inv = (x, y) => { const mx = (x - ox) / sc, my = (y - oy) / scY; for (const r of w.rooms) { const o = offR(r); if (mx >= (r.gx + o.x) * TILE && mx < (r.gx + o.x + r.w) * TILE && my >= (r.gy + o.y) * TILE && my < (r.gy + o.y + r.h) * TILE) return { x: mx - o.x * TILE, y: my - o.y * TILE }; } return { x: mx, y: my }; };
+    game._mapT = { ax, ay, aw, ah, inv, me: { x: SX(m.body.x + m.body.w / 2, m.body.y + m.body.h / 2), y: SY(m.body.x + m.body.w / 2, m.body.y + m.body.h / 2) } };
     const lf = Math.min(13, 9.5 * Math.sqrt(V.z));
     const shown = (id) => (zone ? zone.has(id) && seenRoom(id) : seenRoom(id));
     g.save(); g.beginPath(); g.rect(ax, ay, aw, ah); g.clip();
@@ -3074,7 +3275,7 @@ export class Renderer {
       g.save(); g.setLineDash([4, 5]); g.lineWidth = 1;
       for (const rb of w.rooms) {
         if (seenRoom(rb.id)) continue;
-        const x = ox + rb.gx * TILE * sc, y = oy + rb.gy * TILE * scY, rw = rb.w * TILE * sc, rh = rb.h * TILE * scY;
+        const x = ox + RX(rb) * TILE * sc, y = oy + RY(rb) * TILE * scY, rw = rb.w * TILE * sc, rh = rb.h * TILE * scY;
         if (x > ax + aw || y > ay + ah || x + rw < ax || y + rh < ay) continue;
         g.fillStyle = 'rgba(244,234,214,0.025)'; g.fillRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
         g.strokeStyle = near.has(rb.id) ? 'rgba(244,234,214,0.2)' : 'rgba(244,234,214,0.1)'; g.strokeRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
@@ -3084,14 +3285,14 @@ export class Renderer {
     // explored rooms only, everything else stays dark
     for (const r of w.rooms) {
       if (!shown(r.id)) continue;
-      const x = ox + r.gx * TILE * sc, y = oy + r.gy * TILE * scY, rw = r.w * TILE * sc, rh = r.h * TILE * scY;
+      const x = ox + RX(r) * TILE * sc, y = oy + RY(r) * TILE * scY, rw = r.w * TILE * sc, rh = r.h * TILE * scY;
       if (x > ax + aw || y > ay + ah || x + rw < ax || y + rh < ay) continue;
       const cur = here && here.id === r.id, hue = ZH.get(r.id) ?? 210;
       g.fillStyle = cur ? `hsla(${hue},70%,58%,0.2)` : `hsla(${hue},45%,52%,0.11)`; g.fillRect(x + 1, y + 1, rw - 2, rh - 2);
       // the floors and walls of the room, in thin lines
       g.fillStyle = cur ? `hsla(${hue},80%,78%,0.75)` : `hsla(${hue},30%,80%,0.38)`;
       const segs = this.floorSegs(w, r);
-      for (const [tx, ty, n] of segs) g.fillRect(ox + tx * TILE * sc, oy + ty * TILE * scY, Math.max(1, n * TILE * sc), Math.max(1, TILE * sc * 0.35));
+      const ro = offR(r); for (const [tx, ty, n] of segs) g.fillRect(ox + (tx + ro.x) * TILE * sc, oy + (ty + ro.y) * TILE * scY, Math.max(1, n * TILE * sc), Math.max(1, TILE * sc * 0.35));
       g.strokeStyle = cur ? '#ffc83d' : `hsla(${hue},50%,70%,0.4)`; g.lineWidth = cur ? 1.6 : 1; g.strokeRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
       if (rw > 50) {
         g.font = `700 ${lf.toFixed(1)}px PopT`; g.textAlign = 'left'; g.fillStyle = cur ? '#ffc83d' : `hsla(${hue},55%,82%,0.8)`;
@@ -3106,9 +3307,9 @@ export class Renderer {
     // locked doors in rooms you have seen
     for (const d of Object.values(R.doors)) {
       if (d.open || !shown((w.roomAt((d.gx + 0.5) * TILE, (d.gy + 0.5) * TILE) || {}).id)) continue;
-      { const dx = ox + d.gx * TILE * sc - 1, dy = oy + d.gy * TILE * scY, dw = Math.max(3, d.w * TILE * sc), dh = Math.max(3, Math.min(d.h * TILE * scY, 8)); g.fillStyle = 'rgba(255,106,94,0.28)'; g.fillRect(dx, dy, dw, dh); g.strokeStyle = '#ff6a5e'; g.lineWidth = 1.5; g.strokeRect(dx + 0.5, dy + 0.5, dw - 1, dh - 1); }
+      { const dO = offP((d.gx + 0.5) * TILE, (d.gy + 0.5) * TILE), dx = ox + (d.gx + dO.x) * TILE * sc - 1, dy = oy + (d.gy + dO.y) * TILE * scY, dw = Math.max(3, d.w * TILE * sc), dh = Math.max(3, Math.min(d.h * TILE * scY, 8)); g.fillStyle = 'rgba(255,106,94,0.28)'; g.fillRect(dx, dy, dw, dh); g.strokeStyle = '#ff6a5e'; g.lineWidth = 1.5; g.strokeRect(dx + 0.5, dy + 0.5, dw - 1, dh - 1); }
     }
-    for (const gt of R.gates) { if (!shown((w.roomAt((gt.gx + 0.5) * TILE, (gt.gy + 0.5) * TILE) || {}).id)) continue; const x = ox + gt.gx * TILE * sc, y = oy + gt.gy * TILE * scY, hh = gt.h * TILE * scY; g.fillStyle = '#ff6a5e'; for (let yy = 0; yy < hh; yy += 5) g.fillRect(x - 2, y + yy, 4, 2.5); }
+    for (const gt of R.gates) { if (!shown((w.roomAt((gt.gx + 0.5) * TILE, (gt.gy + 0.5) * TILE) || {}).id)) continue; const gO = offP((gt.gx + 0.5) * TILE, (gt.gy + 0.5) * TILE), x = ox + (gt.gx + gO.x) * TILE * sc, y = oy + (gt.gy + gO.y) * TILE * scY, hh = gt.h * TILE * scY; g.fillStyle = '#ff6a5e'; for (let yy = 0; yy < hh; yy += 5) g.fillRect(x - 2, y + yy, 4, 2.5); }
     // doors you have walked through: both ends seen
     for (const pt of w.portals || []) {
       if (pt.id.endsWith('b')) continue;
@@ -3117,7 +3318,7 @@ export class Renderer {
         // one area only: mark each door in it, and name where it leads once you have been there
         for (const [tx, ty, r0, r1] of [[pt.tx, pt.ty, ra, rb], [pt.to.tx, pt.to.ty, rb, ra]]) {
           if (!r0 || !shown(r0.id)) continue;
-          const x = ox + (tx + 0.5) * TILE * sc, y = oy + (ty - 1) * TILE * scY;
+          const o0 = offR(r0), x = ox + (tx + 0.5 + o0.x) * TILE * sc, y = oy + (ty - 1 + o0.y) * TILE * scY;
           g.fillStyle = '#f4ead6'; g.fillRect(x - 3, y - 6, 6, 10);
           g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(244,234,214,0.6)';
           g.fillText(r1 && seenRoom(r1.id) ? r1.name : 'DOOR', x, y - 10); g.textAlign = 'left';
@@ -3125,14 +3326,18 @@ export class Renderer {
         continue;
       }
       if (!(ra && rb && shown(ra.id) && shown(rb.id))) continue;
-      const x1 = ox + (pt.tx + 0.5) * TILE * sc, y1 = oy + (pt.ty - 1) * TILE * scY, x2 = ox + (pt.to.tx + 0.5) * TILE * sc, y2 = oy + (pt.to.ty - 1) * TILE * scY;
-      g.save(); g.setLineDash([3, 4]); g.strokeStyle = 'rgba(244,234,214,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x1, y1); g.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - 24, x2, y2); g.stroke(); g.restore();
+      // v2.33: no line between the two ends: the areas touch on the map, so a small door mark at each end is enough
+      const oa = offR(ra), ob = offR(rb), x1 = ox + (pt.tx + 0.5 + oa.x) * TILE * sc, y1 = oy + (pt.ty - 1 + oa.y) * TILE * scY, x2 = ox + (pt.to.tx + 0.5 + ob.x) * TILE * sc, y2 = oy + (pt.to.ty - 1 + ob.y) * TILE * scY;
       for (const [x, y] of [[x1, y1], [x2, y2]]) { g.fillStyle = '#f4ead6'; g.fillRect(x - 2, y - 4, 4, 7); }
+      // the few doors whose two areas can't sit side by side (the city loops round) say where they go instead of a line
+      { const A = { x: RX(ra), y: RY(ra), w: ra.w, h: ra.h }, B = { x: RX(rb), y: RY(rb), w: rb.w, h: rb.h };
+        const tch = ((A.x + A.w === B.x || B.x + B.w === A.x) && Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y) > 0) || ((A.y + A.h === B.y || B.y + B.h === A.y) && Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x) > 0);
+        if (!tch) { g.font = '700 8.5px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(244,234,214,0.7)'; for (const [x, y, r1] of [[x1, y1, rb], [x2, y2, ra]]) label('to ' + r1.name.replace(/^Metro: /, '').split(' (')[0], x, y - 7, 'center'); g.textAlign = 'left'; } }
     }
     // extract points you have already found
     for (const e of R.exits || [R.exit]) {
       if (!shown((w.roomAt((e.gx + 0.5) * TILE, (e.gy + 0.5) * TILE) || {}).id)) continue;
-      const x = ox + (e.gx + e.w / 2) * TILE * sc, yb = oy + (e.gy + e.h) * TILE * scY - 14;
+      const eO = offP((e.gx + e.w / 2) * TILE, (e.gy + e.h - 0.5) * TILE), x = ox + (e.gx + e.w / 2 + eO.x) * TILE * sc, yb = oy + (e.gy + e.h + eO.y) * TILE * scY - 14;
       // v2.24: a bold exit badge instead of a word, so two extracts side by side never print over each other
       const col = R.exitOpen || R.free ? '#5dff7a' : 'rgba(244,234,214,0.45)', cy = yb + 4;
       if (R.exitOpen || R.free) { g.fillStyle = 'rgba(93,255,122,0.16)'; g.beginPath(); g.arc(x, cy, 11 + Math.sin(t * 4) * 1.5, 0, 7); g.fill(); }
@@ -3141,43 +3346,43 @@ export class Renderer {
       g.fillStyle = '#07080b'; g.beginPath(); g.moveTo(x - 4, cy - 1.5); g.lineTo(x + 1, cy - 1.5); g.lineTo(x + 1, cy - 4.5); g.lineTo(x + 5, cy); g.lineTo(x + 1, cy + 4.5); g.lineTo(x + 1, cy + 1.5); g.lineTo(x - 4, cy + 1.5); g.closePath(); g.fill();
     }
     // v2.15: camps and hiding spots you have seen
-    if (R.vault && R.seenVault) { const x = ox + R.vault.x * sc, y = oy + R.vault.y * scY - 6; g.fillStyle = R.vault.open ? '#5dff7a' : '#ffc83d'; g.strokeStyle = '#07080b'; g.lineWidth = 1.5; g.fillRect(x - 6, y - 6, 12, 12); g.strokeRect(x - 6, y - 6, 12, 12); g.fillStyle = '#07080b'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); }
-    if (R.tags && R.seenTag) { const got = (this.sv && this.sv.tags) || []; for (const T of R.tags) if (R.seenTag[T.id] || got.includes(T.id)) this.mapTag(g, ox + T.x * sc, oy + T.y * scY, got.includes(T.id)); }
-    for (const c of R.camps || []) if (R.seenCamp && R.seenCamp[c.id]) this.mapCamp(g, ox + c.x * sc, oy + c.y * scY - 6, c.open);
-    for (const c of R.closets || []) if (R.seenHide && R.seenHide[c.id]) this.mapHide(g, ox + c.x * sc, oy + c.y * scY - 5, zone || V.z > 1.5 ? 1 : 0.7);
+    if (R.vault && R.seenVault) { const x = SX(R.vault.x, R.vault.y - 10), y = SY(R.vault.x, R.vault.y - 10) + 10 * scY - 6; g.fillStyle = R.vault.open ? '#5dff7a' : '#ffc83d'; g.strokeStyle = '#07080b'; g.lineWidth = 1.5; g.fillRect(x - 6, y - 6, 12, 12); g.strokeRect(x - 6, y - 6, 12, 12); g.fillStyle = '#07080b'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); }
+    if (R.tags && R.seenTag) { const got = (this.sv && this.sv.tags) || []; for (const T of R.tags) if (R.seenTag[T.id] || got.includes(T.id)) this.mapTag(g, SX(T.x, T.y), SY(T.x, T.y), got.includes(T.id)); }
+    for (const c of R.camps || []) if (R.seenCamp && R.seenCamp[c.id]) this.mapCamp(g, SX(c.x, c.y - 10), SY(c.x, c.y - 10) + 10 * scY - 6, c.open);
+    for (const c of R.closets || []) if (R.seenHide && R.seenHide[c.id]) this.mapHide(g, SX(c.x, c.y - 10), SY(c.x, c.y - 10) + 10 * scY - 5, zone || V.z > 1.5 ? 1 : 0.7);
     // v2.15: repair spots in rooms you have seen, and parts you have spotted
     if (!R.free) {
       for (const sl of Object.values(R.slots)) {
         if (!shown((w.roomAt((sl.gx + 0.5) * TILE, (sl.gy + 0.5) * TILE) || {}).id)) continue;
-        const x = ox + (sl.gx + sl.w / 2) * TILE * sc, y = oy + sl.gy * TILE * scY - 4, done = sl.filled.length >= sl.needs.length;
+        const sO = offP((sl.gx + sl.w / 2) * TILE, (sl.gy + 0.5) * TILE), x = ox + (sl.gx + sl.w / 2 + sO.x) * TILE * sc, y = oy + (sl.gy + sO.y) * TILE * scY - 4, done = sl.filled.length >= sl.needs.length;
         g.fillStyle = done ? '#5dff7a' : '#ffc83d'; g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y - 4); g.lineTo(x + 4, y + 4); g.lineTo(x - 4, y + 4); g.closePath(); g.fill();
         g.font = '700 9px PopT'; g.fillStyle = done ? '#5dff7a' : '#ffe08a'; label(sl.label, x, y - 8, 'center');
       }
       for (const it of R.items) {
         if (it.carrier || !(R.seenIt && R.seenIt[it.id])) continue;
-        const x = ox + it.x * sc, y = oy + it.y * scY - 3, pulse = 3 + Math.sin(t * 5) * 0.8;
+        const x = SX(it.x, it.y - 10), y = SY(it.x, it.y - 10) + 10 * scY - 3, pulse = 3 + Math.sin(t * 5) * 0.8;
         g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(x, y, pulse, 0, 7); g.fill();
         g.font = '600 8.5px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,224,138,0.9)'; g.fillText(ITEMS[it.kind] ? ITEMS[it.kind].name : '', x, y - 7); g.textAlign = 'left';
       }
     }
     // v2.24: your markers, numbered (they also show in the world and clear when you get there)
     for (const mk of R.marks || []) {
-      const x = ox + mk.x * sc, y = oy + mk.y * scY, bob = Math.sin(t * 3 + mk.n) * 1.5, mine = (mk.pid ?? m.pid) === m.pid;
+      const x = SX(mk.x, mk.y), y = SY(mk.x, mk.y), bob = Math.sin(t * 3 + mk.n) * 1.5, mine = (mk.pid ?? m.pid) === m.pid;
       g.fillStyle = mine ? 'rgba(255,111,181,0.2)' : 'rgba(127,227,255,0.2)'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill();
       this.mapPin(g, x, y + bob, mk.n, 1, mine ? '#ff6fb5' : '#7fe3ff');
     }
     // v2.26: the supply drop shows on the map wherever it is, explored or not
-    if (R.sdrop && !(R.sdrop.landed && R.caches[R.sdrop.cid] && R.caches[R.sdrop.cid].open)) { const x = ox + R.sdrop.x * sc, y = oy + R.sdrop.y * scY - 6, pul = 10 + Math.sin(t * 4) * 2; g.fillStyle = 'rgba(255,90,58,0.2)'; g.beginPath(); g.arc(x, y, pul, 0, 7); g.fill(); g.fillStyle = '#ff5a3a'; g.strokeStyle = '#07080b'; g.lineWidth = 1.5; g.fillRect(x - 5, y - 4, 10, 8); g.strokeRect(x - 5, y - 4, 10, 8); g.beginPath(); g.moveTo(x - 7, y - 7); g.quadraticCurveTo(x, y - 15, x + 7, y - 7); g.stroke(); g.font = '700 9px PopT'; g.fillStyle = '#ff9b85'; label('SUPPLY DROP', x, y - 14, 'center'); }
+    if (R.sdrop && !(R.sdrop.landed && R.caches[R.sdrop.cid] && R.caches[R.sdrop.cid].open)) { const x = SX(R.sdrop.x, R.sdrop.y - 10), y = SY(R.sdrop.x, R.sdrop.y - 10) + 10 * scY - 6, pul = 10 + Math.sin(t * 4) * 2; g.fillStyle = 'rgba(255,90,58,0.2)'; g.beginPath(); g.arc(x, y, pul, 0, 7); g.fill(); g.fillStyle = '#ff5a3a'; g.strokeStyle = '#07080b'; g.lineWidth = 1.5; g.fillRect(x - 5, y - 4, 10, 8); g.strokeRect(x - 5, y - 4, 10, 8); g.beginPath(); g.moveTo(x - 7, y - 7); g.quadraticCurveTo(x, y - 15, x + 7, y - 7); g.stroke(); g.font = '700 9px PopT'; g.fillStyle = '#ff9b85'; label('SUPPLY DROP', x, y - 14, 'center'); }
     // v2.26: pings from you and your team show on the map too
-    for (const pg of game.pings || []) { const x = ox + pg.x * sc, y = oy + pg.y * scY, k = (pg.t * 1.5) % 1; g.strokeStyle = `rgba(255,236,140,${1 - k})`; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 4 + k * 14, 0, 7); g.stroke(); }
+    for (const pg of game.pings || []) { const x = SX(pg.x, pg.y), y = SY(pg.x, pg.y), k = (pg.t * 1.5) % 1; g.strokeStyle = `rgba(255,236,140,${1 - k})`; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 4 + k * 14, 0, 7); g.stroke(); }
     // squad and you
     for (const p of game.players.values()) if (p.seen && !p.dib && p.rm === 'round' && !p.out && (!zone || shown((w.roomAt(p.rx + p.w / 2, p.ry + p.h / 2) || {}).id))) {
-      const x = ox + (p.rx + p.w / 2) * sc, y = oy + (p.ry + p.h / 2) * scY;
+      const x = SX(p.rx + p.w / 2, p.ry + p.h / 2), y = SY(p.rx + p.w / 2, p.ry + p.h / 2);
       g.fillStyle = '#7fe3ff'; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 5, y); g.lineTo(x, y + 5); g.lineTo(x - 5, y); g.closePath(); g.fill();
     }
-    const b = m.body, px = ox + (b.x + b.w / 2) * sc, pyy = oy + (b.y + b.h / 2) * scY, f = b.facing || 1, ring = (t * 1.2) % 1;
+    const b = m.body, px = SX(b.x + b.w / 2, b.y + b.h / 2), pyy = SY(b.x + b.w / 2, b.y + b.h / 2), f = b.facing || 1, ring = (t * 1.2) % 1;
     g.strokeStyle = `rgba(255,157,61,${1 - ring})`; g.lineWidth = 1.5; g.beginPath(); g.arc(px, pyy, 6 + ring * 18, 0, 7); g.stroke();
-    g.strokeStyle = 'rgba(255,157,61,0.25)'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, ay); g.lineTo(px, ay + ah); g.moveTo(ax, pyy); g.lineTo(ax + aw, pyy); g.stroke();
+    // v2.33: no long lines across the map through you (fimi): just the marker
     g.fillStyle = '#ff9d3d'; g.beginPath(); g.moveTo(px + 8 * f, pyy); g.lineTo(px - 5 * f, pyy - 6); g.lineTo(px - 2 * f, pyy); g.lineTo(px - 5 * f, pyy + 6); g.closePath(); g.fill();
     g.restore();
     // top strip
@@ -3229,6 +3434,8 @@ export class Renderer {
   // ------------------------------------------------------------ chapter intro card
   drawIntro(g, game) {
     const R = game.R, k = R.introT;
+    // v2.33: work out the Tab map's layout while the chapter card is up, so opening the map never stalls
+    if (game.world && !game.world._mapLay && k < 3.6) this.mapLayout(game.world);
     const el = 4.2 - k;
     const a = k > 3.9 ? el / 0.3 : k < 0.5 ? k / 0.5 : 1;
     const sc = el < 0.35 ? 1.12 - el * 0.34 : 1;

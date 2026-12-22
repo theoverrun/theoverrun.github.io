@@ -27,7 +27,7 @@ export const LINES = {
   'enf.chase': ['I see you!', 'You cannot hide from me.', 'Run all you like.', 'Every step you take, I take two.', 'Come here, little one.', 'The Tower wants you back.', 'Stop running. It only makes me cross.'],
   // prisoners
   'pris.beg': ['Please, help us!', 'Hey! Over here! Get us out!', 'Please, they took the key. One of the guards has it.', "Don't leave us here!", 'Is someone there? Help!', 'Please, I have a family.',
-    'The guard with the key went that way!', 'Psst! Over here! Quietly!', 'We have been in here for days.', 'Are you with the resistance? Please say yes.', 'I can hear the drones coming. Hurry!'],
+    'One of the guards has the key. Search them when they are down!', 'Psst! Over here! Quietly!', 'We have been in here for days.', 'Are you with the resistance? Please say yes.', 'I can hear the drones coming. Hurry!'],
   'pris.freed': ['You came for us? Thank you! We will wait by the exit.', 'Finally! I will head for the way out and keep my head down.', 'I owe you one. See you at the exit.', 'Free! I can feel my legs again!',
     'I knew someone would come. I will be at the exit.', 'Thank you, thank you. I am going, I am going.', 'Remind me to bake you something.', 'Let us get out of here before they come back.'],
   'pris.left': ['Wow. Thanks for nothing.', "Seriously? You're just leaving?", 'Great. Some hero you are.', "Fine! Go! We'll rot in here.", 'You suck, you know that?', 'Come back! Please?', 'I will remember your face.'],

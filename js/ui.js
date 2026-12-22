@@ -13,6 +13,7 @@ import { drawRun, drawTitleScene, playCutscene, SCENE_NAMES, SCENES } from './cu
 import { DECOR, drawDecor } from './decor.js';
 import { onlineCount } from './presence.js';
 import { DEALERS, DECOR_DEALER, dealerById, dealerStock, restockIn } from './dealers.js';
+import { campDiscount } from './game.js';
 const SCENE_HAS = (k) => SCENES.includes(k);
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -660,6 +661,7 @@ export class UI {
       box.appendChild(el('div', { class: 'reward' }, a ? [el('b', { text: `New ability: ${a.name}` }), el('span', { text: `${a.desc} (${a.keys})` })] : [el('b', { text: 'New weapon: Cork Pop Gun' }), el('span', { text: 'Shoot with H or U, or right click. Stuns drones and the Enforcer.' })]));
     }
     if (r.savedP) box.appendChild(el('div', { class: 'reward dealer', style: '--rc:#a8ff8f' }, [el('b', { text: r.savedP === 1 ? 'Rescued: 1 prisoner' : `Rescued: ${r.savedP} prisoners` }), el('span', { text: 'They live in your HQ now. Say hi next time you are there.' })]));
+    if (r.campNew) box.appendChild(el('div', { class: 'reward dealer', style: '--rc:#7fe3ff' }, [el('b', { text: 'Your camp worked while you were out' }), el('span', { text: [r.campNew.sc ? `${r.campNew.sc} scrap` : '', r.campNew.got ? `${r.campNew.got} piece${r.campNew.got > 1 ? 's' : ''} of gear` : ''].filter(Boolean).join(' and ') + ' waiting on the camp board' })]));
     if (r.dealer) { const d = dealerById(r.dealer); if (d) box.appendChild(el('div', { class: 'reward dealer', style: `--rc:${d.col}` }, [el('b', { text: `Rescued: ${d.name}, ${d.role}` }), el('span', { text: d.id === 'decor' ? `${d.name} has opened a stall on Trader Row. Buy decorations for your HQ there.` : `${d.name} has opened a stall on Trader Row in your HQ. Trade scrap for ${d.short.toLowerCase()} there.` })])); }
     if (r.joined) box.appendChild(el('div', { class: 'reward dealer', style: `--rc:${r.joined === 'stan' ? '#e8a23a' : '#c77fe0'}` }, [el('b', { text: r.joined === 'stan' ? 'Stan joined your team' : 'Chloe joined your team' }), el('span', { text: r.joined === 'stan' ? 'He comes with you on raids now, and you can play as him in the Wardrobe.' : 'She comes with you on raids now, and you can play as her in the Wardrobe.' })]));
     else if (r.friendLost) box.appendChild(el('p', { class: 'hint', text: `${r.friendLost === 'stan' ? 'Stan' : 'Chloe'} didn't make it out with you, so ${r.friendLost === 'stan' ? 'he is' : 'she is'} back in hiding. Find ${r.friendLost === 'stan' ? 'him' : 'her'} again in this chapter and get out together.` }));
@@ -1061,7 +1063,8 @@ export class UI {
         return;
       }
       grid.classList.remove('empty');
-      const stock = dealerStock(cur);
+      // v2.33: tinkerers at your camp get you a discount
+      const disc = campDiscount(sv), stock = dealerStock(cur).map((q) => ({ ...q, price: Math.max(1, Math.round(q.price * (1 - disc))) }));
       stock.forEach(({ slot, it, price, rar }, i) => {
         const owned = kitOwned(sv, slot, it.id);
         const ic = el('canvas', { width: '96', height: '96', class: 'invic' });
@@ -1168,7 +1171,7 @@ export class UI {
     box.dataset.soft = '1';
     const rows = [
       ['Move', 'A / D or arrow keys'], ['Jump', 'W, Space, Up or Z'], ['Crouch and sneak (harder to spot, gets you under high lasers)', 'Hold S or Down'], ['Swing your weapon (hold to charge some)', 'J, X or left click'], ['Fire your sidearm', 'H, U or right click'],
-      ['Gadget', 'G or K'], ['Throw scrap as a lure (costs 10)', 'T or O'], ['Use, pick up, hide or talk (hold to search)', 'E or Enter'], ['Pick a reply when talking', '1 to 3'], ['Drop item', 'Q'], ['Hotbar slots', '1 to 5'], ['Inventory', 'M'], ['Map (press again to zoom in on your area)', 'Tab'], ['Emotes and callouts', 'B'], ['Ping what is ahead (team sees it)', 'V or N'], ['Map: zoom, drag, mark', 'Scroll, drag, click'], ['Pause', 'Esc or P'],
+      ['Gadget', 'G or K'], ['Throw scrap as a lure (costs 10). Hold to throw further, Hit to put it away', 'T or O (hold)'], ['Use, pick up, hide or talk (hold to search)', 'E or Enter'], ['Pick a reply when talking', '1 to 3'], ['Drop item', 'Q'], ['Hotbar slots', '1 to 5'], ['Inventory', 'M'], ['Map (press again to zoom in on your area)', 'Tab'], ['Emotes and callouts', 'B'], ['Ping what is ahead (team sees it)', 'V or N'], ['Map: zoom, drag, mark', 'Scroll, drag, click'], ['Pause', 'Esc or P'],
     ];
     for (const a of Object.values(ABILITIES)) rows.push([a.verb + ' (unlock)', a.keys]);
     box.appendChild(el('table', { class: 'keys' }, rows.map(([a, k]) => el('tr', {}, [el('td', { text: a }), el('td', { text: k })]))));
