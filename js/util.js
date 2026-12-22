@@ -48,6 +48,30 @@ export function randomCode(len = 5) {
 }
 
 const BAD = ['fuck', 'shit', 'bitch', 'cunt', 'dick', 'nigg', 'fag', 'slut', 'whore', 'porn', 'sex', 'rape', 'nazi', 'penis', 'vagina', 'cock', 'pussy', 'retard', 'asshole', 'kys'];
+// v2.37: online play needs a name of your own. It is checked here, on your device, and again by the host.
+// these are blocked anywhere in a name
+const BAD_IN = ['dumbass', 'jackass', 'bastard', 'hitler', 'horny', 'naked', 'boobs', 'jizz', 'stfu', 'gtfo'];
+// these only when they are the whole name, maybe with numbers after (so Shellfish, Skillz and Diego are fine)
+const BAD_IS = ['damn', 'hell', 'crap', 'piss', 'tits', 'boob', 'anal', 'cum', 'nude', 'kill', 'killer', 'die', 'isis', 'kkk', 'drug', 'drugs', 'weed', 'coke', 'wtf', 'idiot', 'loser', 'ugly', 'stupid', 'dumb', 'hate', 'butt', 'poop', 'pee'];
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g' };
+export function nameProblem(raw) {
+  const n = String(raw == null ? '' : raw).trim();
+  if (n.length < 2 || n.length > 14) return 'Use 2 to 14 letters or numbers.';
+  if (!/^[A-Za-z0-9]+$/.test(n)) return 'Use letters and numbers only, with no spaces.';
+  if (/^survivor[0-9]*$/i.test(n) || /^player[0-9]*$/i.test(n) || /^guest[0-9]*$/i.test(n)) return 'Pick a name of your own.';
+  const low = n.toLowerCase(), flat = low.replace(/[0-9]/g, (d) => LEET[d] || '');
+  const squeeze = (x) => x.replace(/(.)\1+/g, '$1');
+  const bare = low.replace(/[0-9]+$/, '');
+  if ([low, flat, squeeze(flat)].some((x) => BAD.some((w) => x.includes(w)) || BAD_IN.some((w) => x.includes(w))) || BAD_IS.includes(bare) || BAD_IS.includes(flat) || BAD_IS.includes(squeeze(flat))) return 'That name is not allowed. Pick another.';
+  return '';
+}
+// the host tells two players with the same name apart by adding a number: Sam, Sam2, Sam3
+export function uniqueName(n, taken) {
+  const low = new Set([...taken].map((x) => String(x).toLowerCase()));
+  if (!low.has(n.toLowerCase())) return n;
+  for (let i = 2; i < 99; i++) { const c = n.slice(0, 14 - String(i).length) + i; if (!low.has(c.toLowerCase())) return c; }
+  return n.slice(0, 12) + '99';
+}
 export function cleanName(name) {
   let n = String(name || '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 14);
   const low = n.toLowerCase().replace(/[^a-z]/g, '');

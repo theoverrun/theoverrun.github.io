@@ -263,7 +263,7 @@ export class Renderer {
     this.drawDebris(lg, game);
     this.drawHurtFx(lg);
     // v2.24: your map markers stand in the world as tall light pins
-    if (game.R && game.R.marks) for (const mk of game.R.marks) { const mine = (mk.pid ?? game.me.pid) === game.me.pid, mc = mine ? '#ff6fb5' : '#7fe3ff'; const gy = game.world.groundBelow ? game.world.groundBelow(mk.x, mk.y - 8) : null, yb = gy != null && gy - mk.y < 6 * TILE ? gy : mk.y; this.later.push((gg) => { gg.fillStyle = mine ? 'rgba(255,111,181,0.16)' : 'rgba(127,227,255,0.16)'; gg.fillRect(mk.x - 1.5, yb - 90, 3, 90); this.mapPin(gg, mk.x, yb - 60 + Math.sin(t * 3 + mk.n) * 3, mk.n, 1.3, mc); }); }
+    if (game.R && game.R.marks) for (const mk of game.R.marks) { if (game.muted && game.muted.has(mk.pid)) continue; const mine = (mk.pid ?? game.me.pid) === game.me.pid, mc = mine ? '#ff6fb5' : '#7fe3ff'; const gy = game.world.groundBelow ? game.world.groundBelow(mk.x, mk.y - 8) : null, yb = gy != null && gy - mk.y < 6 * TILE ? gy : mk.y; this.later.push((gg) => { gg.fillStyle = mine ? 'rgba(255,111,181,0.16)' : 'rgba(127,227,255,0.16)'; gg.fillRect(mk.x - 1.5, yb - 90, 3, 90); this.mapPin(gg, mk.x, yb - 60 + Math.sin(t * 3 + mk.n) * 3, mk.n, 1.3, mc); }); }
     // v2.26: pings: a ring on the spot and a small tag saying what it is, for a few seconds
     for (const pg of game.pings || []) { const a = Math.max(0, Math.min(1, (5 - pg.t) / 1)), k = (pg.t * 1.4) % 1, who = pg.pid === game.me.pid ? 'You' : ((game.players.get(pg.pid) || {}).name || 'Team'), lab = { soldier: 'Soldier', drone: 'Drone', loot: 'Loot', item: 'Part', exit: 'Exit', here: 'Here' }[pg.kind] || 'Here';
       this.later.push((gg) => { gg.save(); gg.globalAlpha = a; gg.strokeStyle = '#ffec8c'; gg.lineWidth = 2; gg.beginPath(); gg.ellipse(pg.x, pg.y, 10 + k * 26, (10 + k * 26) * 0.45, 0, 0, 7); gg.globalAlpha = a * (1 - k); gg.stroke(); gg.globalAlpha = a;
@@ -795,6 +795,7 @@ export class Renderer {
     // v2.9: the captive dealer, tied to a post, then following whoever cut the ropes
     if (R.dealer && !(R.dealer.have && !R.dealer.freed)) this.drawDealer(g, R.dealer, t, inView);
     this._me = game.me; if (R.camps) for (const c of R.camps) this.drawCamp(g, c, t, inView);
+    if (R.outposts) for (const o of R.outposts) this.drawOutpost(g, o, t, inView);
     if (R.packer && !R.packer.gone && inView(R.packer.x, R.packer.y)) this.drawPacker(g, R.packer, t);
     // v2.13: gear you dropped, with a glow in its rarity colour
     if (R.drops) for (const d of R.drops) {
@@ -1388,6 +1389,30 @@ export class Renderer {
   }
 
   // v2.13: a Korp prisoner camp: a barred cage with people inside, a small fire and supply crates
+  // v2.37: a Korp outpost in the online city: a supply drop under a banner, with how many guards are down
+  drawOutpost(g, o, t, inView) {
+    if (!inView(o.x, o.y)) return;
+    const x = o.x, fy = o.y;
+    g.save();
+    g.fillStyle = 'rgba(0,0,0,0.38)'; g.beginPath(); g.ellipse(x, fy, 60, 6, 0, 0, 7); g.fill();
+    // sandbag wall either side
+    for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) { g.fillStyle = k % 2 ? '#6b6252' : '#5e5646'; A.roundRect(g, x + sx * (70 + k * 2) - 14, fy - 12 - k * 10, 28, 12, 5); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 1.5; g.stroke(); }
+    // the drop: a big Korp crate
+    const op = o.taken;
+    A.inkRect(g, x - 22, fy - 34, 44, 34, op ? '#4a5a3a' : '#3d4148', 2, 3);
+    g.fillStyle = op ? '#7fbf5a' : '#e8233a'; g.fillRect(x - 22, fy - 22, 44, 4);
+    if (!op) corpMark(g, x, fy - 9, 5);
+    // banner pole and flag
+    A.inkRect(g, x - 3, fy - 108, 4, 74, '#2c3036', 1.5, 1);
+    const wv = Math.sin(t * 2.2 + o.id) * 2;
+    g.fillStyle = op ? '#4f8a3a' : '#8f1f1a'; g.beginPath(); g.moveTo(x + 1, fy - 106); g.lineTo(x + 34, fy - 103 + wv); g.lineTo(x + 32, fy - 80 + wv); g.lineTo(x + 1, fy - 83); g.closePath(); g.fill();
+    // guards down, as five pips over the crate
+    const n = o.taken ? 5 : (o.down | 0);
+    for (let k = 0; k < 5; k++) { g.fillStyle = k < n ? '#5dff7a' : 'rgba(244,234,214,0.28)'; g.fillRect(x - 24 + k * 10, fy - 46, 7, 5); }
+    g.font = '700 11px Cond'; g.textAlign = 'center'; g.fillStyle = op ? '#a8ff8f' : 'rgba(244,234,214,0.85)';
+    g.fillText(op ? 'Outpost taken' : 'Korp outpost', x, fy - 54);
+    g.textAlign = 'left'; g.restore();
+  }
   drawCamp(g, c, t, inView) {
     if (inView(c.x, c.y)) {
       const x = c.x, fy = c.y;
@@ -2316,7 +2341,7 @@ export class Renderer {
     }
     this.drawCaption(g, game);
     // v2.24: markers off screen get a small arrow at the edge pointing the way
-    if (game.R && game.R.marks && !game.mapOpen) for (const mk of game.R.marks) {
+    if (game.R && game.R.marks && !game.mapOpen) for (const mk of game.R.marks) { if (game.muted && game.muted.has(mk.pid)) continue;
       const sx = (mk.x - game.cam.x) * ZOOM, sy = (mk.y - 30 - game.cam.y) * ZOOM;
       if (sx > 0 && sx < VW && sy > 0 && sy < VH) continue;
       const cx = Math.max(28, Math.min(VW - 28, sx)), cy = Math.max(sx > VW - 300 ? 150 : 90, Math.min(VH - 100, sy)), a = Math.atan2(sy - cy, sx - cx);
@@ -2827,18 +2852,18 @@ export class Renderer {
 
   drawFreePanel(g, game) {
     const sv = this.sv, L = sv.level || 1, need = xpNeed(L), xp = sv.xp || 0, R = game.R;
-    const jobs = R.jobs || [], w = 272, hFull = 112 + (jobs.length ? 22 + jobs.length * 17 : 0) + (R.tags ? 17 : 0) + (R.bountyId != null ? 17 : 0) + (R.vault ? 17 : 0), x0 = this.touch ? VW - w - 14 : 14; // v2.36: top left, like the chapter goals
+    const jobs = R.jobs || [], w = 272, hFull = 112 + (jobs.length ? 22 + jobs.length * 17 : 0) + (R.tags ? 17 : 0) + (R.bountyId != null ? 17 : 0) + (R.vault ? 17 : 0) + (R.outposts && R.outposts.length ? 17 : 0), x0 = this.touch ? VW - w - 14 : 14; // v2.36: top left, like the chapter goals
     // v2.30: the full list shows for the first seconds of a raid and for a few seconds after anything on it changes,
     // then folds to one summary line so it covers less of the street (the Tab map always has the full list)
     const H = this.hud || (this.hud = {}), nTag = ((sv && sv.tags) || []).length;
-    const sig = jobs.map((J) => (J.have | 0) + (J.done ? 'd' : '')).join(',') + '|' + (R.bountyDone ? 1 : 0) + (R.vault && R.vault.open ? 1 : 0) + '|' + nTag + '|' + (sv.found || []).length + '|' + L;
+    const sig = jobs.map((J) => (J.have | 0) + (J.done ? 'd' : '')).join(',') + '|' + (R.bountyDone ? 1 : 0) + (R.vault && R.vault.open ? 1 : 0) + '|' + nTag + '|' + (sv.found || []).length + '|' + L + '|' + (R.opTaken | 0);
     if (H.frRaid !== R) { H.frRaid = R; H.frSig = sig; H.frUntil = this.t + 14; H.frH = hFull; }
     if (sig !== H.frSig) { H.frSig = sig; H.frUntil = this.t + 7; }
     const full = this.t < H.frUntil, hSmall = 128;
     H.frH += ((full ? hFull : hSmall) - H.frH) * 0.18; if (Math.abs(H.frH - (full ? hFull : hSmall)) < 0.5) H.frH = full ? hFull : hSmall;
     const h = Math.round(H.frH);
     this.card(g, x0, 12, w, h, '#c79bff'); this._objBox = { x: x0, y: 12, w, h };
-    g.font = '700 13px Cond'; g.fillStyle = '#c79bff'; g.fillText('Free Roam', x0 + 18, 33);
+    g.font = '700 13px Cond'; g.fillStyle = '#c79bff'; g.fillText(R.cfg && R.cfg.city ? `Online city · ${game.roster.size} of 8` : 'Free Roam', x0 + 18, 33);
     g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.textAlign = 'right'; g.fillText(`LEVEL ${L}`, x0 + w - 14, 34); g.textAlign = 'left';
     const bx = x0 + 18, by = 46, bw = w - 36;
     g.fillStyle = 'rgba(255,240,207,0.1)'; A.roundRect(g, bx, by, bw, 9, 4); g.fill();
@@ -2854,6 +2879,7 @@ export class Renderer {
         if (jobs.length) bits.push(`Jobs ${done}/${jobs.length}`);
         if (R.bountyId != null) bits.push(R.bountyDone ? '✓ Bounty' : '★ Bounty');
         if (R.vault) bits.push(R.vault.open ? '✓ Vault' : '◆ Vault');
+        if (R.outposts && R.outposts.length) bits.push(`Outposts ${R.opTaken | 0}/${R.outposts.length}`);
         if (R.tags) bits.push(`Posters ${nTag}/${R.tags.length}`);
         g.font = '600 11px PopT'; g.fillStyle = '#ffd97a'; g.fillText(fitTxt(g, bits.join('  ·  '), bw), bx, by + 78);
       }
@@ -2869,6 +2895,7 @@ export class Renderer {
     g.font = '600 11px PopT';
     if (R.bountyId != null) { g.fillStyle = R.bountyDone ? '#5dff7a' : '#ffd97a'; g.fillText(R.bountyDone ? '✓ Korp Captain knocked out' : fitTxt(g, R.bountyRoom ? `★ Bounty: Korp Captain, near ${R.bountyRoom}` : '★ Bounty: knock out the Korp Captain', bw), bx, yy); yy += 17; }
     if (R.vault) { g.fillStyle = R.vault.open ? '#5dff7a' : '#ffd97a'; g.fillText(R.vault.open ? '✓ Korp vault opened' : fitTxt(g, `◆ Twin-lock vault in ${R.vault.name || 'the city'}`, bw), bx, yy); yy += 17; }
+    if (R.outposts && R.outposts.length) { const n = R.opTaken | 0, all = n >= R.outposts.length; g.fillStyle = all ? '#5dff7a' : '#ffd97a'; g.fillText(fitTxt(g, all ? '✓ Every Korp outpost taken' : `▲ Outposts ${n}/${R.outposts.length}: knock out 5 guards at once`, bw), bx, yy); yy += 17; }
     if (R.tags) { const n = ((this.sv && this.sv.tags) || []).length; g.fillStyle = n >= R.tags.length ? '#5dff7a' : '#ff8aa0'; g.fillText(`Korp posters tagged ${n}/${R.tags.length}`, bx, yy); }
   }
 
@@ -3214,6 +3241,7 @@ export class Renderer {
     else if (R.free) { for (const J of R.jobs || []) { const d = JOBS_REF.find((q) => q.id === J.id); if (d) lines.push([`${d.text} (${J.have | 0}/${J.need})`, !!J.done]); } if (!(R.jobs || []).length) lines.push(['Search chests and Korp caches', false]); lines.push(['Extract at any metro cart', false]); }
     else if (R.exitOpen) lines.push([R.ch.exit.label, false]);
     else { for (const s2 of Object.values(R.slots)) for (const n of s2.needs) lines.push([ITEMS[n].name + ' to ' + s2.label, s2.filled.includes(n)]); }
+    if (R.outposts && R.outposts.length && !m.isDiboy) lines.push([`Take the Korp outposts (${R.opTaken | 0}/${R.outposts.length})`, (R.opTaken | 0) >= R.outposts.length]);
     g.font = '600 12.5px PopT'; py += 6;
     for (const [txt, ok] of lines.slice(0, 5)) {
       g.fillStyle = ok ? '#5dff7a' : 'rgba(244,234,214,0.3)'; g.fillRect(20, py - 8, 6, 6);
@@ -3223,7 +3251,7 @@ export class Renderer {
     }
     // legend
     // v2.15: a fuller key, two columns
-    let ly = VH - (R.free ? 136 : 122), lx0 = 0;
+    let ly = VH - (R.free ? (R.outposts && R.outposts.length ? 154 : 136) : 122), lx0 = 0;
     g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(20, ly - 16, PW - 40, 1);
     let li = 0;
     const leg = (sw, label) => { const cx = li % 2 ? 128 : 20, yy = ly + Math.floor(li / 2) * 18; sw(cx + 8, yy - 4); g.font = '700 10.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.7)'; g.fillText(label, cx + 22, yy); li++; };
@@ -3240,6 +3268,7 @@ export class Renderer {
     if (R.free) leg((x, y) => { g.fillStyle = '#ff5a3a'; g.fillRect(x - 5, y - 3, 10, 7); }, 'SUPPLY DROP');
     if (R.free && R.tags) leg((x, y) => { this.mapTag(g, x, y, false); }, 'KORP POSTER');
     if (R.free && R.vault) leg((x, y) => { g.fillStyle = '#ffc83d'; g.fillRect(x - 5, y - 5, 10, 10); }, 'VAULT');
+    if (R.outposts && R.outposts.length) leg((x, y) => { g.fillStyle = '#ffd97a'; g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6, y + 4); g.lineTo(x - 6, y + 4); g.closePath(); g.fill(); }, 'OUTPOST');
     void lx0;
     // map area with a survey grid and coordinates
     const ax = PW + 34, ay = 46, aw = VW - ax - 24, ah = VH - ay - 40;
@@ -3388,6 +3417,8 @@ export class Renderer {
     if (R.vault && R.seenVault) { const x = SX(R.vault.x, R.vault.y - 10), y = SY(R.vault.x, R.vault.y - 10) + 10 * scY - 6; g.fillStyle = R.vault.open ? '#5dff7a' : '#ffc83d'; g.strokeStyle = '#07080b'; g.lineWidth = 1.5; g.fillRect(x - 6, y - 6, 12, 12); g.strokeRect(x - 6, y - 6, 12, 12); g.fillStyle = '#07080b'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); }
     if (R.tags && R.seenTag) { const got = (this.sv && this.sv.tags) || []; for (const T of R.tags) if (R.seenTag[T.id] || got.includes(T.id)) this.mapTag(g, SX(T.x, T.y), SY(T.x, T.y), got.includes(T.id)); }
     for (const c of R.camps || []) if (R.seenCamp && R.seenCamp[c.id]) this.mapCamp(g, SX(c.x, c.y - 10), SY(c.x, c.y - 10) + 10 * scY - 6, c.open);
+    // v2.37: outposts always show on the map in the online city (so groups can plan)
+    for (const o of R.outposts || []) { const ox = SX(o.x, o.y - 10), oy = SY(o.x, o.y - 10); g.fillStyle = o.taken ? '#5dff7a' : '#ffd97a'; g.beginPath(); g.moveTo(ox, oy - 7); g.lineTo(ox + 7, oy + 5); g.lineTo(ox - 7, oy + 5); g.closePath(); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1.5; g.stroke(); }
     for (const c of R.closets || []) if (R.seenHide && R.seenHide[c.id]) this.mapHide(g, SX(c.x, c.y - 10), SY(c.x, c.y - 10) + 10 * scY - 5, zone || V.z > 1.5 ? 1 : 0.7);
     // v2.15: repair spots in rooms you have seen, and parts you have spotted
     if (!R.free) {
@@ -3405,7 +3436,7 @@ export class Renderer {
       }
     }
     // v2.24: your markers, numbered (they also show in the world and clear when you get there)
-    for (const mk of R.marks || []) {
+    for (const mk of R.marks || []) { if (game.muted && game.muted.has(mk.pid)) continue;
       const x = SX(mk.x, mk.y), y = SY(mk.x, mk.y), bob = Math.sin(t * 3 + mk.n) * 1.5, mine = (mk.pid ?? m.pid) === m.pid;
       g.fillStyle = mine ? 'rgba(255,111,181,0.2)' : 'rgba(127,227,255,0.2)'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill();
       this.mapPin(g, x, y + bob, mk.n, 1, mine ? '#ff6fb5' : '#7fe3ff');

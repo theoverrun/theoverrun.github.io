@@ -3,7 +3,7 @@ import { TILE, PLAYER_W, PLAYER_H, PHYS, MAX_PLAYERS, VERSION, VIEW_W, VIEW_H, Z
 import { World, T_SOLID, T_ONEWAY, T_SPIKE } from './world.js';
 import { makeBody, stepBody, groundCheck, overlapsSolid } from './physics.js';
 import { CHAPTERS, ITEMS, ABILITIES, abilitiesFor, FREE_ROAM, PAGE_SPOT } from './chapters.js';
-import { mulberry32, clamp, dist, aabb, cleanName } from './util.js';
+import { mulberry32, clamp, dist, aabb, cleanName, nameProblem, uniqueName } from './util.js';
 import { sfx, setChase, setMusic } from './audio.js';
 import { save, charDef, storyLook, forfeitRaid, settlePend } from './save.js';
 import { kitOf, kitItem, KIT, rollLoot, rarityOf, SALVAGE, gadgetBase, stashFull, stashCap, stashUsed, STASH_PACK, STASH_PACKS_MAX, bagSize } from './kit.js';
@@ -182,7 +182,7 @@ export class Game {
     net.on('join', (pid) => {
       if (!net.isHost) return;
       if (this.roster.size >= MAX_PLAYERS) { net.sendTo(pid, { t: 'full' }); return; }
-      net.sendTo(pid, { t: 'welcome', scene: this.scene, lobby: this.lobby, ver: VERSION });
+      net.sendTo(pid, { t: 'welcome', scene: this.scene, lobby: this.lobby, ver: VERSION, city: this.lobby && this.lobby.city ? 1 : 0 });
     });
     net.on('leave', (pid) => {
       if (!net.isHost) return;
@@ -197,7 +197,13 @@ export class Game {
       this.broadcastRoster();
       this.toast(`${p ? p.name : 'A player'} left.`);
     });
-    net.on('lost', () => { this.env.ui.lostHost(); });
+    net.on('lost', () => {
+      if (this.cityLeft) return;
+      // v2.37: the city's host left: your raid ends here and you keep what you carry, as if you had extracted
+      const R = this.R;
+      if (R && R.cfg && R.cfg.city && this.scene === 'round' && !R.ended) { R.ended = true; this.cityLeft = true; const res = { players: { [this.me.pid]: { name: this.me.name, esc: !this.me.out, dib: false } }, chapter: 5, mode: 'bot', city: 1, closed: 1, stats: { time: Math.round(R.t || 0), kos: R.kos || 0 } }; R.results = res; this.finishRound(res); return; }
+      this.env.ui.lostHost();
+    });
     net.on('warn', (t) => this.toast(t));
     // the host is a player too
     this.roster.set(this.me.pid, { name: this.me.name, look: this.me.look });
@@ -214,6 +220,7 @@ export class Game {
   }
 
   applyRoster(r) {
+    if (r[this.me.pid] && r[this.me.pid].name) this.me.name = r[this.me.pid].name;
     for (const pid of [...this.players.keys()]) if (!r[pid] && pid !== this.me.pid) this.players.delete(pid);
     for (const pid in r) {
       if (pid === this.me.pid) continue;
@@ -233,9 +240,13 @@ export class Game {
     if (net.isHost) {
       if (m.t === 'hello') {
         if (this.roster.size >= MAX_PLAYERS && !this.roster.has(from)) { net.sendTo(from, { t: 'full' }); return; }
-        this.roster.set(from, { name: cleanName(m.name), look: sanitizeLook(m.look) });
+        // v2.37: the host checks every name too, and tells two players with the same name apart (Sam, Sam2)
+        const why = nameProblem(m.name);
+        if (why) { net.sendTo(from, { t: 'badname', why }); return; }
+        const nm = uniqueName(String(m.name).trim(), [...this.roster].filter(([k]) => k !== from).map(([, v]) => v.name));
+        this.roster.set(from, { name: nm, look: sanitizeLook(m.look) });
         this.broadcastRoster();
-        this.toast(`${cleanName(m.name)} joined!`);
+        this.toast(`${nm} joined!`);
         sfx('emote');
         if (this.R) net.sendTo(from, { t: 'sync', cfg: this.R.cfg, state: this.syncState() });
         else net.sendTo(from, { t: 'lobby', lobby: this.lobby });
@@ -250,6 +261,7 @@ export class Game {
     switch (m.t) {
       case 'welcome': break;
       case 'full': this.env.ui.lobbyFull(); break;
+      case 'badname': this.env.ui.badName && this.env.ui.badName(); break;
       case 'roster': this.applyRoster(m.r); this.hostId = m.host; break;
       case 'lobby': this.lobby = m.lobby; this.env.ui.refreshLobby && this.env.ui.refreshLobby(); break;
       case 'snap': this.applySnap(m); break;
@@ -323,6 +335,8 @@ export class Game {
     // v2.22: Free Roam opens after Chapter 1, so its soldiers and drones get tougher as your campaign goes on (full strength once it is done)
     const tier = this.sv.campaignDone ? 4 : Math.max(1, Math.min(4, (this.sv.chapters | 0) - 1));
     const cfg = { chapter: ch, seed, mode, diboy, players: pids, diff: this.lobby.diff ?? this.sv.diff ?? 1, tier };
+    // v2.37: the online city is Free Roam for players only: no player Enforcer, no Stan, Chloe or rival, outposts to raid together
+    if (this.lobby.city) { cfg.city = 1; cfg.mode = 'bot'; cfg.diboy = null; cfg.chapter = 5; cfg.tier = 4; }
     this.net.broadcast({ t: 'ev', e: { k: 'start', cfg } });
     this.applyEvent({ k: 'start', cfg });
   }
@@ -532,6 +546,16 @@ export class Game {
         R.camps.push({ id, x, y, open: false, keyAt: null, hasKey: false, pris, guards: ng, gseed: Math.floor(crng() * 1e9), heard: 0 });
       }
       if (this.me.isDiboy) R.camps = [];
+      // v2.37: Korp outposts in the online city: five guards round a supply drop. Knock all five out at the same time
+      // (they only stay down for half a minute, so it goes best with friends) and the drop opens for everyone.
+      R.outposts = [];
+      if (cfg.city) for (const q of cands) {
+        if (R.outposts.length >= 3) break;
+        const x = (q.gx + 0.5) * TILE, y = q.gy * TILE;
+        if (R.camps.some((c) => Math.abs(c.x - x) < 18 * TILE && Math.abs(c.y - y) < 6 * TILE) || R.outposts.some((o) => Math.abs(o.x - x) < 30 * TILE && Math.abs(o.y - y) < 8 * TILE)) continue;
+        const rm = w.roomAt(x, y - 20);
+        R.outposts.push({ id: R.outposts.length, x, y, taken: 0, gseed: Math.floor(crng() * 1e9), room: rm ? rm.name : '' });
+      }
     }
     // v2.17: laser tripwires across the floor. Jump over a low beam, crouch under a high one. Break one and an
     // alarm pulls soldiers, drones and the Enforcer to it. They switch back on after a while.
@@ -591,7 +615,7 @@ export class Game {
     const cd = charDef(m.look.char);
     const kit = kitOf(m.look);
     Object.assign(m, {
-      hp: 3 + kit.armor.hp, maxHp: 3 + kit.armor.hp, downed: false, downT: 0, out: late, escaped: false, hidden: null, carry: null, isDiboy: isDib, stun: 0, lifted: null, ext: null,
+      hp: 3 + kit.armor.hp, maxHp: 3 + kit.armor.hp, downed: false, downT: 0, out: late && !cfg.city, escaped: false, hidden: null, carry: null, isDiboy: isDib, stun: 0, lifted: null, ext: null,
       corks: kit.gun.shots + (kit.gun.shots && cd.id === 'sarah' ? 4 : 0), grenades: kit.gadget.start, bits: 3, tossCd: 0, secondWind: this.isSolo(), spectate: null,
       reviveT: 0, invuln: 3, scrapsRound: 0, plateSent: {}, laserSent: {}, swingT: 0, lungeT: 0, parryStreak: 0, pogoChain: 0, lastBulletHit: -9,
     });
@@ -626,7 +650,7 @@ export class Game {
     if (syncState) this.applySync(syncState);
     setMusic('round'); setChase(0);
     this.snapCam();
-    this.env.ui.onScene && this.env.ui.onScene('round', { ch, late, isDib });
+    this.env.ui.onScene && this.env.ui.onScene('round', { ch, late: late && !cfg.city, isDib, city: !!cfg.city });
   }
 
   indexOf(pid) { return [...this.roster.keys()].indexOf(pid); }
@@ -648,6 +672,13 @@ export class Game {
       offs.forEach((o, k) => {
         const gx = c.x + o * TILE - 11; const id = E.grunts.length;
         E.grunts.push({ id, x: gx, y: c.y - 44, w: 22, h: 44, f: o < 0 ? -1 : 1, ko: 0, fireT: 1.5 + k * 0.3, home: gx, aim: 0, rx: 0, ry: 0, type: ch.n >= 2 && k === 3 ? 'shield' : 'rifle', camp: c.id, keyG: k === keyK });
+      });
+    }
+    // v2.37: outpost guards, five to each outpost in the online city
+    for (const o of (this.R && this.R.outposts) || []) {
+      [-5, -2.6, 2.6, 5, 0].forEach((off, k) => {
+        const gx = o.x + off * TILE - 11, id = E.grunts.length;
+        E.grunts.push({ id, x: gx, y: o.y - 44, w: 22, h: 44, f: off < 0 ? -1 : 1, ko: 0, fireT: 1.6 + k * 0.35, home: gx, aim: 0, rx: 0, ry: 0, type: k % 2 ? 'shield' : 'rifle', post: o.id });
       });
     }
     // sentry turrets: bolted to a ceiling near soldier posts and drone beats (chapter 2 on); same spots on every machine
@@ -694,7 +725,7 @@ export class Game {
       pickups: R.pickups.map((p) => p.taken), exitOpen: R.exitOpen, escapeT: R.escapeT, released: R.released, releaseT: R.releaseT,
       caches: (R.caches || []).map((c) => c.open),
       // v2.27: Free Roam jobs, the bounty, the vault, and crates added during the raid (drops, bounty, vault)
-      jobs: R.jobs, bountyDone: R.bountyDone, vaultOpen: R.vault ? R.vault.open : 0, extra: R.caches && R._cache0 != null ? R.caches.slice(R._cache0).map((c) => ({ kind: c.kind, rare: c.rare, x: c.x, y: c.y, sup: c.sup, body: c.body, gid: c.gid, did: c.did })) : null,
+      ops: (R.outposts || []).map((o) => (o.taken ? 1 : 0)), jobs: R.jobs, bountyDone: R.bountyDone, vaultOpen: R.vault ? R.vault.open : 0, extra: R.caches && R._cache0 != null ? R.caches.slice(R._cache0).map((c) => ({ kind: c.kind, rare: c.rare, x: c.x, y: c.y, sup: c.sup, body: c.body, gid: c.gid, did: c.did })) : null,
     };
   }
 
@@ -707,6 +738,7 @@ export class Game {
     s.pickups.forEach((t, i) => { if (R.pickups[i]) R.pickups[i].taken = t; });
     if (s.extra && R.caches && R._cache0 != null) s.extra.forEach((c, i) => { if (!R.caches[R._cache0 + i]) R.caches.push({ id: R._cache0 + i, ...c, open: false }); });
     (s.caches || []).forEach((o, i) => { if (R.caches[i]) R.caches[i].open = o; });
+    if (s.ops && R.outposts) s.ops.forEach((v, i) => { if (v && R.outposts[i]) { R.outposts[i].taken = 1; R.opTaken = (R.opTaken | 0) + 1; } });
     if (s.jobs) R.jobs = s.jobs.map((j) => ({ ...j })); if (s.bountyDone) R.bountyDone = 1; if (s.vaultOpen && R.vault) { R.vault.open = 1; R.vault.openAt = -99; }
     R.exitOpen = s.exitOpen; R.escapeT = s.escapeT; R.released = s.released; R.releaseT = s.releaseT; R.introT = 0; R.started = true;
   }
@@ -718,13 +750,24 @@ export class Game {
       case 'start': this.startRound(e.cfg); break;
       case 'lobby': this.lobby = e.lobby; this.env.ui.refreshLobby && this.env.ui.refreshLobby(); break;
       case 'tohq': this.enterHQ(); break;
-      case 'end': if (R) { R.ended = true; R.results = e.res; this.finishRound(e.res); } break;
+      case 'end': if (R && !R.ended) { R.ended = true; R.results = e.res; this.finishRound(e.res); if (e.res && e.res.city) { this.cityLeft = true; const n = this.net; setTimeout(() => { try { n.close(); } catch (er) { /* gone */ } }, this.net.isHost ? 1200 : 300); } } break;
       case 'emote': this.showEmote(e.pid, e.n); break;
       case 'marks': if (R) R.marks = (e.list || []).slice(0, 48); break;
       // v2.27: Free Roam jobs (shared by everyone in the raid), the bounty captain
       case 'job': if (R && R.jobs && R.jobs[e.i]) R.jobs[e.i].have = e.have; break;
       case 'jobdone': if (R && R.jobs && R.jobs[e.i] && !R.jobs[e.i].done) { const J = R.jobs[e.i], d = JOBS.find((q) => q.id === J.id); J.done = 1; J.have = J.need; J.doneAt = this.time; R.jobsDone = (R.jobsDone | 0) + 1; if (!m.isDiboy && d) { m.scrapsRound += d.pay; this.sv.scraps += d.pay; this.addXP(30, true); sfx('granted'); this.toast(`Job done: ${d.name}. +${d.pay} scrap for everyone in the raid.`); } } break;
       case 'jobnew': if (R && R.jobs) { const d = JOBS.find((q) => q.id === e.id); if (d) R.jobs[e.i] = { id: d.id, need: d.need, have: 0 }; } break;
+      case 'opdown': { const o = R && R.outposts && R.outposts[e.id]; if (o && !o.taken) o.down = e.n | 0; break; }
+      case 'opost': {
+        const o = R && R.outposts && R.outposts[e.id]; if (!o || o.taken) break;
+        o.taken = 1; o.down = 5; R.opTaken = (R.opTaken | 0) + 1;
+        if (R.caches) R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, x: e.x, y: e.y, open: false, sup: 1 });
+        this.burst(e.x, e.y - 30, '#ffc83d', 20); sfx('granted', this.hearing(e.x, e.y));
+        const b = m.body, near = b && Math.abs(b.x - e.x) < 20 * TILE && Math.abs(b.y - e.y) < 8 * TILE;
+        if (!m.isDiboy && near) { m.scrapsRound += 50; this.sv.scraps += 50; this.addXP(40, true); this.toast(`Outpost taken! +50 scrap. Its supply drop is open.`); }
+        else if (!m.isDiboy) this.toast(`Someone took the outpost${o.room ? ' in ' + o.room : ''}. Its supply drop is open.`);
+        break;
+      }
       case 'bounty': if (R && !R.bountyDone) { R.bountyDone = 1; if (R.caches) R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, x: e.x, y: e.y, open: false, sup: 1 }); this.burst(e.x, e.y - 20, '#ffc83d', 16); if (!m.isDiboy) { m.scrapsRound += 40; this.sv.scraps += 40; this.voice('The Korp Captain is down! He dropped a crate, and there is a 40 scrap bounty on him.', 4); } } break;
       case 'sparask': { this.sparAsk = { from: e.from, to: e.to, at: this.time }; const nm = (this.roster.get(e.from) || {}).name || 'Someone'; if (e.to === m.pid) this.toast(`${nm} wants to spar. Walk up to them and press E to accept. First to 3 hits wins, and nobody loses anything.`); else if (e.from === m.pid) this.toast('Asked. They walk up to you and press E to accept.'); break; }
       case 'spar': { this.spar = { a: e.a, b: e.b, sa: 0, sb: 0, at: this.time }; this.sparAsk = null; if (e.a === m.pid || e.b === m.pid) { sfx('granted'); this.toast('Spar! First to 3 hits wins. Nothing is lost.'); } break; }
@@ -735,7 +778,7 @@ export class Game {
       case 'sdland': if (R && R.caches) { R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, sup: 1, x: e.x, y: e.y, open: false }); if (R.sdrop) { R.sdrop.landed = 1; R.sdrop.cid = R.caches.length - 1; } this.burst(e.x, e.y - 10, '#ff5a3a', 14); this.addShake(3, e.x, e.y); sfx('clink', this.hearing(e.x, e.y)); } break;
       case 'vsw': if (R && R.vault) { R.vault.on[e.i] = this.time; const S = R.vault.sw[e.i]; sfx('door', this.hearing(S.x, S.y)); if (e.pid === m.pid && !R.vault.open) this.toast(R.vault.on[1 - e.i] != null && this.time - R.vault.on[1 - e.i] <= VAULT_WINDOW ? 'Both keys turned!' : `Key turned. The other key has to turn within ${VAULT_WINDOW} seconds. Easier with a friend.`); } break;
       case 'vopen': if (R && R.vault && !R.vault.open) { const V = R.vault; V.open = 1; V.openAt = this.time; sfx('escape'); this.burst(V.x, V.y - 40, '#ffc83d', 22); if (R.caches) { R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, x: V.x - 26, y: V.y, open: false }); R.caches.push({ id: R.caches.length, kind: 'chest', rare: 'tool', x: V.x + 26, y: V.y, open: false }); } if (!m.isDiboy) { m.scrapsRound += 60; this.sv.scraps += 60; this.addXP(40, true); this.voice('The Korp vault is open! Two crates inside, and 60 scrap each.', 4.5); } } break;
-      case 'ping': { (this.pings = this.pings || []).push({ pid: e.pid, x: e.x, y: e.y, kind: e.kind, t: 0 }); if (this.pings.length > 8) this.pings.shift(); sfx('emote', 0.7); break; }
+      case 'ping': { if (this.muted && this.muted.has(e.pid)) break; (this.pings = this.pings || []).push({ pid: e.pid, x: e.x, y: e.y, kind: e.kind, t: 0 }); if (this.pings.length > 8) this.pings.shift(); sfx('emote', 0.7); break; }
       case 'msg': this.toast(e.text); break;
       case 'talk': this.addTalk(e.text, e.x, e.y, e.who, e.life); break;
       // v2.16: a soldier or the Enforcer saw you get in: they yank the hiding spot open and pull you out onto the floor
@@ -824,7 +867,7 @@ export class Game {
       case 'escaped': {
         sfx('escape'); this.toast(`${e.name} extracted!`);
         if (e.pid === m.pid && !m.ext) this.grade('EXTRACTED', 'You made it out', 'g', { big: 1 });
-        if (R.escapeT < 0 && !this.isSoloRound()) R.escapeT = 30;
+        if (R.escapeT < 0 && !this.isSoloRound() && !this.isCity()) R.escapeT = 30; // v2.37: in the city everyone leaves on their own
         break;
       }
       case 'stun': {
@@ -952,7 +995,8 @@ export class Game {
     }
   }
 
-  isSoloRound() { return !this.R || (this.R.cfg.players || []).length <= 1; }
+  isSoloRound() { return !this.R || (!this.R.cfg.city && (this.R.cfg.players || []).length <= 1); }
+  isCity() { return !!(this.R && this.R.cfg && this.R.cfg.city); }
 
   openDoor(id) {
     const R = this.R; const d = R && R.doors[id];
@@ -2664,6 +2708,9 @@ export class Game {
     this.updateProj(dt, vis);
     // pickups come back after a while
     for (const p of R.pickups) if (p.taken && p.kind !== 'grenade') { p.back -= dt; if (p.back <= 0) this.hostEvent({ k: 'back', id: p.id }); }
+    // v2.37: in the online city there is no end for everyone. Each player's raid ends on its own when they extract or are out.
+    // If the host leaves, the city closes and everyone still in it keeps what they carry, as if they had extracted.
+    if (this.isCity()) { this.cityEnds(dt, survivors); this.updateOutposts(dt); return; }
     // end conditions
     const live = survivors.filter((s) => !s.es && !s.out);
     const anyEsc = survivors.some((s) => s.es);
@@ -2680,6 +2727,43 @@ export class Game {
       for (const v of views) res.players[v.pid] = { name: (this.roster.get(v.pid) || {}).name || '?', esc: !!v.es, dib: !!v.dib };
       this.hostEvent({ k: 'end', res });
     }
+  }
+
+  // v2.37 (host): an outpost falls when all of its guards are knocked out at the same time
+  updateOutposts(dt) {
+    const R = this.R, E = this.enemies; if (!R || !R.outposts || !E || (R.opChk = (R.opChk || 0) - dt) > 0) return;
+    R.opChk = 0.5;
+    for (const o of R.outposts) {
+      if (o.taken) continue;
+      const gs = E.grunts.filter((g) => g.post === o.id); if (!gs.length) continue;
+      const down = gs.filter((g) => g.ko > 0 || g.dead).length;
+      if (down !== o.down) { o.down = down; this.hostEvent({ k: 'opdown', id: o.id, n: down }); }
+      if (down === gs.length) this.hostEvent({ k: 'opost', id: o.id, x: Math.round(o.x), y: Math.round(o.y), rare: ['tool', 'armor', 'gadget'][o.id % 3] });
+    }
+  }
+  cityRes(list, closed) {
+    const R = this.R, res = { players: {}, chapter: 5, mode: 'bot', diboy: null, city: 1, closed: closed ? 1 : 0, stats: { time: Math.round(R.t || 0), parts: 0, partsN: 0, kos: R.kos || 0 } };
+    for (const v of list) res.players[v.pid] = { name: (this.roster.get(v.pid) || {}).name || '?', esc: !!v.es || (!!closed && !v.out), dib: false };
+    return res;
+  }
+  cityEnds(dt, survivors) {
+    const R = this.R; R.cityHold = R.cityHold || {}; R.citySent = R.citySent || {};
+    for (const s of survivors) {
+      const k = s.pid;
+      if (!(s.es || s.out) || R.citySent[k]) { if (!(s.es || s.out)) delete R.cityHold[k]; continue; }
+      R.cityHold[k] = (R.cityHold[k] || 0) + dt;
+      if (R.cityHold[k] < (s.es ? 4.2 : 2.5)) continue;
+      R.citySent[k] = 1;
+      if (k === this.me.pid) { this.closeCity(survivors); return; }
+      this.net.sendTo(k, { t: 'ev', e: { k: 'end', res: this.cityRes([s]) } });
+    }
+  }
+  // the host is done: everyone gets their results (the host's own as they are, the rest keep what they carry)
+  closeCity(survivors) {
+    const R = this.R; if (!R || R.ended) return;
+    const res = this.cityRes(survivors, true);
+    const me = survivors.find((v) => v.pid === this.me.pid); if (me) res.players[me.pid].esc = !!me.es;
+    this.hostEvent({ k: 'end', res });
   }
 
   // ----- the Enforcer (bot) -----
@@ -3801,7 +3885,7 @@ export class Game {
     } else sv.scraps += scraps - m.scrapsRound; // round scraps were added as you picked them up
     save();
     if (won) sfx('escape'); else sfx('lose');
-    this.env.ui.results({ res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, frJobs: R ? R.jobsDone | 0 : 0, frBounty: !!(R && R.bountyDone), frVault: !!(R && R.vault && R.vault.open), xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, campNew: typeof campNew !== 'undefined' ? campNew : null, joined: typeof joined !== 'undefined' ? joined : null, friendLost: R && R.joinPending && !(sv.friends || []).includes(R.joinPending) ? R.joinPending : null, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null, lost, diffName: diffOf(R ? R.cfg : null).name });
+    this.env.ui.results({ res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, city: !!res.city, cityClosed: !!res.closed, frJobs: R ? R.jobsDone | 0 : 0, frBounty: !!(R && R.bountyDone), frVault: !!(R && R.vault && R.vault.open), xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, campNew: typeof campNew !== 'undefined' ? campNew : null, joined: typeof joined !== 'undefined' ? joined : null, friendLost: R && R.joinPending && !(sv.friends || []).includes(R.joinPending) ? R.joinPending : null, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null, lost, diffName: diffOf(R ? R.cfg : null).name });
   }
 
   hostBackToHQ() {
@@ -3834,7 +3918,10 @@ export class Game {
     const P = best || { x: cx, y: b.y + b.h - 4, kind: 'here' };
     this.req({ k: 'ping', x: P.x, y: P.y, kind: P.kind });
   }
+  // v2.37: hide (or show again) one player's callouts on this device only
+  mute(pid, on) { this.muted = this.muted || new Set(); if (on) this.muted.add(pid); else this.muted.delete(pid); }
   showEmote(pid, n) {
+    if (this.muted && this.muted.has(pid)) return;
     const text = EMOTES[n] || '';
     if (pid === this.me.pid) { this.me.emote = text; this.me.emoteT = 2.5; }
     else { const p = this.players.get(pid); if (p) { p.emo = text; p.emoT = 2.5; } }

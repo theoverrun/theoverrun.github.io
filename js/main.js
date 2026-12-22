@@ -1,6 +1,6 @@
 // The Overrun — boot, screen fitting, the game loop and switching between solo and online play.
 import './textcase.js';
-import { VIEW_W, VIEW_H, VERSION } from './config.js';
+import { VIEW_W, VIEW_H, VERSION, CITY_OPEN, CITY_SLOTS } from './config.js';
 import { load, save, startTabGuard } from './save.js';
 import { Input, buildTouchUI } from './input.js';
 import { startPresence, onOnline } from './presence.js';
@@ -37,13 +37,31 @@ const app = {
   // v2.15: Deploy goes straight into the next chapter (the HQ still opens first for anyone who hasn't done the tutorial)
   deploy() { start(new SoloNet()); setTimeout(() => { if (game && game.net.isHost && game.scene === 'hq' && !game.tut && sv.tutorialDone) game.hostStartRound(); }, 450); },
   startFree() { start(new SoloNet()); setTimeout(() => { if (game && game.net.isHost && game.scene === 'hq') { game.setLobby({ chapter: 5 }); game.hostStartRound(); } }, 450); },
-  async quickPlay(status) {
+  // v2.37: every online way to play needs a name of your own first (asked once, saved on this device)
+  quickPlay(status) { ui.requireName(() => this._quickPlay(status)); },
+  createRoom(status) { ui.requireName(() => this._createRoom(status)); },
+  joinRoom(code, status) { ui.requireName(() => this._joinRoom(code, status)); },
+  // v2.37: the online Free Roam city. Closed until fimi opens it; tests can open it on a test page, never on the real site.
+  cityOpen() { return CITY_OPEN || (typeof window !== 'undefined' && !!window.__overrunCity && !!window.location && window.location.hostname !== 'theoverrun.github.io'); },
+  startCity(status) {
+    if (!this.cityOpen()) { this.startFree(); return; }
+    ui.requireName(async () => {
+      if (busy) return; busy = true;
+      try {
+        const n = await quickPlay(status, { prefix: 'city-', slots: CITY_SLOTS, what: 'city', city: true });
+        status(''); start(n);
+        if (n.isHost) setTimeout(() => { if (game && game.net === n && game.scene === 'hq') { game.setLobby({ chapter: 5, city: 1 }); game.hostStartRound(); } }, 450);
+      } catch (e) { status(netError(e, 'city')); }
+      busy = false;
+    });
+  },
+  async _quickPlay(status) {
     if (busy) return; busy = true;
     try { const n = await quickPlay(status); status(''); start(n); }
     catch (e) { status(netError(e)); }
     busy = false;
   },
-  async createRoom(status) {
+  async _createRoom(status) {
     if (busy) return; busy = true;
     status('Making a room...');
     for (let i = 0; i < 4; i++) {
@@ -55,7 +73,7 @@ const app = {
     status('Could not make a room. Try again.');
     busy = false;
   },
-  async joinRoom(code, status) {
+  async _joinRoom(code, status) {
     if (busy) return; busy = true;
     status(`Joining ${code}...`);
     const n = new PeerNet();
@@ -71,7 +89,9 @@ const app = {
   applyTouch,
 };
 
-function netError(e) {
+function netError(e, what) {
+  if (what === 'city' && e === 'nolobby') return 'Every online city is full right now. Try again soon, or play Free Roam solo from the Map Table.';
+  if (what === 'city' && e === 'norelay') return 'The online city only connects through our safe relay, and it can\'t be reached right now. Play solo for now.';
   if (e === 'nopeer') return 'Online play could not load. Check your internet and refresh.';
   if (e === 'timeout' || e === 'network' || e === 'server-error' || e === 'socket-error') return 'Could not reach the lobby server. Your school network might block it. Solo still works!';
   if (e === 'browser-incompatible') return 'This browser cannot do online play. Try Chrome.';

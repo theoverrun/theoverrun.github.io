@@ -164,20 +164,20 @@ export class PeerNet extends Base {
 }
 
 // Quick Play: join the first public lobby that has room, or open a new one.
-export async function quickPlay(onStatus = () => {}) {
-  const slots = 12;
+export async function quickPlay(onStatus = () => {}, o = {}) {
+  const slots = o.slots || 12, pre = o.prefix || 'qp-', what = o.what || 'lobby';
   // v2.34: strangers only meet through the relay. If it can't be reached, Quick Play doesn't start (no direct links)
   await loadRelay(); if (!relayOnlyOpts()) throw 'norelay';
   for (let i = 1; i <= slots; i++) {
     const net = new PeerNet({ relayOnly: true });
-    onStatus(`Looking for a lobby (${i}/${slots})...`);
+    onStatus(`Looking for a ${what} (${i}/${slots})...`);
     try {
-      await net.join('qp-' + i, 6000);
+      await net.join(pre + i, 6000);
       const answer = await new Promise((res) => {
         const t = setTimeout(() => res('ok'), 2500);
-        net.on('msg', (_f, m) => { if (m.t === 'full' || m.t === 'busy') { clearTimeout(t); res('full'); } else if (m.t === 'welcome') { clearTimeout(t); res('ok'); } });
+        net.on('msg', (_f, m) => { if (m.t === 'full' || m.t === 'busy') { clearTimeout(t); res('full'); } else if (m.t === 'welcome') { clearTimeout(t); res(o.city && !m.city ? 'full' : 'ok'); } });
       });
-      if (answer === 'ok') return net;
+      if (answer === 'ok') { if (o.city) net.city = true; return net; }
       net.close();
       continue;
     } catch (e) {
@@ -188,9 +188,9 @@ export async function quickPlay(onStatus = () => {}) {
     // nobody hosts this slot: try to claim it
     const hostNet = new PeerNet({ relayOnly: true });
     try {
-      onStatus('Opening a new lobby...');
-      await hostNet.host('qp-' + i);
-      hostNet.publicLobby = true;
+      onStatus(`Opening a new ${what}...`);
+      await hostNet.host(pre + i);
+      hostNet.publicLobby = true; if (o.city) hostNet.city = true;
       return hostNet;
     } catch (e) {
       hostNet.close();

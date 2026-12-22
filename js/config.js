@@ -1,9 +1,19 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.36.2';
-export const VERSION_LABEL = 'v2.36.2';
+export const VERSION = '2.37.0';
+export const VERSION_LABEL = 'v2.37.0';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.37.0', date: '2026-12-22', title: 'Name Tag',
+    summary: 'Pick your own name for online play.',
+    items: [
+      'Quick Play and Private Room ask for a name of your own once, and remember it on this device',
+      'Names are 2 to 14 letters or numbers, and names that are not allowed are turned away',
+      'Two players with the same name are told apart with a number, like Sam and Sam2',
+      'Change your name any time in the name box on the home page',
+    ],
+  },
   {
     version: '2.36.2', date: '2026-12-22', title: 'Signal',
     summary: 'Item stats on the Inventory page.',
@@ -886,8 +896,11 @@ export const INK = '#1f1d1a';
 export const PAPER = '#f3eee2';
 
 // v2.34.2: relay-only copies use their own names, so they never meet old copies (like the old Vercel link) that link browsers directly
-export const NET_PREFIX = 'overrun-r2-';
+export const NET_PREFIX = 'overrun-r3-'; // v2.37: r3, so older copies (without name checks) never meet this one
 export const MAX_PLAYERS = 8;
+// v2.37: the online Free Roam city. It stays closed until fimi says to open it. While closed, Free Roam is solo as before.
+export const CITY_OPEN = false;
+export const CITY_SLOTS = 10; // up to 10 cities of 8 at once; a new one opens when the others are full
 
 // v2.19: difficulty, picked before a raid. The host's pick counts for everyone in the room.
 export const DIFFS = [

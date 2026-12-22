@@ -5,7 +5,7 @@ import { COSMETICS, save, resetSave, charDef, storyLook, charUnlocked, freeOpen 
 import { CHAPTERS, ABILITIES, PAGES, FREE_ROAM } from './chapters.js';
 import { drawFigure, SKINS } from './figure.js';
 import { setVolumes, sfx } from './audio.js';
-import { cleanName } from './util.js';
+import { cleanName, nameProblem } from './util.js';
 import { normalCase } from './textcase.js';
 import { KIT, KIT_MAX, KIT_SLOTS, kitItem, kitOwned, rarityOf, LOOT_COUNT, stashCap, stashUsed, stashFull, scrapItem, SALVAGE, STASH_PACKS_MAX, bagSize } from './kit.js';
 import { icon, paintKit, paintChapter } from './icons.js';
@@ -251,7 +251,9 @@ export class UI {
     name.value = sv.name || '';
     name.addEventListener('focus', () => { this.typing = true; });
     name.addEventListener('blur', () => { this.typing = false; });
-    name.addEventListener('input', () => { sv.name = cleanName(name.value); save(); });
+    // v2.37: letters and numbers only; a name that passes the check counts as your online name
+    name.addEventListener('input', () => { const v = name.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 14); if (v !== name.value) name.value = v; sv.name = v; sv.nameOk = !nameProblem(v); save(); });
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); name.blur(); } });
     const code = el('input', { id: 'code', maxlength: '5', placeholder: 'CODE', autocomplete: 'off', spellcheck: 'false', inputmode: 'text' });
     code.addEventListener('focus', () => { this.typing = true; });
     code.addEventListener('blur', () => { this.typing = false; });
@@ -347,7 +349,7 @@ export class UI {
         el('div', { class: 'sgmrow' }, [
           mode(1, 'Play Solo', 'You against the Korp', () => { need(); this.firstPlay(() => this.app.startSolo()); }, 'primary'),
           mode(2, 'Quick Play', 'Open lobby', () => { need(); this.app.quickPlay(busy); }),
-          mode(3, 'Free Roam', freeOpen(sv) ? `The whole city` : 'Escape Chapter 1', () => { if (!freeOpen(sv)) { sfx('deny'); busy('Escape Chapter 1 to unlock Free Roam.'); return; } need(); this.app.startFree(); }, freeOpen(sv) ? '' : 'locked'),
+          mode(3, 'Free Roam', freeOpen(sv) ? (this.app.cityOpen && this.app.cityOpen() ? 'Online city, up to 8' : 'The whole city') : 'Escape Chapter 1', () => { if (!freeOpen(sv)) { sfx('deny'); busy('Escape Chapter 1 to unlock Free Roam.'); return; } need(); if (this.app.cityOpen && this.app.cityOpen()) this.app.startCity(busy); else this.app.startFree(); }, freeOpen(sv) ? '' : 'locked'),
           mode(4, 'Private Room', 'Friends by code', room),
         ]),
         status,
@@ -512,6 +514,13 @@ export class UI {
       btn('Settings', () => this.settings()),
       // v2.32: Return to camp: leave the raid without extracting. Solo, you go straight back to your HQ; with friends, you
       // are out like when you get caught and watch your team until the raid ends. In a raid it replaces Quit to menu.
+      // v2.37: in the online city, see who is here and hide anyone's callouts, and leave at once
+      g && g.isCity && g.isCity() ? btn('Players', () => this.cityPlayers()) : null,
+      g && g.isCity && g.isCity() && g.R && !g.R.ended ? (() => { const D = DIFFS[(g.R.cfg && g.R.cfg.diff) ?? 1]; const keep = D.id < 1;
+        const rb = btn('Leave the city', () => {
+          if (!rb.dataset.armed) { rb.dataset.armed = '1'; rb.textContent = keep ? 'Tap again: you keep what you found (Scout)' : `Tap again: on ${D.name} the Korp keeps what you found this raid`; return; }
+          this.app.leave();
+        }, 'danger'); return rb; })() :
       g && g.scene === 'round' && g.R && !g.R.ended && !g.me.isDiboy && !g.me.out && !g.me.escaped ? (() => { const D = DIFFS[(g.R.cfg && g.R.cfg.diff) ?? 1]; const keep = D.id < 1;
         const warn = keep ? 'Tap again: you keep what you found (Scout)' : `Tap again: on ${D.name} the Korp keeps the scrap and gear you found this raid`;
         const rb = btn('Return to camp', () => {
@@ -519,8 +528,30 @@ export class UI {
           this.closeAll(); g.paused = false;
           if (g.isSolo()) g.hostBackToHQ(); else { g.me.out = true; g.me.downed = false; g.toast('You left the raid. Watch your team until they get back to camp.'); }
         }, 'danger'); return rb; })() : btn(g && g.isSolo() ? 'Quit to menu' : 'Leave the room', () => this.app.leave(), 'danger'),
-      g && g.scene === 'round' && !g.isSolo() ? btn('Leave the room', () => this.app.leave()) : null,
+      g && g.scene === 'round' && !g.isSolo() && !(g.isCity && g.isCity()) ? btn('Leave the room', () => this.app.leave()) : null,
     ]));
+  }
+
+  // v2.37: the people in your city. There is no typed chat; you can hide anyone's callouts (emotes, pings and markers)
+  cityPlayers() {
+    const g = this.game; if (!g) return;
+    const box = this.panel('Players in this city', 'cityppl', () => this.close());
+    box.dataset.soft = '1';
+    const list = el('div', { class: 'stack cityplist' });
+    const draw = () => {
+      list.innerHTML = '';
+      const rows = [...g.roster].filter(([pid]) => pid !== g.me.pid);
+      list.appendChild(el('div', { class: 'cityprow me' }, [el('b', { text: g.me.name }), el('span', { text: 'You' })]));
+      if (!rows.length) list.appendChild(el('p', { class: 'hint', text: 'Nobody else is here yet. Others join as they find this city.' }));
+      for (const [pid, v] of rows) {
+        const hid = g.muted && g.muted.has(pid);
+        list.appendChild(el('div', { class: 'cityprow' }, [el('b', { text: v.name }), btn(hid ? 'Show callouts' : 'Hide callouts', () => { g.mute(pid, !hid); draw(); }, hid ? 'primary' : '')]));
+      }
+    };
+    draw();
+    box.appendChild(list);
+    box.appendChild(el('p', { class: 'hint', text: `${g.roster.size} of 8 players. Hiding someone only changes what you see.` }));
+    box.appendChild(el('div', { class: 'row' }, [btn('Done', () => this.close(), 'primary')]));
   }
 
   station(id) {
@@ -703,6 +734,12 @@ export class UI {
     }
     if (r.campaignNew) box.appendChild(el('div', { class: 'reward' }, [el('b', { text: 'Campaign complete!' }), el('span', { text: 'Custom looks are unlocked in the Wardrobe.' })]));
     if (r.freeNew) box.appendChild(el('div', { class: 'reward' }, [el('b', { text: 'Free Roam is open!' }), el('span', { text: 'The whole city is yours to explore. Find Free Roam on the home page and at the Map Table.' })]));
+    // v2.37: the online city: your raid ended on its own; the city carries on for the others
+    if (r.city) {
+      if (r.cityClosed && !r.isHost) box.appendChild(el('p', { class: 'hint', text: 'The city closed when its host left, so you kept what you were carrying.' }));
+      box.appendChild(el('div', { class: 'row' }, [btn('Back to camp', () => this.app.leave(), 'primary')]));
+      return;
+    }
     // v2.15: go again straight from here: the next chapter after a win, the same one after a loss
     const again = (n) => () => { this.closeAll(); g.hostBackToHQ(); setTimeout(() => { if (g.scene === 'hq') { g.setLobby({ chapter: n }); g.hostStartRound(); } }, 380); };
     if (r.isHost) {
@@ -713,6 +750,39 @@ export class UI {
     else box.appendChild(el('p', { class: 'hint', text: 'Waiting for the host to go back to HQ...' }));
   }
 
+  // v2.37: online play needs a name of your own. Asked once, saved on this device, changed on the home page.
+  requireName(then) {
+    const sv = this.sv;
+    if (sv.nameOk && !nameProblem(sv.name)) { then(); return; }
+    const box = this.panel('Pick your online name', 'namepick', () => this.close());
+    box.appendChild(el('p', { text: 'Other players see this name. It is saved on this device, and you can change it on the home page.' }));
+    const inp = el('input', { class: 'nameinp', maxlength: '14', placeholder: 'Your name', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Online name' });
+    inp.value = nameProblem(sv.name) ? '' : sv.name;
+    const err = el('p', { class: 'nameerr', role: 'alert' });
+    const go = () => {
+      const v = inp.value.trim(), why = nameProblem(v);
+      if (why) { err.textContent = why; sfx('deny'); inp.focus(); return; }
+      sv.name = v; sv.nameOk = true; save();
+      const h = document.getElementById('name'); if (h) h.value = v;
+      this.typing = false; this.close(); then();
+    };
+    inp.addEventListener('focus', () => { this.typing = true; });
+    inp.addEventListener('blur', () => { this.typing = false; });
+    inp.addEventListener('input', () => { const v = inp.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 14); if (v !== inp.value) inp.value = v; err.textContent = ''; });
+    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); go(); } else if (e.key === 'Escape') { e.preventDefault(); this.typing = false; this.close(); } });
+    box.appendChild(inp);
+    box.appendChild(err);
+    box.appendChild(el('p', { class: 'hint', text: "2 to 14 letters or numbers. Tip: don't use your real name." }));
+    box.appendChild(el('div', { class: 'row' }, [btn('Cancel', () => { this.typing = false; this.close(); }), btn('Save and play', go, 'primary')]));
+    setTimeout(() => { try { inp.focus(); } catch (e) { /* touch */ } }, 60);
+  }
+  badName(why) {
+    this.closeAll();
+    this.sv.nameOk = false; save();
+    const box = this.panel('Pick another name', 'conn');
+    box.appendChild(el('p', { text: why || 'The host could not accept your name. Pick another one and try again.' }));
+    box.appendChild(el('div', { class: 'row' }, [btn('Back to menu', () => this.app.leave(), 'primary')]));
+  }
   lostHost() {
     this.closeAll();
     const box = this.panel('Connection lost', 'conn');
