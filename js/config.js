@@ -1,9 +1,21 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.26.0';
-export const VERSION_LABEL = 'v2.26';
+export const VERSION = '2.27.0';
+export const VERSION_LABEL = 'v2.27';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.27.0', date: '2026-12-22', title: 'Night Shift',
+    summary: 'Free Roam has jobs your whole crew works on together, a Korp Captain with a bounty, a two-key vault, and 8 Korp posters to tag.',
+    items: [
+      'Jobs: every Free Roam raid has 3 jobs, like bringing down drones or freeing camps. Everyone in the raid works on the same count and everyone gets paid. A new job comes in 20 seconds after one is done',
+      'Bounty: one soldier is a Korp Captain with a gold star over his head. He is tougher, and knocking him out pays 40 scrap and drops a rare crate. The panel says where he started',
+      'Twin-lock vault: one area has a Korp vault with a key at each end. Both keys have to turn within 3 seconds. Easy with a friend, and a real sprint on your own. Inside are 2 crates and 60 scrap each',
+      'Korp posters: 8 curfew posters are hidden around the city, one per area. Press E to spray over one for 25 scrap. They stay tagged in your save, and tagging all 8 pays 250',
+      'The Free Roam panel lists your jobs, the bounty, the vault and your posters, and the Tab map shows posters and the vault once you have seen them',
+      'Pop-up messages in Free Roam now sit clear of the panel on the right',
+    ],
+  },
   {
     version: '2.26.0', date: '2026-12-22', title: 'Drop Zone',
     summary: 'Better teamwork online, supply drops in Free Roam, friendly sparring at the HQ, and the city looks a little wetter and warmer.',

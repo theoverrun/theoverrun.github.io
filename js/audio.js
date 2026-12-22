@@ -80,6 +80,7 @@ export function sfx(name, spatial = 1) {
     case 'toss': noise(0.1, 0.1 * v, 2400, 1.5, 0, 'bandpass'); break;
     case 'clatter': [0, 0.05, 0.12].forEach((d) => tone(1800 + Math.random() * 900, 0.05, 'triangle', 0.09 * v, -300, d)); noise(0.12, 0.12 * v, 3500); break;
     case 'escape': [220, 262, 330, 440, 523].forEach((f, i) => tone(f, 0.5, 'triangle', 0.1, 0, i * 0.14)); break;
+    case 'spray': [0, 0.09, 0.2].forEach((t) => noise(0.12, 0.16 * v, 5200, 1.2, t, 'highpass')); break;
     case 'ability': [294, 349, 440, 587, 698, 880].forEach((f, i) => tone(f, 0.45, 'sine', 0.11, 0, i * 0.11)); break;
     case 'lose': [392, 330, 262, 196].forEach((f, i) => tone(f, 0.3, 'triangle', 0.12, 0, i * 0.2)); break;
     case 'grapple': tone(900, 0.15, 'sine', 0.08 * v, -500); noise(0.1, 0.1 * v, 2000); break;

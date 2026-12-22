@@ -8,13 +8,15 @@ import * as A from './art.js';
 import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
 import { kitOf, rarityOf, kitItem } from './kit.js';
-import { rarCd, LURE_COST as LURE_COST_R } from './game.js';
+import { rarCd, LURE_COST as LURE_COST_R, JOBS as JOBS_REF } from './game.js';
 import { mapView, MAX_MARKS } from './mapview.js';
 import { makeRagdoll, stepRagdoll, drawRagdoll, ragHead, ragPelvis } from './ragdoll.js';
 import { DECOR, decorById, drawDecor } from './decor.js';
 import { DEALERS, dealerById, PRISONERS, PRISON_LINES } from './dealers.js';
 
 const { INK } = A;
+// v2.27: shorten a line to fit a width, ending it with an ellipsis
+const fitTxt = (g, s, w) => { if (g.measureText(s).width <= w) return s; while (s.length > 4 && g.measureText(s + '…').width > w) s = s.slice(0, -1); return s.trimEnd() + '…'; };
 const hexRGB = (h) => { const n = parseInt(h.slice(1), 16); return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; };
 const VW = VIEW_W, VH = VIEW_H, Z = ZOOM, WVW = VIEW_W / ZOOM, WVH = VIEW_H / ZOOM;
 
@@ -637,6 +639,10 @@ export class Renderer {
       g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, p.x, by, 30, p.kind === 'juice' ? 'rgba(255,120,160,' : p.kind === 'grenade' ? 'rgba(120,255,120,' : 'rgba(255,200,100,', 0.35); g.restore();
       this.pickup(g, p.kind, p.x, by);
     }
+    // v2.27: the twin-lock vault and its two keys
+    if (R.vault && inView(R.vault.x, R.vault.y, 900)) this.drawVault(g, R.vault, game, t, inView);
+    // v2.27: Korp curfew posters you can spray your tag over (they stay tagged in your save)
+    if (R.free && R.tags) { const got = (this.sv && this.sv.tags) || []; for (const T of R.tags) if (inView(T.x, T.y)) this.tagPoster(g, T, got.includes(T.id), t); }
     // v2.26: a supply drop on its way down: a crate under a parachute, swaying, with a red flare trailing smoke
     const SD = R.sdrop;
     if (SD && !SD.landed) {
@@ -939,6 +945,14 @@ export class Renderer {
       this.fig(g, x - gr.f * 4 * hitk, feet, {}, { anim: ganim, walk: moving && gr._spd <= 80, t: (moving ? t * (gr._spd > 80 ? 1 : 0.62) : t) + gr.id, f: gr.f, vx: moving ? gr.f * gr._spd : 0, red: true, soldier: true, rifle: !gr.gunAt && !gr.cuff, carry: !!gr.cuff, chase: gr.cuff ? 0 : gr.aim, noRacket: true, seed: gr.id, flash: gr.fl > 0.06 ? 1 : 0, hurt: hitk > 0 });
       if (gr.type === 'shield') this.riotShield(g, x + gr.f * 13, feet - 26, gr.f, gr.guardT > 0);
       if ((gr.hp ?? 3) < 3) this.pips(g, x, feet - 64, gr.hp, 3);
+      // v2.27: the Free Roam bounty: a Korp Captain with a gold band and a gold mark over his head
+      if (game.R && game.R.free && gr.id === game.R.bountyId && !game.R.bountyDone) {
+        g.fillStyle = '#ffc83d'; g.fillRect(x - 8, feet - 33, 16, 3);
+        const by = feet - 80 + Math.sin(t * 3) * 2;
+        g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, x, by, 18, 'rgba(255,200,60,', 0.35); g.restore();
+        g.fillStyle = '#ffc83d'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 4 : 9; g.lineTo(x + Math.cos(a) * r, by + Math.sin(a) * r); } g.closePath(); g.stroke(); g.fill();
+        g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = '#ffd97a'; g.fillText('CAPTAIN', x, by - 13); g.textAlign = 'left';
+      }
       // the gun
       if (gr.aim) { g.strokeStyle = 'rgba(255,60,40,0.5)'; g.lineWidth = 1.5; g.setLineDash([4, 6]); g.beginPath(); g.moveTo(x + gr.f * 40, feet - 35); g.lineTo(x + gr.f * 300, feet - 35); g.stroke(); g.setLineDash([]); }
     }
@@ -2129,7 +2143,9 @@ export class Renderer {
       const sc = tt.t < 0.12 ? 1.15 - tt.t * 1.25 : 1;
       g.save(); g.globalAlpha = Math.max(0, a); g.font = '600 15px PopT';
       const tw = g.measureText(tt.text).width + 40;
-      g.translate(VW / 2, ty + 16); g.scale(sc, sc);
+      // v2.27: in Free Roam keep toasts clear of the taller panel on the right
+      const rx = game.scene === 'round' && game.R && game.R.free && !game.me.isDiboy ? VW - 272 - 24 : VW, tcx = Math.max(tw / 2 + 10, Math.min(VW / 2, rx - tw / 2));
+      g.translate(tcx, ty + 16); g.scale(sc, sc);
       this.card(g, -tw / 2, -16, tw, 32, '#7fe3ff');
       g.fillStyle = '#f4ead6'; g.textAlign = 'center'; g.fillText(tt.text, 5, 5);
       g.restore(); ty += 38;
@@ -2548,9 +2564,69 @@ export class Renderer {
     if (en && game.R && game.R.released) one('e', en.st === 'chase' || en.chase, en.rx + en.w / 2, en.ry - 24);
   }
 
+  drawVault(g, V, game, t, inView) {
+    const ok = (i) => V.on[i] != null && game.time - V.on[i] <= 3;
+    if (inView(V.x, V.y)) {
+      const up = V.open ? Math.min(1, (game.time - (V.openAt ?? game.time)) / 1.4) : 0;
+      g.save(); g.translate(V.x, V.y);
+      // frame set into the wall, with hazard stripes and a lamp
+      g.fillStyle = '#16181d'; g.strokeStyle = INK; g.lineWidth = 3; g.fillRect(-58, -124, 116, 124); g.strokeRect(-58, -124, 116, 124);
+      g.save(); g.beginPath(); g.rect(-58, -124, 116, 12); g.clip(); for (let k = -70; k < 70; k += 12) { g.fillStyle = '#d8a23a'; g.beginPath(); g.moveTo(k, -124); g.lineTo(k + 6, -124); g.lineTo(k + 18, -112); g.lineTo(k + 12, -112); g.fill(); } g.restore();
+      if (V.open) { g.fillStyle = '#0b0c0f'; g.fillRect(-50, -110, 100, 110); g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, 0, -40, 70, 'rgba(255,200,90,', 0.35); g.restore(); }
+      // the blast door, sliding up when it opens
+      g.save(); g.beginPath(); g.rect(-50, -112, 100, 112); g.clip(); g.translate(0, -up * 112);
+      g.fillStyle = '#3d434c'; g.fillRect(-50, -112, 100, 112); g.fillStyle = '#4a515b'; for (let k = 0; k < 4; k++) g.fillRect(-46, -106 + k * 27, 92, 22);
+      g.fillStyle = '#2a2e34'; g.beginPath(); g.arc(0, -56, 18, 0, 7); g.fill(); g.strokeStyle = '#6b737e'; g.lineWidth = 3; g.beginPath(); for (let k = 0; k < 3; k++) { const a = k * 2.094 + (V.open ? up * 6 : 0); g.moveTo(0, -56); g.lineTo(Math.cos(a) * 16, -56 + Math.sin(a) * 16); } g.stroke();
+      g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText('KORP VAULT', 0, -14);
+      g.restore();
+      const lamp = V.open ? '#5dff7a' : ok(0) || ok(1) ? (Math.sin(t * 14) > 0 ? '#ffc83d' : '#7a5a14') : '#e2453c';
+      g.fillStyle = lamp; g.beginPath(); g.arc(0, -132, 5, 0, 7); g.fill(); g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, 0, -132, 22, lamp === '#5dff7a' ? 'rgba(90,255,120,' : lamp === '#e2453c' ? 'rgba(255,70,60,' : 'rgba(255,200,60,', 0.5); g.restore();
+      g.textAlign = 'left'; g.restore();
+    }
+    // the two keys on posts, with a ring that runs down while one is turned
+    V.sw.forEach((S, i) => {
+      if (!inView(S.x, S.y)) return;
+      const on = ok(i) || V.open, left = on && !V.open ? 1 - (game.time - V.on[i]) / 3 : 0;
+      g.save(); g.translate(S.x, S.y);
+      g.fillStyle = '#23262d'; g.strokeStyle = INK; g.lineWidth = 2.5; g.fillRect(-9, -54, 18, 54); g.strokeRect(-9, -54, 18, 54);
+      g.fillStyle = '#3a3f47'; g.fillRect(-14, -66, 28, 14); g.strokeRect(-14, -66, 28, 14);
+      g.save(); g.translate(0, -59); g.rotate(on ? Math.PI / 2 : 0); g.fillStyle = '#ffc83d'; g.fillRect(-2, -9, 4, 12); g.beginPath(); g.arc(0, -9, 4, 0, 7); g.fill(); g.restore();
+      g.fillStyle = on ? '#5dff7a' : '#e2453c'; g.fillRect(-5, -40, 10, 4);
+      if (left > 0) { g.strokeStyle = '#ffc83d'; g.lineWidth = 3; g.beginPath(); g.arc(0, -59, 15, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); g.stroke(); }
+      g.restore();
+    });
+  }
+
+  mapTag(g, x, y, done) {
+    g.fillStyle = done ? '#5dff7a' : '#ff4a6a'; g.strokeStyle = '#07080b'; g.lineWidth = 1.5; g.fillRect(x - 4, y - 5, 8, 10); g.strokeRect(x - 4, y - 5, 8, 10);
+    if (done) { g.strokeStyle = '#07080b'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x - 3, y - 4); g.lineTo(x + 3, y + 4); g.moveTo(x + 3, y - 4); g.lineTo(x - 3, y + 4); g.stroke(); }
+  }
+  // v2.27: a peeling Korp curfew poster, or once you tag it, your red spray over the top
+  tagPoster(g, T, done, t) {
+    // a Korp notice board on two posts, so it reads the same indoors and out and stands above low props
+    g.save(); g.translate(T.x, T.y - 42);
+    g.fillStyle = '#1c1f25'; g.strokeStyle = INK; g.lineWidth = 2; g.fillRect(-16, 20, 4, 74); g.fillRect(12, 20, 4, 74); g.strokeRect(-16, 20, 4, 74); g.strokeRect(12, 20, 4, 74);
+    g.fillStyle = '#2b2f37'; g.fillRect(-21, -27, 42, 52); g.strokeRect(-21, -27, 42, 52);
+    g.rotate(((T.id * 37) % 9 - 4) * 0.012);
+    g.fillStyle = '#c9c0a8'; g.fillRect(-17, -23, 34, 46); g.fillStyle = '#8a1e1e'; g.fillRect(-17, -23, 34, 11);
+    g.fillStyle = 'rgba(244,234,214,0.92)'; g.font = '700 7px PopT'; g.textAlign = 'center'; g.fillText('CURFEW', 0, -15);
+    g.fillStyle = '#2a2d33'; g.beginPath(); g.arc(0, 3, 8, 0, 7); g.fill(); g.fillStyle = '#e2453c'; g.fillRect(-6, 2, 12, 2.5);
+    g.fillStyle = '#2a2d33'; g.fillRect(-12, 15, 24, 2); g.fillRect(-9, 19, 18, 2);
+    g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.moveTo(17, 23); g.lineTo(9, 23); g.lineTo(17, 13); g.fill();
+    if (done) {
+      g.strokeStyle = 'rgba(255,74,106,0.92)'; g.lineWidth = 4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(-19, -18); g.lineTo(19, 20); g.moveTo(19, -18); g.lineTo(-19, 20); g.stroke();
+      g.fillStyle = '#ff4a6a'; g.font = 'italic 13px Pop'; g.fillText('STILL HERE', 0, 38); g.lineCap = 'butt';
+      for (let k = 0; k < 5; k++) { g.fillRect(-14 + k * 7, 40, 1.5, 3 + ((k * 13) % 7)); }
+    } else {
+      g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.1 + Math.sin(t * 2.4 + T.id) * 0.05; g.fillStyle = '#ff4a6a'; g.fillRect(-20, -26, 40, 52); g.restore();
+    }
+    g.textAlign = 'left'; g.restore();
+  }
+
   drawFreePanel(g, game) {
     const sv = this.sv, L = sv.level || 1, need = xpNeed(L), xp = sv.xp || 0, R = game.R;
-    const w = 272, h = 112, x0 = VW - w - 14;
+    const jobs = R.jobs || [], w = 272, h = 112 + (jobs.length ? 22 + jobs.length * 17 : 0) + (R.tags ? 17 : 0) + (R.bountyId != null ? 17 : 0) + (R.vault ? 17 : 0), x0 = VW - w - 14;
     this.card(g, x0, 12, w, h, '#c79bff');
     g.font = 'italic 16px Pop'; g.fillStyle = '#c79bff'; g.fillText('FREE ROAM', x0 + 18, 35);
     g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.textAlign = 'right'; g.fillText(`LEVEL ${L}`, x0 + w - 14, 34); g.textAlign = 'left';
@@ -2562,6 +2638,17 @@ export class Renderer {
     const open = (R.caches || []).filter((c) => !c.open).length, found = (sv.found || []).length;
     g.fillText(`Weapons found ${found}/4  ·  Caches left ${open}`, bx, by + 42);
     g.fillStyle = '#5dff7a'; g.fillText('Extract at any metro cart', bx, by + 60);
+    // v2.27: jobs everyone in the raid works on together, the bounty and the posters
+    let yy = by + 80;
+    if (jobs.length) {
+      g.font = '700 10px PopT'; g.fillStyle = '#ffc83d'; g.fillText('JOBS (SHARED WITH YOUR CREW)', bx, yy); yy += 17;
+      g.font = '600 11px PopT';
+      for (const J of jobs) { const d = JOBS_REF.find((q) => q.id === J.id); if (!d) continue; const ok = J.done; g.fillStyle = ok ? '#5dff7a' : 'rgba(244,234,214,0.8)'; g.fillText(`${ok ? "✓" : "•"} ${d.text}`, bx, yy); g.textAlign = 'right'; g.fillText(ok ? 'done' : `${J.have | 0}/${J.need}  +${d.pay}`, bx + bw, yy); g.textAlign = 'left'; yy += 17; }
+    }
+    g.font = '600 11px PopT';
+    if (R.bountyId != null) { g.fillStyle = R.bountyDone ? '#5dff7a' : '#ffd97a'; g.fillText(R.bountyDone ? '✓ Korp Captain knocked out' : fitTxt(g, R.bountyRoom ? `★ Bounty: Korp Captain, near ${R.bountyRoom}` : '★ Bounty: knock out the Korp Captain', bw), bx, yy); yy += 17; }
+    if (R.vault) { g.fillStyle = R.vault.open ? '#5dff7a' : '#ffd97a'; g.fillText(R.vault.open ? '✓ Korp vault opened' : fitTxt(g, `◆ Twin-lock vault in ${R.vault.name || 'the city'}`, bw), bx, yy); yy += 17; }
+    if (R.tags) { const n = ((this.sv && this.sv.tags) || []).length; g.fillStyle = n >= R.tags.length ? '#5dff7a' : '#ff8aa0'; g.fillText(`Korp posters tagged ${n}/${R.tags.length}`, bx, yy); }
   }
 
   drawObjectives(g, game) {
@@ -2846,6 +2933,8 @@ export class Renderer {
     leg((x, y) => { this.mapPin(g, x, y + 3, null, 0.8); }, 'YOUR MARKER');
     leg((x, y) => { g.save(); g.setLineDash([2, 2]); g.strokeStyle = 'rgba(244,234,214,0.35)'; g.strokeRect(x - 6, y - 4, 12, 8); g.restore(); }, 'NOT VISITED');
     if (R.free) leg((x, y) => { g.fillStyle = '#ff5a3a'; g.fillRect(x - 5, y - 3, 10, 7); }, 'SUPPLY DROP');
+    if (R.free && R.tags) leg((x, y) => { this.mapTag(g, x, y, false); }, 'KORP POSTER');
+    if (R.free && R.vault) leg((x, y) => { g.fillStyle = '#ffc83d'; g.fillRect(x - 5, y - 5, 10, 10); }, 'VAULT');
     void lx0;
     // map area with a survey grid and coordinates
     const ax = PW + 34, ay = 46, aw = VW - ax - 24, ah = VH - ay - 40;
@@ -2969,6 +3058,8 @@ export class Renderer {
       g.fillStyle = '#07080b'; g.beginPath(); g.moveTo(x - 4, cy - 1.5); g.lineTo(x + 1, cy - 1.5); g.lineTo(x + 1, cy - 4.5); g.lineTo(x + 5, cy); g.lineTo(x + 1, cy + 4.5); g.lineTo(x + 1, cy + 1.5); g.lineTo(x - 4, cy + 1.5); g.closePath(); g.fill();
     }
     // v2.15: camps and hiding spots you have seen
+    if (R.vault && R.seenVault) { const x = ox + R.vault.x * sc, y = oy + R.vault.y * scY - 6; g.fillStyle = R.vault.open ? '#5dff7a' : '#ffc83d'; g.strokeStyle = '#07080b'; g.lineWidth = 1.5; g.fillRect(x - 6, y - 6, 12, 12); g.strokeRect(x - 6, y - 6, 12, 12); g.fillStyle = '#07080b'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); }
+    if (R.tags && R.seenTag) { const got = (this.sv && this.sv.tags) || []; for (const T of R.tags) if (R.seenTag[T.id] || got.includes(T.id)) this.mapTag(g, ox + T.x * sc, oy + T.y * scY, got.includes(T.id)); }
     for (const c of R.camps || []) if (R.seenCamp && R.seenCamp[c.id]) this.mapCamp(g, ox + c.x * sc, oy + c.y * scY - 6, c.open);
     for (const c of R.closets || []) if (R.seenHide && R.seenHide[c.id]) this.mapHide(g, ox + c.x * sc, oy + c.y * scY - 5, zone || V.z > 1.5 ? 1 : 0.7);
     // v2.15: repair spots in rooms you have seen, and parts you have spotted

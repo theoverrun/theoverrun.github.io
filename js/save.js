@@ -102,6 +102,7 @@ export function load() {
         mem.name = cleanName(mem.name || '');
         settlePend(mem); // v2.23: a raid that was closed mid-way never extracted
         if (!Array.isArray(mem.found)) mem.found = [];
+        if (!Array.isArray(mem.tags)) mem.tags = [];
         if (!Array.isArray(mem.dealers)) mem.dealers = [];
         if (!Array.isArray(mem.trinkets)) mem.trinkets = [];
         // v2.12: the twelve old comic pages became eight real ones

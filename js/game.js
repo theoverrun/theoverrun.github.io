@@ -559,6 +559,7 @@ export class Game {
       R.navExtra = (x, y) => R.gates.some((g) => x >= g.gx && x < g.gx + g.w && y >= g.gy && y < g.gy + g.h) || Object.values(R.doors).some((d) => !d.open && x >= d.gx && x < d.gx + d.w && y >= d.gy && y < d.gy + d.h);
       w.buildNav(R.navExtra);
     }
+    if (R.free) this.setupFreeFun(R, cfg);
     this.fx = []; this.particles = []; this.rattles = []; this.noiseRings = [];
     if (syncState) this.applySync(syncState);
     setMusic('round'); setChase(0);
@@ -630,6 +631,8 @@ export class Game {
       slots: Object.fromEntries(Object.entries(R.slots).map(([k, v]) => [k, v.filled])), crates: R.crates.map((c) => c.broken),
       pickups: R.pickups.map((p) => p.taken), exitOpen: R.exitOpen, escapeT: R.escapeT, released: R.released, releaseT: R.releaseT,
       caches: (R.caches || []).map((c) => c.open),
+      // v2.27: Free Roam jobs, the bounty, the vault, and crates added during the raid (drops, bounty, vault)
+      jobs: R.jobs, bountyDone: R.bountyDone, vaultOpen: R.vault ? R.vault.open : 0, extra: R.caches && R._cache0 != null ? R.caches.slice(R._cache0).map((c) => ({ kind: c.kind, rare: c.rare, x: c.x, y: c.y, sup: c.sup, body: c.body, gid: c.gid, did: c.did })) : null,
     };
   }
 
@@ -640,7 +643,9 @@ export class Game {
     for (const id in s.slots) if (R.slots[id]) R.slots[id].filled = s.slots[id];
     s.crates.forEach((b, i) => { if (b && R.crates[i] && !R.crates[i].broken) { R.crates[i].broken = true; w.setDyn(R.crates[i].gx, R.crates[i].gy, 1, 1, false); } });
     s.pickups.forEach((t, i) => { if (R.pickups[i]) R.pickups[i].taken = t; });
+    if (s.extra && R.caches && R._cache0 != null) s.extra.forEach((c, i) => { if (!R.caches[R._cache0 + i]) R.caches.push({ id: R._cache0 + i, ...c, open: false }); });
     (s.caches || []).forEach((o, i) => { if (R.caches[i]) R.caches[i].open = o; });
+    if (s.jobs) R.jobs = s.jobs.map((j) => ({ ...j })); if (s.bountyDone) R.bountyDone = 1; if (s.vaultOpen && R.vault) { R.vault.open = 1; R.vault.openAt = -99; }
     R.exitOpen = s.exitOpen; R.escapeT = s.escapeT; R.released = s.released; R.releaseT = s.releaseT; R.introT = 0; R.started = true;
   }
 
@@ -654,6 +659,11 @@ export class Game {
       case 'end': if (R) { R.ended = true; R.results = e.res; this.finishRound(e.res); } break;
       case 'emote': this.showEmote(e.pid, e.n); break;
       case 'marks': if (R) R.marks = (e.list || []).slice(0, 48); break;
+      // v2.27: Free Roam jobs (shared by everyone in the raid), the bounty captain
+      case 'job': if (R && R.jobs && R.jobs[e.i]) R.jobs[e.i].have = e.have; break;
+      case 'jobdone': if (R && R.jobs && R.jobs[e.i] && !R.jobs[e.i].done) { const J = R.jobs[e.i], d = JOBS.find((q) => q.id === J.id); J.done = 1; J.have = J.need; J.doneAt = this.time; if (!m.isDiboy && d) { m.scrapsRound += d.pay; this.sv.scraps += d.pay; this.addXP(30, true); sfx('granted'); this.toast(`Job done: ${d.name}. +${d.pay} scrap for everyone in the raid.`); } } break;
+      case 'jobnew': if (R && R.jobs) { const d = JOBS.find((q) => q.id === e.id); if (d) R.jobs[e.i] = { id: d.id, need: d.need, have: 0 }; } break;
+      case 'bounty': if (R && !R.bountyDone) { R.bountyDone = 1; if (R.caches) R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, x: e.x, y: e.y, open: false, sup: 1 }); this.burst(e.x, e.y - 20, '#ffc83d', 16); if (!m.isDiboy) { m.scrapsRound += 40; this.sv.scraps += 40; this.voice('The Korp Captain is down! He dropped a crate, and there is a 40 scrap bounty on him.', 4); } } break;
       case 'sparask': { this.sparAsk = { from: e.from, to: e.to, at: this.time }; const nm = (this.roster.get(e.from) || {}).name || 'Someone'; if (e.to === m.pid) this.toast(`${nm} wants to spar. Walk up to them and press E to accept. First to 3 hits wins, and nobody loses anything.`); else if (e.from === m.pid) this.toast('Asked. They walk up to you and press E to accept.'); break; }
       case 'spar': { this.spar = { a: e.a, b: e.b, sa: 0, sb: 0, at: this.time }; this.sparAsk = null; if (e.a === m.pid || e.b === m.pid) { sfx('granted'); this.toast('Spar! First to 3 hits wins. Nothing is lost.'); } break; }
       case 'sparhit': { if (!this.spar) break; this.spar.sa = e.sa; this.spar.sb = e.sb; if (e.to === m.pid && m.body) { m.body.vx += (e.f || 1) * 260; m.body.vy = Math.min(m.body.vy, -180); m.sparHitT = 0.3; sfx('hit'); this.addShake(3); } break; }
@@ -661,6 +671,8 @@ export class Game {
       // v2.26: Free Roam supply drops: a crate on a parachute comes down somewhere in the city
       case 'sdrop': if (R) { R.sdrop = { x: e.x, y: e.y, t: 0, at: this.time, fall: e.fall || 6, landed: 0, room: e.room }; sfx('whirr', 0.8); if (!m.isDiboy) this.voice(`Supply drop coming down near ${e.room}! Korp crates have the good stuff.`, 4.5); } break;
       case 'sdland': if (R && R.caches) { R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, sup: 1, x: e.x, y: e.y, open: false }); if (R.sdrop) { R.sdrop.landed = 1; R.sdrop.cid = R.caches.length - 1; } this.burst(e.x, e.y - 10, '#ff5a3a', 14); this.addShake(3, e.x, e.y); sfx('clink', this.hearing(e.x, e.y)); } break;
+      case 'vsw': if (R && R.vault) { R.vault.on[e.i] = this.time; const S = R.vault.sw[e.i]; sfx('door', this.hearing(S.x, S.y)); if (e.pid === m.pid && !R.vault.open) this.toast(R.vault.on[1 - e.i] != null && this.time - R.vault.on[1 - e.i] <= VAULT_WINDOW ? 'Both keys turned!' : `Key turned. The other key has to turn within ${VAULT_WINDOW} seconds. Easier with a friend.`); } break;
+      case 'vopen': if (R && R.vault && !R.vault.open) { const V = R.vault; V.open = 1; V.openAt = this.time; sfx('escape'); this.burst(V.x, V.y - 40, '#ffc83d', 22); if (R.caches) { R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, x: V.x - 26, y: V.y, open: false }); R.caches.push({ id: R.caches.length, kind: 'chest', rare: 'tool', x: V.x + 26, y: V.y, open: false }); } if (!m.isDiboy) { m.scrapsRound += 60; this.sv.scraps += 60; this.addXP(40, true); this.voice('The Korp vault is open! Two crates inside, and 60 scrap each.', 4.5); } } break;
       case 'ping': { (this.pings = this.pings || []).push({ pid: e.pid, x: e.x, y: e.y, kind: e.kind, t: 0 }); if (this.pings.length > 8) this.pings.shift(); sfx('emote', 0.7); break; }
       case 'msg': this.toast(e.text); break;
       case 'talk': this.addTalk(e.text, e.x, e.y, e.who, e.life); break;
@@ -773,7 +785,7 @@ export class Game {
       case 'ckeyget': { const c = R && R.camps && R.camps[e.id]; if (!c) break; c.keyAt = null; c.hasKey = true; sfx('pickup', this.hearing(e.x || c.x, e.y || c.y)); if (e.pid === m.pid) this.lootPanel = { t: 0.85, title: 'PICKED UP', rows: [{ kind: 'pick', key: 1, name: 'Cage key', val: '', sub: 'OPENS THE CAGE' }], x: m.body.x + m.body.w / 2, y: m.body.y + m.body.h, instant: 1 }; break; }
       case 'campfree': {
         const c = R && R.camps && R.camps[e.id]; if (!c || c.open) break;
-        c.open = true; c.hasKey = false;
+        c.open = true; c.hasKey = false; if (this.net.isHost) this.jobTick('camps');
         sfx('door', this.hearing(c.x, c.y)); this.burst(c.x, c.y - 30, '#a8ff8f', 16);
         const base = R.camps.reduce((n, cc) => n + cc.pris.filter((q) => q.freed && q.by === e.pid).length, 0);
         // v2.19: they don't follow you any more: they head straight for the nearest way out and hide there
@@ -839,7 +851,7 @@ export class Game {
       }
       case 'bodyc': if (R && R.caches) R.caches.push({ id: R.caches.length, kind: 'chest', body: e.g != null ? 'soldier' : 'drone', gid: e.g, did: e.d, x: e.x, y: e.y, open: false }); break;
       case 'chest': if (R && R.caches) { R.caches.push({ id: R.caches.length, kind: 'chest', drop: 1, x: e.x, y: e.y, open: false }); this.burst(e.x, e.y - 12, '#ffc83d', 8); } break;
-      case 'cache': { const c = R && R.caches[e.id]; if (!c || c.open) break; c.open = true; sfx('pickup', this.hearing(c.x, c.y)); this.burst(c.x, c.y - 14, '#ff9d3d', 12); if (e.pid === m.pid) this.lootCache(c); break; }
+      case 'cache': { const c = R && R.caches[e.id]; if (!c || c.open) break; c.open = true; if (this.net.isHost) this.jobTick('crates'); sfx('pickup', this.hearing(c.x, c.y)); this.burst(c.x, c.y - 14, '#ff9d3d', 12); if (e.pid === m.pid) this.lootCache(c); break; }
       case 'patrol': sfx('radio', this.hearing(e.x, e.y)); if (this.hearing(e.x, e.y) > 0.15) { this.voice(['A Korp patrol just dropped in nearby. Careful.', 'Hear that? A patrol just landed close by.']); this.burst(e.x, e.y + 44, '#9aa0b8', 12); } break;
       case 'loot': if (R && R.scraps) { for (let i = 0; i < e.n; i++) R.scraps.push({ x: e.x + (i - (e.n - 1) / 2) * 16, y: e.y - 14, got: false, drop: 1 }); } break;
       case 'unrelease': R.released = false; if (this.enemies && this.enemies.enf) { const en = this.enemies.enf; en.st = 'wait'; en.path = null; } this.voice(["I watched the Enforcer's heli leave. He must have lost us.", 'He is pulling back. I think we lost him.', 'The big guy is gone. For now.']); break;
@@ -971,6 +983,8 @@ export class Game {
     const pl = pid === this.me.pid ? this.selfView() : this.players.get(pid);
     if (!pl) return;
     const name = (this.roster.get(pid) || {}).name || 'Someone';
+    // v2.27: the twin-lock vault: both keys must turn within VAULT_WINDOW seconds of each other
+    if (r.k === 'vsw') { const V = R && R.vault, i = r.i | 0; if (!V || V.open || (i !== 0 && i !== 1)) return; const S = V.sw[i]; if (!pl || Math.abs(pl.x + (pl.w || 22) / 2 - S.x) > 80 || Math.abs(pl.y + (pl.h || 44) - S.y) > 80) return; V.on[i] = this.time; this.hostEvent({ k: 'vsw', i, pid }); if (V.on[1 - i] != null && this.time - V.on[1 - i] <= VAULT_WINDOW) this.hostEvent({ k: 'vopen', rare: ['tool', 'armor', 'gadget'][(this.time * 10 | 0) % 3] }); return; }
     if (r.k === 'emote') { const n = r.n | 0; if (n >= 0 && n < EMOTES.length) this.hostEvent({ k: 'emote', pid, n }); return; }
     // v2.26: map markers are shared with your team (up to 6 each), and pings point things out for a few seconds
     if (R && !R.ended && (r.k === 'mark' || r.k === 'markoff' || r.k === 'markclr')) {
@@ -1253,7 +1267,7 @@ export class Game {
   damageDrone(d, n) {
     d.hp -= n;
     this.hostEvent({ k: 'fx', text: d.hp <= 0 ? 'KRSSH!' : 'TINK', x: d.x, y: d.y - 20, c: '#2aa198', s: d.hp <= 0 ? 'boom' : 'clink' });
-    if (d.hp <= 0) { { const b = this.me && this.me.body; if (b && Math.abs(d.x - b.x) < 10 * TILE && Math.random() < 0.6) setTimeout(() => this.chat('drone'), 700); }
+    if (d.hp <= 0) { this.jobTick('drones'); { const b = this.me && this.me.body; if (b && Math.abs(d.x - b.x) < 10 * TILE && Math.random() < 0.6) setTimeout(() => this.chat('drone'), 700); }
       d.dead = 40; d.alert = 0; d.hitT = 0; this.robotScrap(d.x, d.y, 2 + ((d.id | 0) % 2)); { const gy = this.world.groundBelow(d.x, d.y); if (gy != null && gy - d.y < 14 * TILE) this.hostEvent({ k: 'bodyc', d: d.id, x: Math.round(d.x), y: Math.round(gy) }); } this.hostEvent({ k: 'boom2', x: Math.round(d.x), y: Math.round(d.y), s: d.kind === 'snitch' ? 0.8 : 1 }); }
     else { d.hitT = 5; d.blind = 1.2; } // v2.18: a hit also knocks its light out for a moment. v2.12: hurt and then left alone for 5 seconds, it radios for backup
   }
@@ -1309,6 +1323,8 @@ export class Game {
       for (const it of R.items) if (!it.carrier && Math.abs(it.x - cx) < 330 && Math.abs(it.y - cy) < 190) R.seenIt[it.id] = 1;
       R.seenCamp = R.seenCamp || {}; R.seenHide = R.seenHide || {};
       for (const c of R.camps || []) if (Math.abs(c.x - cx) < 330 && Math.abs(c.y - cy) < 190) R.seenCamp[c.id] = 1;
+      if (R.vault && !R.seenVault && Math.abs(R.vault.x - cx) < 400 && Math.abs(R.vault.y - cy) < 220) R.seenVault = 1;
+      if (R.tags) { R.seenTag = R.seenTag || {}; for (const T of R.tags) if (Math.abs(T.x - cx) < 330 && Math.abs(T.y - cy) < 190) R.seenTag[T.id] = 1; }
       for (const c of R.closets || []) if (Math.abs(c.x - cx) < 330 && Math.abs(c.y - cy) < 190) R.seenHide[c.id] = 1;
     }
     if (R && R.dealer && R.dealer.freed) this.updateDealer(dt);
@@ -1673,6 +1689,9 @@ export class Game {
       return opts.sort((a, b) => a.d - b.d)[0] || null;
     }
     if (!R) return null;
+    if (R.vault && !R.vault.open && !m.isDiboy) R.vault.sw.forEach((S, i) => { const lit = R.vault.on[i] != null && this.time - R.vault.on[i] <= VAULT_WINDOW; if (!lit) add({ kind: 'vsw', i, label: `E: turn the vault key (the other key must turn within ${VAULT_WINDOW} s)` }, S.x, S.y - 20, 54); });
+    // v2.27: Korp posters around Free Roam: spray your tag over them
+    if (R.free && R.tags && !m.isDiboy) { const got = this.sv.tags || []; for (const t of R.tags) if (!got.includes(t.id)) add({ kind: 'tag', id: t.id, label: `E: spray your tag over the Korp poster (${got.length + 1} of ${TAG_COUNT})` }, t.x, t.y + 30, 56); }
     // downed teammates
     for (const p of this.players.values()) if (p.dn && !p.out && p.seen) add({ kind: 'revive', pid: p.pid, label: `Hold E to help ${p.name} up` }, p.x + p.w / 2, p.y + p.h - 10, 70);
     for (const c of R.closets) add({ kind: 'closet', id: c.id, label: 'E: hide' }, c.x, c.y - 30, 52);
@@ -2228,6 +2247,14 @@ export class Game {
       case 'cache': this.req({ k: 'cache', id: it.id }); break;
       case 'dealer': this.req({ k: 'dealer' }); break;
       case 'hqp': this.talkHQFolk(it.i); break;
+      case 'vsw': this.req({ k: 'vsw', i: it.i }); break;
+      case 'tag': {
+        const sv = this.sv; sv.tags = sv.tags || []; if (sv.tags.includes(it.id)) break;
+        sv.tags.push(it.id); sv.scraps += 25; sfx('spray'); const t = (this.R.tags || [])[it.id]; if (t) this.burst(t.x, t.y, '#ff4a6a', 14);
+        if (sv.tags.length >= TAG_COUNT) { sv.scraps += 250; sfx('escape'); this.toast(`All ${TAG_COUNT} Korp posters tagged! +250 scrap. The whole city knows we are still here.`); }
+        else this.toast(`Poster tagged: ${sv.tags.length} of ${TAG_COUNT}. +25 scrap. The rest are somewhere around the city.`);
+        save(); break;
+      }
       case 'spar': this.req({ k: 'spar', to: it.pid }); break;
       case 'ckey': this.req({ k: 'ckey', id: it.id }); break;
       case 'cage': { const c = R.camps[it.id]; if (c.hasKey) this.req({ k: 'camp', id: it.id }); else { this.voice(['Locked. One of the guards has the key.']); sfx('deny'); } break; }
@@ -2844,6 +2871,7 @@ export class Game {
   cutCall(d) { if (!(d.call > 0)) return; d.call = 0; d.lost = 0; this.hostEvent({ k: 'callcut', id: d.id, x: d.x, y: d.y }); }
   // v2.13: a knocked-out soldier goes limp for 30 to 47 seconds and drops his rifle and radio beside him
   koGrunt(g) {
+    if (this.net.isHost && !(g.ko > 0)) { this.jobTick('ko'); if (g.bounty && this.R && !this.R.bountyDone) this.hostEvent({ k: 'bounty', x: Math.round(g.x + 11), y: Math.round(g.y + g.h), rare: ['tool', 'armor', 'gadget'][(g.id | 0) % 3] }); }
     { const b = this.me && this.me.body; if (b && this.scene === 'round' && Math.abs(g.x - b.x) < 8 * TILE && Math.abs(g.y - b.y) < 3 * TILE && Math.random() < 0.45) setTimeout(() => this.chat('ko'), 900); }
     g.ko = 30 + Math.random() * 17; g.koMax = g.ko; g.kos = (g.kos || 0) + 1; g.aim = 0; g.help = null;
     // v2.22: a knocked-out soldier can be searched, once per raid
@@ -3073,7 +3101,7 @@ export class Game {
   // ----- sentry turrets: sweep a laser, lock on, then fire a 3-round burst -----
   damageTurret(tu, n) {
     tu.hp -= n; tu.fl = 0.15;
-    if (tu.hp <= 0) { tu.off = 22; tu.hp = 3; tu.st = 'scan'; this.robotScrap(tu.x, tu.y + 10, 2); this.hostEvent({ k: 'fx', text: 'x', x: tu.x, y: tu.y, c: '#7fe3ff', s: 'boom', shake: 4 }); this.hostEvent({ k: 'boom2', x: Math.round(tu.x), y: Math.round(tu.y + 6), s: 1.25 }); }
+    if (tu.hp <= 0) { this.jobTick('turrets'); tu.off = 22; tu.hp = 3; tu.st = 'scan'; this.robotScrap(tu.x, tu.y + 10, 2); this.hostEvent({ k: 'fx', text: 'x', x: tu.x, y: tu.y, c: '#7fe3ff', s: 'boom', shake: 4 }); this.hostEvent({ k: 'boom2', x: Math.round(tu.x), y: Math.round(tu.y + 6), s: 1.25 }); }
     else this.hostEvent({ k: 'fx', text: 'x', x: tu.x, y: tu.y + 6, c: '#7fe3ff', s: 'clink' });
   }
   updateTurrets(dt, survivors) {
@@ -4034,7 +4062,7 @@ export class Game {
   // v2.16: soldiers get tougher chapter by chapter (3 hits early on with the racket, more later); shield troopers a bit more
   gruntHp(g) {
     const R = this.R, ch = R && R.ch; const tier = R && R.cfg && R.cfg.tier != null ? R.cfg.tier : 4; const base = !ch ? 3 : ch.free ? (tier >= 4 ? 6 : 2 + tier) : 2 + (ch.n || 1);
-    return Math.max(1, base + (g && g.type === 'shield' ? 1 : 0) + (R ? diffOf(R.cfg).hp : 0));
+    return Math.max(1, base + (g && g.type === 'shield' ? 1 : 0) + (g && g.bounty ? 4 : 0) + (R ? diffOf(R.cfg).hp : 0));
   }
   // v2.16: a story moment is said by a character instead of a pop-up: a friend with you says it, otherwise you do
   voice(lines, life) {
@@ -4069,7 +4097,7 @@ export class Game {
   // and the Enforcer taunts you in a chase. Never in a fight, and never two lines at once.
   idleTalk(dt) {
     const R = this.R, E = this.enemies; if (!R || !E || !R.started) return;
-    if (R.free) this.supplyDrops(dt);
+    if (R.free) { this.supplyDrops(dt); this.jobRefill(); }
     R.idleT = (R.idleT ?? 10 + Math.random() * 8) - dt;
     const pts = [];
     const m = this.me; if (m && m.body && !m.isDiboy && !m.out && !m.escaped) pts.push([m.body.x + m.body.w / 2, m.body.y + m.body.h / 2]);
@@ -4087,6 +4115,37 @@ export class Game {
     if (gs.length && Math.random() < 0.8) { const g = gs[Math.floor(Math.random() * gs.length)]; this.say(line('korp.idle'), g.x + 11, g.y - 18, 'korp', 3.4); return; }
     const ds = E.drones.filter((d) => !(d.dead > 0) && !d.alert && near(d.x, d.y, 10, 5));
     if (ds.length) { const d = ds[Math.floor(Math.random() * ds.length)]; this.say(line('drone.idle'), d.x, d.y - 30, 'drone', 2.4); }
+  }
+  // v2.27: Free Roam has three jobs on the go, a bounty captain somewhere in the city, and spray tags to find.
+  // Everything here is worked out from the raid's seed (jobs, the captain) or the map itself (tags), so every player agrees.
+  setupFreeFun(R, cfg) {
+    const rng = mulberry32((cfg.seed ^ 0x51ed27) >>> 0);
+    const pool = JOBS.slice(); R.jobs = [];
+    for (let i = 0; i < 3 && pool.length; i++) { const d = pool.splice(Math.floor(rng() * pool.length), 1)[0]; R.jobs.push({ id: d.id, need: d.need, have: 0 }); }
+    const E = this.enemies, gs = E ? E.grunts.filter((g) => g.type !== 'shield' && g.camp == null) : [];
+    if (gs.length) { const g = gs[Math.floor(rng() * gs.length)]; g.bounty = 1; g.hp = this.gruntHp(g); R.bountyId = g.id; const rm = this.world.roomAt(g.x + 11, g.y + 22); R.bountyRoom = rm ? rm.name : null; }
+    R._cache0 = (R.caches || []).length;
+    R.tags = freeTags(this.world);
+    R.vault = freeVault(this.world, R.tags);
+    if (R.vault) R.vault.on = [null, null];
+  }
+  jobTick(kind) {
+    const R = this.R; if (!R || !R.free || !R.jobs || !this.net.isHost) return;
+    R.jobs.forEach((J, i) => {
+      if (J.id !== kind || J.done) return;
+      J.have = Math.min(J.need, (J.have | 0) + 1); this.hostEvent({ k: 'job', i, have: J.have });
+      if (J.have >= J.need) this.hostEvent({ k: 'jobdone', i });
+    });
+  }
+  // a finished job is swapped for a new one after a short while
+  jobRefill() {
+    const R = this.R; if (!R || !R.free || !R.jobs) return;
+    R.jobs.forEach((J, i) => {
+      if (!J.done || this.time - (J.doneAt ?? this.time) < 20) return;
+      const left = JOBS.filter((d) => !R.jobs.some((q) => q.id === d.id));
+      const d = left.length ? left[Math.floor(Math.random() * left.length)] : JOBS.find((q) => q.id === J.id);
+      this.hostEvent({ k: 'jobnew', i, id: d.id });
+    });
   }
   // v2.26: every few minutes in Free Roam a Korp supply crate drops somewhere outside, not too close to anyone.
   // It always holds an item, rolled high. A soldier nearby goes to check it, so getting there first pays.
@@ -4315,6 +4374,57 @@ export function boxKind(c) { if (c.body) return c.body === 'drone' ? 'wreck' : '
 // v2.12: drones are tougher, and tougher again in each later chapter (Free Roam is the toughest)
 // hiding spots big enough for you and a friend
 export const TWO_HIDE = new Set(['dumpster', 'shed']);
+// v2.27: Free Roam jobs. Progress is shared by everyone in the raid and so is the pay, so they go faster together.
+export const JOBS = [
+  { id: 'drones', name: 'Drone Hunt', need: 4, text: 'Bring down drones', pay: 60 },
+  { id: 'camps', name: 'Jailbreak', need: 2, text: 'Free prisoner camps', pay: 80 },
+  { id: 'turrets', name: 'Lights Out', need: 3, text: 'Knock out turrets', pay: 60 },
+  { id: 'ko', name: 'Quiet Night', need: 6, text: 'Knock out soldiers', pay: 50 },
+  { id: 'crates', name: 'Scavenger', need: 8, text: 'Search containers', pay: 50 },
+];
+// v2.27: eight resistance spray tags hidden around the city, one in each of eight areas, picked the same way every time
+export const TAG_COUNT = 8;
+export const VAULT_WINDOW = 3;
+// v2.27: the twin-lock vault: in an area without a poster, the longest stretch of floor, a key at each end
+export function freeVault(w, tags) {
+  if (w._vault !== undefined) return w._vault ? { ...w._vault, sw: w._vault.sw.map((q) => ({ ...q })) } : null;
+  const used = new Set((tags || []).map((t) => t.room)); let best = null;
+  for (const r of w.rooms) {
+    if (used.has(r.id)) continue;
+    for (let ty = r.gy + 3; ty < r.gy + r.h; ty++) {
+      let run = 0;
+      for (let tx = r.gx; tx <= r.gx + r.w; tx++) {
+        const ok = tx < r.gx + r.w && w.solidAt(tx, ty) && !w.solidAt(tx, ty - 1) && !w.solidAt(tx, ty - 2) && !w.solidAt(tx, ty - 3) && !w.solidAt(tx, ty - 4);
+        if (ok) run++; else { if (run >= 16 && (!best || run > best.n)) best = { x0: tx - run, ty, n: run, room: r.id, name: r.name }; run = 0; }
+      }
+    }
+  }
+  if (!best) { w._vault = null; return null; }
+  const n = Math.min(best.n, 20), x0 = best.x0 + Math.floor((best.n - n) / 2), fy = best.ty * TILE;
+  w._vault = { room: best.room, name: best.name, x: Math.round((x0 + n / 2) * TILE), y: fy, sw: [{ x: Math.round((x0 + 1.5) * TILE), y: fy }, { x: Math.round((x0 + n - 1.5) * TILE), y: fy }] };
+  return freeVault(w, tags);
+}
+export function freeTags(w) {
+  if (w._tags) return w._tags;
+  const rooms = w.rooms.slice().sort((a, b) => (a.gx - b.gx) || (a.gy - b.gy));
+  const step = Math.max(1, Math.floor(rooms.length / TAG_COUNT)), out = [];
+  for (let i = 0; out.length < TAG_COUNT && i < rooms.length * 2; i++) {
+    const r = rooms[(i * step + Math.floor(i / rooms.length)) % rooms.length];
+    if (out.some((t) => t.room === r.id)) continue;
+    // the longest stretch of floor in the room with headroom (worked out from the tiles, so every machine agrees)
+    let best = null;
+    for (let ty = r.gy + 3; ty < r.gy + r.h; ty++) {
+      let run = 0;
+      for (let tx = r.gx; tx <= r.gx + r.w; tx++) {
+        const ok = tx < r.gx + r.w && w.solidAt(tx, ty) && !w.solidAt(tx, ty - 1) && !w.solidAt(tx, ty - 2) && !w.solidAt(tx, ty - 3);
+        if (ok) run++; else { if (run >= 3 && (!best || run > best.n)) best = { x0: tx - run, ty, n: run }; run = 0; }
+      }
+    }
+    if (!best) continue;
+    out.push({ id: out.length, room: r.id, x: Math.round((best.x0 + 1.5) * TILE), y: best.ty * TILE - 52 });
+  }
+  return (w._tags = out);
+}
 // v2.26: places open to the sky, where a supply drop can come down
 export const SKY_THEMES = new Set(['highway', 'street', 'yard', 'roof', 'tower']);
 export const HIDE_CAP = { dumpster: 3, shed: 2 };
