@@ -445,6 +445,7 @@ export class Renderer {
 
   // v2.13: the prisoners you rescued live here now
   drawHQFolk(g, game) {
+    const ROLE_COL = { scavenger: '#ffc83d', scout: '#5ee0d0', medic: '#ff6f7d', tinkerer: '#7fb5ff' };
     for (const id of this.sv.decor || []) { const d = decorById(id); if (d) drawDecor(g, id, d.x * TILE, 15 * TILE, this.t); }
     const list = (this.sv.prisoners || []).slice(0, HQ_FOLK_X.length);
     list.forEach((pp, i) => {
@@ -452,7 +453,20 @@ export class Renderer {
       const q = hqFolkPos(i, game.time || 0);
       drawFigure(g, q.x, q.y, pd.look, { anim: q.anim || (q.walk ? 'run' : 'idle'), walk: q.walk, t: q.ts ?? ((game.time || 0) + i), f: q.f, vx: q.walk ? q.f * 60 : 0, noRacket: true, night: 0.12 }, pd.cd);
       this.after(g, (gg) => {
-        gg.save(); gg.font = '700 9px PopT'; gg.textAlign = 'center'; gg.fillStyle = 'rgba(168,255,143,0.8)'; const nmT = `${pd.name} · ${ROLE_NAME[campRole(i)]}`; gg.fillText(nmT, q.x, this.tagY(gg, nmT, q.x, q.y - (q.sleep ? 30 : 58)));
+        gg.save();
+        // v2.38: a Signal name plate: the name on its own, the job as a small tag under it, a coloured edge for the job
+        const role = campRole(i), rc = ROLE_COL[role] || '#c8ccd2', nm = pd.name, job = ROLE_NAME[role] || '';
+        gg.font = '600 9px Cond'; const nw = gg.measureText(nm).width; gg.font = '500 6.5px PopT'; const jw = gg.measureText(job).width + 7;
+        const bw = Math.ceil(Math.max(nw, jw) + 10), bh = 19, by0 = this.tagY(gg, '', q.x, q.y - (q.sleep ? 36 : 64) - bh / 2, bw, bh + 2) - bh / 2;
+        const bx = Math.round(q.x - bw / 2), by = Math.round(by0);
+        gg.fillStyle = 'rgba(8,9,12,0.72)'; gg.fillRect(bx, by, bw, bh);
+        gg.fillStyle = 'rgba(241,236,224,0.10)'; gg.fillRect(bx, by + bh - 0.6, bw, 0.6);
+        gg.fillStyle = rc; gg.fillRect(bx, by, 1.6, bh);
+        gg.textAlign = 'left'; gg.textBaseline = 'alphabetic';
+        gg.font = '600 9px Cond'; gg.fillStyle = '#f1ece0'; gg.fillText(nm, bx + 5, by + 9);
+        gg.fillStyle = rc; gg.fillRect(bx + 5, by + 12.4, 3, 3);
+        gg.font = '500 6.5px PopT'; gg.fillStyle = 'rgba(241,236,224,0.62)'; gg.fillText(job, bx + 10.5, by + 15.6);
+        gg.textAlign = 'center';
         if (q.sleep) { gg.fillStyle = 'rgba(220,230,255,0.6)'; gg.font = '700 10px PopT'; const zt = ((game.time || 0) * 0.6) % 1; gg.globalAlpha = 1 - zt; gg.fillText('z', q.x + 12 + zt * 8, q.y - 34 - zt * 14); }
         gg.restore();
       });
@@ -1197,11 +1211,11 @@ export class Renderer {
   }
 
   // v2.31: the height for a name tag that doesn't overlap a tag already placed this frame (it moves up a line)
-  tagY(g, text, x, y) {
-    const T = this._tags || (this._tags = []), w = g.measureText(text).width + 6;
+  tagY(g, text, x, y, w0, h0) {
+    const T = this._tags || (this._tags = []), w = w0 || g.measureText(text).width + 6, h = h0 || 11;
     let yy = y;
-    for (let k = 0; k < 8; k++) { const hit = T.some((q) => Math.abs(q.x - x) < (q.w + w) / 2 && Math.abs(q.y - yy) < 11); if (!hit) break; yy -= 12; }
-    T.push({ x, y: yy, w });
+    for (let k = 0; k < 8; k++) { const hit = T.some((q) => Math.abs(q.x - x) < (q.w + w) / 2 + 2 && Math.abs(q.y - yy) < ((q.h || 11) + h) / 2); if (!hit) break; yy -= Math.max(12, (h + (T.find((q) => Math.abs(q.x - x) < (q.w + w) / 2 + 2 && Math.abs(q.y - yy) < ((q.h || 11) + h) / 2) || {}).h || 11) / 2 + 1); }
+    T.push({ x, y: yy, w, h });
     return yy;
   }
   // health pips over a hurt enemy

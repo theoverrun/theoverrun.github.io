@@ -1,9 +1,18 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.37.1';
-export const VERSION_LABEL = 'v2.37.1';
+export const VERSION = '2.38.0';
+export const VERSION_LABEL = 'v2.38.0';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.38.0', date: '2026-12-22', title: 'Name Plates',
+    summary: 'Cleaner name plates over the people at your camp.',
+    items: [
+      'Each person at your camp has a small dark name plate: their name on top, their job as a tag under it',
+      'A coloured edge shows the job at a glance: gold Scavenger, teal Scout, red Medic, blue Tinkerer',
+      'Plates stack neatly when people stand close together',
+    ],
+  },
   {
     version: '2.37.1', date: '2026-12-22', title: 'Open City',
     summary: 'Free Roam is now an online city for up to 8 players.',
