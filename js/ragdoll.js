@@ -70,8 +70,10 @@ export function stepRagdoll(rd, world, n = 1) {
 }
 
 // drawn in the soldier's own colours, with the same ink outline as the standing figures
-export function drawRagdoll(g, rd, ink = '#1b1820') {
+// v2.32: pal swaps the soldier's colours for a player's (shirt, pants, skin, shoe, hair), with no helmet
+export function drawRagdoll(g, rd, ink = '#1b1820', pal = null) {
   const P = rd.pts;
+  const C = pal ? { back: pal.shirt, backLeg: pal.pants, torso: pal.shirt, frontLeg: pal.pants, front: pal.shirt, boot: pal.shoe, glove: pal.skin } : { back: '#4a4f42', backLeg: '#33372e', torso: '#2e322b', frontLeg: '#3f4438', front: '#5a604f', boot: '#1a1714', glove: '#24201c' };
   const seg = (a, b, col, w) => {
     g.strokeStyle = ink; g.lineWidth = w + 3; g.beginPath(); g.moveTo(P[a].x, P[a].y); g.lineTo(P[b].x, P[b].y); g.stroke();
     g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(P[a].x, P[a].y); g.lineTo(P[b].x, P[b].y); g.stroke();
@@ -80,22 +82,22 @@ export function drawRagdoll(g, rd, ink = '#1b1820') {
   // shadow under him
   const cx = P[2].x, gy = Math.max(P[8].y, P[10].y, P[2].y);
   g.fillStyle = 'rgba(10,5,20,0.35)'; g.beginPath(); g.ellipse(cx, gy + 1, 22, 4, 0, 0, 7); g.fill();
-  seg(5, 6, '#4a4f42', 5.4); seg(1, 5, '#4a4f42', 6);
-  seg(9, 10, '#33372e', 6.4); seg(2, 9, '#33372e', 6.6);
-  seg(1, 2, '#2e322b', 12);
+  seg(5, 6, C.back, 5.4); seg(1, 5, C.back, 6);
+  seg(9, 10, C.backLeg, 6.4); seg(2, 9, C.backLeg, 6.6);
+  seg(1, 2, C.torso, 12);
   // red armband line on the vest
-  { const mx = (P[1].x + P[2].x) / 2, my = (P[1].y + P[2].y) / 2; g.fillStyle = '#d8362e'; g.beginPath(); g.arc(mx, my, 2.2, 0, 7); g.fill(); }
-  seg(7, 8, '#3f4438', 6.4); seg(2, 7, '#3f4438', 6.6);
-  seg(1, 3, '#5a604f', 6); seg(3, 4, '#5a604f', 5.4);
+  if (!pal) { const mx = (P[1].x + P[2].x) / 2, my = (P[1].y + P[2].y) / 2; g.fillStyle = '#d8362e'; g.beginPath(); g.arc(mx, my, 2.2, 0, 7); g.fill(); }
+  seg(7, 8, C.frontLeg, 6.4); seg(2, 7, C.frontLeg, 6.6);
+  seg(1, 3, C.front, 6); seg(3, 4, C.front, 5.4);
   // boots and gloves
-  for (const i of [8, 10]) { g.fillStyle = '#1a1714'; g.beginPath(); g.arc(P[i].x, P[i].y - 1, 3.6, 0, 7); g.fill(); }
-  for (const i of [4, 6]) { g.fillStyle = '#24201c'; g.strokeStyle = ink; g.lineWidth = 1.8; g.beginPath(); g.arc(P[i].x, P[i].y, 2.8, 0, 7); g.fill(); g.stroke(); }
+  for (const i of [8, 10]) { g.fillStyle = C.boot; g.beginPath(); g.arc(P[i].x, P[i].y - 1, 3.6, 0, 7); g.fill(); }
+  for (const i of [4, 6]) { g.fillStyle = C.glove; g.strokeStyle = ink; g.lineWidth = 1.8; g.beginPath(); g.arc(P[i].x, P[i].y, 2.8, 0, 7); g.fill(); g.stroke(); }
   // head with the helmet, turned along the neck
   const H = P[0], N = P[1], ang = Math.atan2(H.y - N.y, H.x - N.x) + Math.PI / 2;
   g.save(); g.translate(H.x, H.y); g.rotate(ang);
-  g.fillStyle = '#c98c5c'; g.strokeStyle = ink; g.lineWidth = 2.4; g.beginPath(); g.ellipse(0, 0, 5.8, 6.4, 0, 0, 7); g.fill(); g.stroke();
-  g.fillStyle = '#4a4f42'; g.beginPath(); g.ellipse(0, -2.2, 7, 5, 0, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
-  g.fillStyle = '#111'; g.fillRect(-4, -0.5, 8, 2.2);
+  g.fillStyle = pal ? pal.skin : '#c98c5c'; g.strokeStyle = ink; g.lineWidth = 2.4; g.beginPath(); g.ellipse(0, 0, 5.8, 6.4, 0, 0, 7); g.fill(); g.stroke();
+  if (pal) { if (pal.hair) { g.fillStyle = pal.hair; g.beginPath(); g.ellipse(0, -2.6, 6.4, 4.4, 0, Math.PI, 0); g.closePath(); g.fill(); g.stroke(); } g.fillStyle = '#111'; g.fillRect(-2.6, -0.4, 1.6, 1.6); g.fillRect(1.2, -0.4, 1.6, 1.6); }
+  else { g.fillStyle = '#4a4f42'; g.beginPath(); g.ellipse(0, -2.2, 7, 5, 0, Math.PI, 0); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#111'; g.fillRect(-4, -0.5, 8, 2.2); }
   g.restore();
   g.restore();
 }

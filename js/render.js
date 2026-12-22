@@ -1029,7 +1029,7 @@ export class Renderer {
         if (p.sw && !p._sw0) p._swT = 0.22; p._sw0 = p.sw; p._swT = Math.max(0, (p._swT || 0) - 1 / 60);
         if (p.sh && !p._sh0) p._shT = 0.24; p._sh0 = p.sh; p._shT = Math.max(0, (p._shT || 0) - 1 / 60);
         p.crK = (p.crK || 0) + ((p.cr && !p.dn ? 1 : 0) - (p.crK || 0)) * 0.3;
-        this.fig(g, x, feet, p.look || {}, { anim: p.dn ? 'down' : p.a, crouch: p.crK > 0.02 ? p.crK : 0, t: t + 0.37, f: p.f, swing: p._swT > 0 ? p._swT / 0.22 : 0, dir: p.sd === 1 ? 'up' : p.sd === 2 ? 'down' : 'side', shoot: p._shT > 0 ? p._shT / 0.24 : 0, shootUp: p.sh === 2, carry: !!p.car, gun: !!(p.look && p.look.gun && p.look.gun !== 'none'), seed: 5 }, cd);
+        if (!this.ragFig(g, 'p' + p.pid, x, feet, p.look || {}, cd, p.f, p.vx, p.dn ? 'down' : p.a, game.world)) this.fig(g, x, feet, p.look || {}, { anim: p.dn ? 'down' : p.a, crouch: p.crK > 0.02 ? p.crK : 0, t: t + 0.37, f: p.f, swing: p._swT > 0 ? p._swT / 0.22 : 0, dir: p.sd === 1 ? 'up' : p.sd === 2 ? 'down' : 'side', shoot: p._shT > 0 ? p._shT / 0.24 : 0, shootUp: p.sh === 2, carry: !!p.car, gun: !!(p.look && p.look.gun && p.look.gun !== 'none'), seed: 5 }, cd);
         if (p.car) A.drawItemIcon(g, p.car, x, feet - 74 + Math.sin(t * 4) * 2, 0.9, ITEMS[p.car] && ITEMS[p.car].color);
         if (p.dn) this.downRing(g, x, feet, p);
       }
@@ -1048,6 +1048,13 @@ export class Renderer {
     if (ST && !ST.gone && !(ST.hide && (ST.hide.with != null || (ST.hide.hid && ST.hide.cl != null)))) {
       const who = ST.who || 'stan', sb = ST.body, cd = charDef(who), blook = who === 'chloe' ? { char: 'chloe', shirt: cd.color, tool: 'none' } : { char: 'stan', shirt: cd.color, tool: 'bat' };
       if (ST.hide && ST.hide.hid) { g.save(); g.globalAlpha = 0.5; g.translate(sb.x + sb.w / 2, sb.y + sb.h); g.scale(1, 0.7); g.translate(-(sb.x + sb.w / 2), -(sb.y + sb.h)); this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, blook, { anim: 'fall', t: t + 1.3, f: sb.facing || 1, dir: 'side', seed: 4, noRacket: who === 'chloe' }, cd); g.restore(); }
+      else if (this.ragFig(g, 'f' + who, sb.x + sb.w / 2, sb.y + sb.h, blook, cd, sb.facing || 1, sb.vx, ST.thrown ? 'thrown' : 'idle', game.world)) { /* v2.32: thrown by the Enforcer */ }
+      else if (ST.cuffed) {
+        // v2.32: cuffed where they landed, hands behind the back, until you get the cuffs off
+        this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, blook, { anim: 'idle', t: t + 1.3, f: sb.facing || 1, dir: 'side', seed: 4, noRacket: true, crouch: 0, crStyle: who }, cd);
+        this.cuffs(g, sb.x + sb.w / 2, sb.y + sb.h, sb.facing || 1, 0);
+        if (ST.sayT > 0 && ST.say) this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, 2.4 - ST.sayT), life: 2.4 }] });
+      }
       else {
       this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, blook, { anim: ST.anim, t: t + 1.3, f: sb.facing || 1, swing: ST.swingT > 0 ? ST.swingT / 0.22 : 0, dir: 'side', seed: 4, noRacket: who === 'chloe', crouch: ST.crouch || 0, crStyle: who }, cd);
       if (ST.sayT > 0 && ST.say) this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, 2.2 - ST.sayT), life: 2.2 }] });
@@ -1071,7 +1078,7 @@ export class Renderer {
         if (b.dashT > 0) { for (let k = 1; k <= 3; k++) { this.fig(g, x - b.facing * k * 16, feet, m.look, { anim: 'dash', t, f: b.facing, alpha: 0.18 / k, noShadow: true, noRacket: true }, cd); } }
         // v2.19: a real crouch pose, eased down and back up
         const crK = m.crouch && !m.downed; m.crK = (m.crK || 0) + ((crK ? 1 : 0) - (m.crK || 0)) * 0.3;
-        this.fig(g, x, feet, m.look, { anim: m.downed ? 'down' : m.anim, crouch: m.downed ? 0 : (m.crK > 0.02 ? m.crK : 0), t, f: b.facing, swing: m.swingT > 0 ? m.swingT / 0.22 : 0, dir: m.swingDir, shoot: m.shootT > 0 ? m.shootT / 0.24 : 0, shootUp: !!m.shootUp, carry: !!m.carry, gun: !!(m.look && m.look.gun && m.look.gun !== 'none'), alpha: blink ? 0.35 : 1, land: 0 }, cd);
+        if (!this.ragFig(g, 'me', x, feet, m.look, cd, b.facing, b.vx, m.downed ? 'down' : m.anim, game.world)) this.fig(g, x, feet, m.look, { anim: m.downed ? 'down' : m.anim, crouch: m.downed ? 0 : (m.crK > 0.02 ? m.crK : 0), t, f: b.facing, swing: m.swingT > 0 ? m.swingT / 0.22 : 0, dir: m.swingDir, shoot: m.shootT > 0 ? m.shootT / 0.24 : 0, shootUp: !!m.shootUp, carry: !!m.carry, gun: !!(m.look && m.look.gun && m.look.gun !== 'none'), alpha: blink ? 0.35 : 1, land: 0 }, cd);
         // v2.25: three small pips under you count a combo; the third (the guard breaker) glows
         if (game.scene === 'round' && m.combo && game.time - (m.lastSwingAt ?? -9) < 0.6 && !m.downed) {
           const k = m.combo, fade = 1 - Math.max(0, (game.time - m.lastSwingAt - 0.35) / 0.25);
@@ -1081,7 +1088,7 @@ export class Renderer {
         if (m.charging > 0.12) { const k = Math.min(1, m.charging / 0.5), full = k >= 1; this.after(g, (gg) => { gg.save(); gg.translate(x, b.y - 18); gg.lineWidth = 4; gg.strokeStyle = 'rgba(0,0,0,0.5)'; gg.beginPath(); gg.arc(0, 0, 9, 0, 7); gg.stroke(); gg.strokeStyle = full ? (Math.floor(t * 12) % 2 ? '#fff3c4' : '#ffc83d') : '#ffc83d'; gg.beginPath(); gg.arc(0, 0, 9, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); gg.stroke(); gg.restore(); }); }
         if (m.carry) A.drawItemIcon(g, m.carry, x, feet - 74 + Math.sin(t * 4) * 2, 0.9, ITEMS[m.carry].color);
         if (m.downed) this.downRing(g, x, feet, { downT: m.downT });
-        if (m.reviveT > 0) { g.strokeStyle = '#7fff9a'; g.lineWidth = 5; g.beginPath(); g.arc(x, feet - 70, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, m.reviveT / 1.5)); g.stroke(); }
+        if (m.reviveT > 0) { g.strokeStyle = '#7fff9a'; g.lineWidth = 5; g.beginPath(); g.arc(x, feet - 70, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, m.reviveT / (String(m.reviveTarget || '').startsWith('f:') ? 1.2 : 1.5))); g.stroke(); }
       }
       if (m.emote && m.emoteT > 0) A.speechBubble(g, m.emote, x, feet - (m.isDiboy ? 82 : 62));
     }
@@ -1582,6 +1589,25 @@ export class Renderer {
     g.font = '14px Pop'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = 3;
     g.strokeText('HELP!', x, feet - 44); g.fillText('HELP!', x, feet - 44);
     g.restore();
+  }
+
+  // v2.32: thrown by the Enforcer, a player goes limp like the soldiers' ragdolls. The body still decides where you
+  // are (so it never goes through a wall); the floppy limbs just follow it, then you get up where you landed.
+  ragFig(g, key, x, feet, look, cd, f, vx, anim, world) {
+    const M = this._prag || (this._prag = new Map());
+    let R = M.get(key);
+    if (R && anim === 'down') R.dn = (R.dn || 0) + 1 / 60; else if (R) R.dn = 0;
+    if (anim !== 'thrown' && !(anim === 'down' && R && R.dn < 1.4)) { if (R) M.delete(key); return false; }
+    if (!R) { R = { rd: makeRagdoll(x, feet, f || 1, Math.sign(vx || 0) || -(f || 1), Math.random()) }; M.set(key, R); }
+    const rd = R.rd, now = this.t, n = Math.min(4, Math.round(((now - (rd._lt ?? now - 1 / 60)) * 60))); rd._lt = now;
+    rd.x0 = x; rd.sleep = false;
+    if (n > 0) stepRagdoll(rd, world, n);
+    // keep the hips with the body
+    const pv = ragPelvis(rd), dx = (x - pv.x) * 0.45, dy = (feet - 16 - pv.y) * 0.45;
+    for (const q of rd.pts) { q.x += dx; q.y += dy; q.px += dx; q.py += dy; }
+    const sk = /^#[0-9a-f]{6}$/i.test(look.skin || '') ? look.skin : '#f6d7b8', sh = /^#[0-9a-f]{6}$/i.test(look.shirt || '') ? look.shirt : '#5b9bd5';
+    drawRagdoll(g, rd, INK, { shirt: sh, pants: '#3b4870', skin: sk, shoe: '#3a3440', hair: cd && cd.hair !== 'none' ? cd.hairColor : null });
+    return true;
   }
 
   stars(g, x, y) {
@@ -3008,7 +3034,8 @@ export class Renderer {
       fx = x0 * TILE; fy = y0 * TILE; fw = (x1 - x0) * TILE; fh = (y1 - y0) * TILE;
     } else {
       // v2.22: the whole map fits the places you have found, so it fills the screen instead of a thin strip
-      const zs = w.rooms.filter((r) => seenRoom(r.id));
+      // v2.32: it fits the whole chapter now, since every area is drawn (unvisited ones as outlines)
+      const zs = w.rooms;
       if (zs.length) { const x0 = Math.min(...zs.map((r) => r.gx)), y0 = Math.min(...zs.map((r) => r.gy)), x1 = Math.max(...zs.map((r) => r.gx + r.w)), y1 = Math.max(...zs.map((r) => r.gy + r.h)); fx = (x0 - 4) * TILE; fy = (y0 - 6) * TILE; fw = (x1 - x0 + 8) * TILE; fh = (y1 - y0 + 10) * TILE; }
     }
     // v2.24: the view slides smoothly between the whole map and the place you are in, and opens where you left it
@@ -3039,12 +3066,20 @@ export class Renderer {
     };
     // v2.24: every area (a street and the places joined to it by open ground) gets its own colour, so you can tell them apart at a glance
     const ZH = this.mapHues(w);
-    // areas you know are next door but have not been in yet show as a faint dashed outline
-    for (const pt of w.portals || []) {
-      const ra = w.roomAt((pt.tx + 0.5) * TILE, (pt.ty - 1) * TILE), rb = w.roomAt((pt.to.tx + 0.5) * TILE, (pt.to.ty - 1) * TILE);
-      if (!ra || !rb || !shown(ra.id) || seenRoom(rb.id) || zone) continue;
-      const x = ox + rb.gx * TILE * sc, y = oy + rb.gy * TILE * scY, rw = rb.w * TILE * sc, rh = rb.h * TILE * scY;
-      g.save(); g.setLineDash([4, 5]); g.strokeStyle = 'rgba(244,234,214,0.12)'; g.lineWidth = 1; g.strokeRect(x + 1.5, y + 1.5, rw - 3, rh - 3); g.restore();
+    // v2.32: like v1, every area of the chapter is on the map, joined up: the ones you have not been in yet are faint dashed
+    // outlines with no name (doors you know of make the outline next door a little brighter)
+    if (!zone) {
+      const near = new Set();
+      for (const pt of w.portals || []) { const ra = w.roomAt((pt.tx + 0.5) * TILE, (pt.ty - 1) * TILE), rb = w.roomAt((pt.to.tx + 0.5) * TILE, (pt.to.ty - 1) * TILE); if (ra && rb && shown(ra.id)) near.add(rb.id); }
+      g.save(); g.setLineDash([4, 5]); g.lineWidth = 1;
+      for (const rb of w.rooms) {
+        if (seenRoom(rb.id)) continue;
+        const x = ox + rb.gx * TILE * sc, y = oy + rb.gy * TILE * scY, rw = rb.w * TILE * sc, rh = rb.h * TILE * scY;
+        if (x > ax + aw || y > ay + ah || x + rw < ax || y + rh < ay) continue;
+        g.fillStyle = 'rgba(244,234,214,0.025)'; g.fillRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
+        g.strokeStyle = near.has(rb.id) ? 'rgba(244,234,214,0.2)' : 'rgba(244,234,214,0.1)'; g.strokeRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
+      }
+      g.restore();
     }
     // explored rooms only, everything else stays dark
     for (const r of w.rooms) {

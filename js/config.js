@@ -1,9 +1,25 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.31.0';
-export const VERSION_LABEL = 'v2.31';
+export const VERSION = '2.32.0';
+export const VERSION_LABEL = 'v2.32';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.32.0', date: '2026-12-22', title: 'Tag Along',
+    summary: 'Stan and Chloe move like you and the Enforcer hunts them too, the Tab map shows the whole place joined up, and Raider is easier.',
+    items: [
+      'Stan and Chloe now walk, jump, double jump and drop through thin floors the same way you do, so they keep up instead of getting stuck (like at the end of the City Line 9 bus)',
+      'When you hide, they run to a free hiding spot of their own and get in. If there is no free spot nearby they duck down out of the way',
+      'The Enforcer hunts Stan and Chloe too. If he catches one, he throws them and cuffs them. Hold E next to them to get the cuffs off. Anyone still cuffed when you extract stays behind',
+      'When the Enforcer throws you, you go limp like a ragdoll, land on the floor and get up again. Everyone in the room sees it',
+      'The Enforcer no longer gets stuck on blocks and ledges (Chapter 3 by the Scrapyard Gate, and spots in Chapter 1, Chapter 4 and the metro). He still only walks, jumps and uses doors',
+      'The Tab map shows every area of the chapter joined up, like in v1. Places you have not been yet show as outlines with no name',
+      'Enemies have less health on Scout and Raider, so Raider takes fewer hits. Overrun soldiers are the same, and Overrun drones are a bit tougher',
+      'With a full backpack you cannot start opening containers ("Bag full"), and with a full stash at camp you get "Stash full". Doors, freeing people, posters and vault keys always work',
+      'Gear you find goes in your backpack, and moves to your stash when you extract. The inventory shows your backpack and how full your stash at camp is',
+      'Return to camp in the pause menu (tap twice). On Raider and Overrun you lose what you found this raid; on Scout you keep it. In a room, leaving does not end the raid for the others',
+    ],
+  },
   {
     version: '2.31.0', date: '2026-12-22', title: 'Way Out',
     summary: 'People you free now really make it to the exit on their own, and you can pick the difficulty at the Map Table in your HQ.',
@@ -776,8 +792,8 @@ export const MAX_PLAYERS = 8;
 
 // v2.19: difficulty, picked before a raid. The host's pick counts for everyone in the room.
 export const DIFFS = [
-  { id: 0, name: 'Scout', desc: '+1 heart, softer soldiers, scrap x0.75. Keep your loot even if caught', hearts: 1, sight: 0.75, hp: -1, scrap: 0.75, rare: 1, fire: 1.25 },
-  { id: 1, name: 'Raider', desc: 'The normal game. No extract, no loot', hearts: 0, sight: 1, hp: 0, scrap: 1, rare: 1, fire: 1 },
-  { id: 2, name: 'Overrun', desc: '-1 heart, sharper soldiers, scrap x1.5, more rare crates. No extract, no loot', hearts: -1, sight: 1.25, hp: 1, scrap: 1.5, rare: 2, fire: 0.75 },
+  { id: 0, name: 'Scout', desc: '+1 heart, softer soldiers, scrap x0.75. Keep your loot even if caught', hearts: 1, sight: 0.75, hp: -1, hpMul: 0.6, scrap: 0.75, rare: 1, fire: 1.25 },
+  { id: 1, name: 'Raider', desc: 'The normal game. No extract, no loot', hearts: 0, sight: 1, hp: 0, hpMul: 0.8, scrap: 1, rare: 1, fire: 1 },
+  { id: 2, name: 'Overrun', desc: '-1 heart, sharper soldiers, scrap x1.5, more rare crates. No extract, no loot', hearts: -1, sight: 1.25, hp: 1, hpMul: 1.1, scrap: 1.5, rare: 2, fire: 0.75 },
 ];
 export const diffOf = (cfg) => DIFFS[Math.max(0, Math.min(2, (cfg && cfg.diff) ?? 1))];

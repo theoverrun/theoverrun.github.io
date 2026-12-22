@@ -482,7 +482,16 @@ export class UI {
       g && g.scene === 'hq' ? btn('Wardrobe', () => this.wardrobe()) : null,
       btn('Controls', () => this.controls()),
       btn('Settings', () => this.settings()),
-      btn(g && g.isSolo() ? 'Quit to menu' : 'Leave the room', () => this.app.leave(), 'danger'),
+      // v2.32: Return to camp: leave the raid without extracting. Solo, you go straight back to your HQ; with friends, you
+      // are out like when you get caught and watch your team until the raid ends. In a raid it replaces Quit to menu.
+      g && g.scene === 'round' && g.R && !g.R.ended && !g.me.isDiboy && !g.me.out && !g.me.escaped ? (() => { const D = DIFFS[(g.R.cfg && g.R.cfg.diff) ?? 1]; const keep = D.id < 1;
+        const warn = keep ? 'Tap again: you keep what you found (Scout)' : `Tap again: on ${D.name} the Korp keeps the scrap and gear you found this raid`;
+        const rb = btn('Return to camp', () => {
+          if (!rb.dataset.armed) { rb.dataset.armed = '1'; rb.textContent = warn; return; }
+          this.closeAll(); g.paused = false;
+          if (g.isSolo()) g.hostBackToHQ(); else { g.me.out = true; g.me.downed = false; g.toast('You left the raid. Watch your team until they get back to camp.'); }
+        }, 'danger'); return rb; })() : btn(g && g.isSolo() ? 'Quit to menu' : 'Leave the room', () => this.app.leave(), 'danger'),
+      g && g.scene === 'round' && !g.isSolo() ? btn('Leave the room', () => this.app.leave()) : null,
     ]));
   }
 
@@ -617,7 +626,7 @@ export class UI {
     if (r.free) { rows.push(['XP earned', `+${r.xp || 0}`]); rows.push(['Level', String(this.sv.level || 1) + (r.levelUps ? `  (+${r.levelUps})` : '')]); }
     if (r.found) rows.push(['Scrap you picked up', String(r.found)]);
     if (r.spent) rows.push(['Scrap thrown', '-' + r.spent]);
-    if ((r.newLoot || []).length) rows.push([r.lost ? 'Gear found (lost)' : 'Gear found', String(r.newLoot.length)]);
+    if ((r.newLoot || []).length) rows.push([r.lost ? 'Gear found (lost)' : 'Gear moved to your stash', String(r.newLoot.length)]);
     if (r.lost && r.lost.sc) rows.push(['Scrap lost', '-' + r.lost.sc]);
     rows.push(['Scrap earned', `+${r.scraps}`]);
     // star rating: three plain goals, each lit one by one
@@ -855,7 +864,7 @@ export class UI {
       }
       head.innerHTML = '';
       head.appendChild(el('b', { class: 'invtitle', text: tab === 'all' ? 'Items' : SLOTN[tab] + 's' }));
-      if (inRaid && g.R) { const bn = (g.R.newLoot || []).length, bs = bagSize(sv.look); head.appendChild(el('span', { class: 'invstash' + (bn >= bs ? ' full' : ''), title: 'What you can carry out of this raid. Roomier gear carries more.', text: `Backpack ${bn} / ${bs}` })); const ds = btn('Drop 10 scrap', () => { if (g.dropScrap(10)) { this.refreshCash && this.refreshCash(box); ds.textContent = 'Dropped 10 scrap'; } else sfx('deny'); }, 'small'); ds.classList.add('invdrop'); head.appendChild(ds); }
+      if (inRaid && g.R) { const bn = (g.R.newLoot || []).length, bs = bagSize(sv.look); head.appendChild(el('span', { class: 'invstash' + (bn >= bs ? ' full' : ''), title: 'What you can carry out of this raid. Roomier gear carries more.', text: `Backpack ${bn} / ${bs}` })); { const su = stashUsed(sv), sc = stashCap(sv); head.appendChild(el('span', { class: 'invstash' + (su >= sc ? ' full' : ''), title: 'Your stash at camp, counting what is in your backpack. Backpack gear moves there when you extract.', text: `Camp ${su} / ${sc}` })); } const ds = btn('Drop 10 scrap', () => { if (g.dropScrap(10)) { this.refreshCash && this.refreshCash(box); ds.textContent = 'Dropped 10 scrap'; } else sfx('deny'); }, 'small'); ds.classList.add('invdrop'); head.appendChild(ds); }
       else { const su = stashUsed(sv), sc = stashCap(sv); head.appendChild(el('span', { class: 'invstash' + (su >= sc ? ' full' : ''), title: (sv.packs | 0) < STASH_PACKS_MAX ? 'Find Bram the Packer in a raid for more slots' : 'Bram has given you every slot he can', text: `Stash ${su} / ${sc}` })); }
       const sb = el('button', { type: 'button', class: 'invsort', text: sortBy === 'rar' ? 'Sort: Rarest first' : 'Sort: A to Z' });
       sb.addEventListener('click', () => { sfx('click'); sortBy = sortBy === 'rar' ? 'name' : 'rar'; drawTabs(); drawGrid(); });

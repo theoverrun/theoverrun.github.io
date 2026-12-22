@@ -592,7 +592,7 @@ export class Game {
     const ep = w.toGlobal(...ch.enforcer);
     const E = {
       enf: cfg.mode === 'bot' ? { x: ep.tx * TILE + 2, y: ep.ty * TILE - ENF.h, w: ENF.w, h: ENF.h, vx: 0, f: -1, st: 'wait', stun: 0, immune: 0, path: null, seg: null, leap: null, target: null, lastSeen: null, searchT: 0, replan: 0, a: 'idle', rx: 0, ry: 0, alertT: 0, catchCd: 0 } : null,
-      drones: ch.drones.map((d, i) => { const p = w.toGlobal(d[0], d[1], d[2]); return { id: i, kind: i % 3 === 1 ? 'snitch' : 'wasp', hx: (p.tx + 0.5) * TILE, hy: (p.ty + 0.5) * TILE, x: (p.tx + 0.5) * TILE, y: (p.ty + 0.5) * TILE, hp: droneHp(ch, cfg.tier ?? 4), mhp: droneHp(ch, cfg.tier ?? 4), dead: 0, alert: 0, fireT: 1, ph: i * 1.7, f: 1, rx: 0, ry: 0, target: null, bombT: 2 }; }),
+      drones: ch.drones.map((d, i) => { const p = w.toGlobal(d[0], d[1], d[2]); return { id: i, kind: i % 3 === 1 ? 'snitch' : 'wasp', hx: (p.tx + 0.5) * TILE, hy: (p.ty + 0.5) * TILE, x: (p.tx + 0.5) * TILE, y: (p.ty + 0.5) * TILE, hp: droneHp(ch, cfg.tier ?? 4, cfg), mhp: droneHp(ch, cfg.tier ?? 4, cfg), dead: 0, alert: 0, fireT: 1, ph: i * 1.7, f: 1, rx: 0, ry: 0, target: null, bombT: 2 }; }),
       grunts: ch.grunts.map((g, i) => { const p = w.toGlobal(g[0], g[1], g[2]); return { id: i, x: p.tx * TILE, y: p.ty * TILE - 44, w: 22, h: 44, f: -1, ko: 0, fireT: 1.5, home: p.tx * TILE, aim: 0, rx: 0, ry: 0, type: ch.n >= 2 && i % 2 === 1 ? 'shield' : 'rifle' }; }),
       proj: [],
       turrets: [],
@@ -617,7 +617,7 @@ export class Game {
           if (cy < 0) continue;
           let floor = -1; for (let ty = cy + 3; ty < cy + 12; ty++) if (w.solidAt(tx, ty)) { floor = ty; break; }
           if (floor < 0 || E.turrets.some((u) => Math.abs(u.x - (tx + 0.5) * TILE) < 10 * TILE && Math.abs(u.y - (cy + 1) * TILE) < 6 * TILE)) continue;
-          E.turrets.push({ id: E.turrets.length, x: (tx + 0.5) * TILE, y: (cy + 1) * TILE + 4, a: Math.PI / 2, sw: 1, st: 'scan', t: 0, hp: 3, off: 0, shots: 0, fl: 0 });
+          E.turrets.push({ id: E.turrets.length, x: (tx + 0.5) * TILE, y: (cy + 1) * TILE + 4, a: Math.PI / 2, sw: 1, st: 'scan', t: 0, hp: turretHp(cfg), off: 0, shots: 0, fl: 0 });
           break;
         }
       }
@@ -1430,7 +1430,7 @@ export class Game {
       return;
     }
     if (m.thrown) {
-      stepBody(b, {}, w, dt, {}, []); m.anim = b.onGround ? 'down' : 'fall';
+      stepBody(b, {}, w, dt, {}, []); m.anim = b.onGround ? 'down' : 'thrown'; // v2.32: limp, like a ragdoll
       if (b.onGround) {
         const k = m.thrown; m.thrown = null; this.dust(b.x + b.w / 2, b.y + b.h, 8); this.addShake(5); sfx('land');
         if (k === 'caught') this.downMe(true); else { m.floorT = 0.85; b.vx = 0; m.invuln = Math.max(m.invuln, 2.3); }
@@ -1712,6 +1712,7 @@ export class Game {
     if (R.free && R.tags && !m.isDiboy) { const got = this.sv.tags || []; for (const t of R.tags) if (!got.includes(t.id)) add({ kind: 'tag', id: t.id, label: `E: spray your tag over the Korp poster (+25 scrap, ${got.length + 1} of ${TAG_COUNT})` }, t.x, t.y + 30, 56); }
     // downed teammates
     for (const p of this.players.values()) if (p.dn && !p.out && p.seen) add({ kind: 'revive', pid: p.pid, label: `Hold E to help ${p.name} up` }, p.x + p.w / 2, p.y + p.h - 10, 70);
+    for (const S of [R.stan, R.chloe]) if (S && S.cuffed && !S.gone) add({ kind: 'ffree', who: S.who, label: `Hold E: get the cuffs off ${charDef(S.who).name}`, pen: -30 }, S.body.x + S.body.w / 2, S.body.y + S.body.h - 12, 64);
     for (const c of R.closets) add({ kind: 'closet', id: c.id, label: 'E: hide' }, c.x, c.y - 30, 52);
     for (const d of Object.values(R.doors)) {
       if (d.open || !d.needs) continue;
@@ -1738,13 +1739,15 @@ export class Game {
       else for (const p of c.pris) if (p.freed && p.by === m.pid && !(p.safe > 0)) add({ kind: 'pris', id: c.id, p: p.k, label: p.role ? `E: talk to ${PRISONERS[p.n].name}` : `E: give ${PRISONERS[p.n].name} scrap for cover`, pen: 40 }, p.x, p.y - 22, 46);
     }
     if (R.dealer && !R.dealer.freed && !R.dealer.have && !m.isDiboy) { const dd = dealerById(R.dealer.id); add({ kind: 'dealer', label: `E: cut ${dd.name} free (${dd.role})`, pen: 30 }, R.dealer.x, R.dealer.y - 22, 64); }
+    // v2.32: with a full backpack (or no room left in your stash at camp) you can't start opening anything that holds loot
+    const LBk = this.lootBlock(), LB = LBk === 'bag' ? 'Bag full: drop something first (M)' : LBk === 'stash' ? 'Stash full at camp: make room first' : null;
     for (const c of R.caches || []) if (!c.open && c.body) {
       const E = this.enemies, gr = c.gid != null && E && E.grunts[c.gid], dr = c.did != null && E && E.drones[c.did];
       if (gr ? !(gr.ko > 0.5) : !(dr && dr.dead > 0)) continue;
       const pv = gr && gr._rd ? gr._rd.pts[2] : null, bx = pv ? pv.x : gr ? gr.x + 11 : (dr._wr ? dr._wr.x : c.x), by = pv ? Math.max(pv.y, gr._rd.pts[8].y) : c.y;
-      add({ kind: 'cache', id: c.id, label: `Hold E: search the ${c.body === 'drone' ? 'drone wreck' : 'soldier'}`, pen: 20 }, bx, by - 16, 58);
+      add({ kind: 'cache', id: c.id, label: LB || `Hold E: search the ${c.body === 'drone' ? 'drone wreck' : 'soldier'}`, blocked: !!LB, pen: 20 }, bx, by - 16, 58);
     }
-    for (const c of R.caches || []) if (!c.open && !c.body) add({ kind: 'cache', id: c.id, label: c.kind === 'chest' ? `Hold E: search the ${BOX_NAMES[boxKind(c)]}` : 'Hold E: crack open the Korp cache', pen: 20 }, c.x, c.y - 16, 58);
+    for (const c of R.caches || []) if (!c.open && !c.body) add({ kind: 'cache', id: c.id, label: LB || (c.kind === 'chest' ? `Hold E: search the ${BOX_NAMES[boxKind(c)]}` : 'Hold E: crack open the Korp cache'), blocked: !!LB, pen: 20 }, c.x, c.y - 16, 58);
     return opts.sort((a, b) => a.d + (a.pen || 0) - b.d - (b.pen || 0))[0] || null;
   }
 
@@ -2002,7 +2005,7 @@ export class Game {
     const R = this.R, T = (R.trail && R.trail[pid]) || [];
     let iNear = -1, dn = Infinity;
     for (let i = Math.max(0, T.length - 600); i < T.length; i++) { const d = Math.abs(T[i].x - p.x) + Math.abs(T[i].y - p.y) * 1.5; if (d < dn) { dn = d; iNear = i; } }
-    if (iNear >= 0 && dn < 4 * TILE) return [...T.slice(iNear + 1).map((q) => ({ ...q })), { x: tx, y: ty, soft: 1 }];
+    if (iNear >= 0 && dn < 4 * TILE && iNear < T.length - 2) return [...T.slice(iNear + 1).map((q) => ({ ...q })), { x: tx, y: ty, soft: 1 }];
     return this.navPoints(p.x, p.y, tx, ty) || [{ x: tx, y: ty, soft: 1 }];
   }
   walkBody(p) {
@@ -2263,9 +2266,14 @@ export class Game {
       } else m.reviveT = 0;
       return;
     }
+    if (it && it.kind === 'ffree') {
+      if (h.use) { m.reviveT += dt; m.reviveTarget = 'f:' + it.who; if (m.reviveT >= 1.2) { this.freeFriend(it.who); m.reviveT = 0; } } else m.reviveT = 0;
+      return;
+    }
     m.reviveT = 0;
     // v2.12: containers take a short hold to search
     if (it && it.kind === 'cache') {
+      if (it.blocked) { m.searchT = 0; m.searchId = null; if (p.use) { sfx('deny'); this.toast(this.lootBlock() === 'stash' ? `Your stash at camp is full (${stashCap(this.sv)} slots), so there is no room for more gear. Scrap something there, or find Bram the Packer.` : `Your backpack is full (${bagSize(this.sv.look)} slots). Drop something from it in the inventory (M) to open this.`); } return; }
       if (h.use) {
         if (m.searchId !== it.id) { m.searchId = it.id; m.searchT = 0; }
         m.searchT += dt;
@@ -2388,7 +2396,7 @@ export class Game {
     if (R.drops) for (const d of R.drops) {
       d.t += 1 / 60;
       if (d.got || d.t < 1.2 || Math.abs(d.x - cx) > 22 || Math.abs(d.y - (cy + 22)) > 40) continue;
-      if ((R.newLoot || []).length >= bagSize(this.sv.look)) continue;
+      if ((R.newLoot || []).length >= bagSize(this.sv.look) || stashFull(this.sv)) continue; // v2.32: room in the bag and at camp
       d.got = true; (R.newLoot = R.newLoot || []).push(d.key); (this.sv.found = this.sv.found || []).push(d.key); save(); sfx('pickup');
       const it = kitItem(d.sl, d.id); if (it) this.lootPanel = { t: 0, title: 'Picked up', rows: [{ kind: 'kit', slot: d.sl, id: d.id, name: it.name, r: it.r | 0 }], instant: 1, x: d.x, y: d.y };
     }
@@ -2475,7 +2483,8 @@ export class Game {
     const survivors = views.filter((v) => !v.dib);
     // anyone standing in a smoke cloud can't be seen
     const vis = (this.smokes || []).length ? survivors.map((s) => (this.inSmoke(s.x + s.w / 2, s.y + s.h / 2) && (s.hd === null || s.hd === undefined) ? { ...s, hd: 'smoke' } : s)) : survivors;
-    if (E.enf && R.released) this.updateEnforcer(dt, vis);
+    // v2.32: he hunts Stan and Chloe too (not while they are tucked in a hiding spot, thrown or already cuffed)
+    if (E.enf && R.released) { const fv = [R.stan, R.chloe].filter((S) => S && !S.gone && !S.cuffed && !S.thrown && !S.rival && !(S.hide && (S.hide.with != null || S.hide.hid))).map((S) => ({ pid: 'f:' + S.who, x: S.body.x, y: S.body.y, w: S.body.w, h: S.body.h, hd: null, dn: 0, es: 0, out: 0, hp: 3, friend: 1 })); this.updateEnforcer(dt, fv.length ? vis.concat(fv) : vis); }
     if (R.free) this.freePatrols(dt, survivors);
     // v2.15: in the chapters too, lose him for long enough and he pulls back until a drone calls him again
     if (E.enf && R.released && (R.free || R.cfg.mode !== 'player')) {
@@ -2593,6 +2602,7 @@ export class Game {
     for (const s of survivors) {
       if (s.dn || s.es || s.out || (s.hd !== null && s.hd !== undefined)) continue;
       if (aabb(grow(en, 3), s) && en.catchCd <= 0) {
+        if (s.friend) { const hf0 = Math.sign(s.x + s.w / 2 - ecx) || en.f; en.f = hf0; this.catchFriend(s.pid.slice(2), hf0); en.catchCd = 2; en.stun = 1.4; en.liftT = 0.7; en.a = 'lift'; en.st = 'patrol'; en.patrol = null; en.target = null; break; }
         // v2.2: a grab only knocks you away and costs 2 hearts, unless you are already low
         const hf = Math.sign(s.x + s.w / 2 - ecx) || en.f; en.f = hf;
         if ((s.hp ?? 3) > 2) { this.hostEvent({ k: 'grab', pid: s.pid, x: s.x, y: s.y, f: hf, ex: Math.round(ecx), ey: Math.round(en.y), ef: hf }); en.catchCd = 3; en.stun = 1.6; en.liftT = 0.9; en.a = 'lift'; en.st = 'search'; en.lastSeen = { x: s.x + s.w / 2, y: s.y + s.h }; en.searchT = 2; }
@@ -2678,8 +2688,8 @@ export class Game {
       const L = en.leap;
       L.t += dt;
       const k = Math.min(1, L.t / L.dur);
-      en.x = L.x0 + (L.x1 - L.x0) * k - en.w / 2;
-      const base = L.y0 + (L.y1 - L.y0) * k;
+      en.x = L.x0 + (L.x1 - L.x0) * (L.drop ? Math.min(1, k / 0.4) : k) - en.w / 2;
+      const base = L.drop ? L.y0 + (L.y1 - L.y0) * k * k : L.y0 + (L.y1 - L.y0) * k;
       en.y = base - L.hgt * 4 * k * (1 - k) - en.h;
       en.a = 'jump';
       if (k >= 1) { en.leap = null; en.seg = w.nav.segs[L.to]; en.y = en.seg.r * TILE - en.h; }
@@ -2719,16 +2729,29 @@ export class Game {
           this.hostEvent({ k: 'fx', text: 'x', x: en.x + en.w / 2, y: en.y + 20, c: '#ff6a5e', s: 'door' });
           return;
         }
-        if (!e.portal && Math.abs(en.x + en.w / 2 - tx) < 8) {
+        if (!e.portal && Math.abs(en.x + en.w / 2 - tx) < (e.tight ? 3.5 : 8)) {
           const to = w.nav.segs[e.to];
-          const x0 = en.x + en.w / 2, x1 = (e.bx + 0.5) * TILE, y0 = feetY(), y1 = to.r * TILE;
+          const x0 = en.x + en.w / 2, y0 = feetY(), y1 = to.r * TILE; let x1 = (e.bx + 0.5) * TILE;
           const up = Math.max(0, (y0 - y1) / TILE);
-          const dd = Math.hypot(x1 - x0, y1 - y0) / TILE;
+          
           // v2.23: only a jump whose whole arc keeps his big body clear of walls and ceilings
-          const arcClear = (hgt) => { for (let i = 1; i < 32; i++) { const k = i / 32, cx = x0 + (x1 - x0) * k, fy = y0 + (y1 - y0) * k - hgt * 4 * k * (1 - k); const bx0 = Math.floor((cx - en.w / 2 + 3) / TILE), bx1 = Math.floor((cx + en.w / 2 - 3) / TILE), by0 = Math.floor((fy - en.h + 3) / TILE), by1 = Math.floor((fy - 3) / TILE); for (let ty = by0; ty <= by1; ty++) for (let tx = bx0; tx <= bx1; tx++) if (w.solidAt(tx, ty)) return false; } return true; }; // one-way ledges can be jumped up through
-          const hgt = [up + 1.4, up + 0.7, up + 2.2, up + 0.25, up + 3].map((h) => h * TILE).find(arcClear);
+          // v2.32: a drop can also be a hop off the edge: he gets clear of the ledge first, then falls (lets him off
+          // a block whose side is right next to the floor he lands on)
+          const arcClear = (hgt, drop, X0 = x0, X1 = x1) => { for (let i = 1; i < 32; i++) { const k = i / 32, cx = X0 + (X1 - X0) * (drop ? Math.min(1, k / 0.4) : k), fy = drop ? y0 + (y1 - y0) * k * k - hgt * 4 * k * (1 - k) : y0 + (y1 - y0) * k - hgt * 4 * k * (1 - k); const bx0 = Math.floor((cx - en.w / 2 + 3) / TILE), bx1 = Math.floor((cx + en.w / 2 - 3) / TILE), by0 = Math.floor((fy - en.h + 3) / TILE), by1 = Math.floor((fy - 3) / TILE); for (let ty = by0; ty <= by1; ty++) for (let tx = bx0; tx <= bx1; tx++) if (w.solidAt(tx, ty)) return false; } return true; }; // one-way ledges can be jumped up through
+          let drop = false, hgt = [up + 1.4, up + 0.7, up + 2.2, up + 0.25, up + 3].map((h) => h * TILE).find((h) => arcClear(h, false));
+          if (hgt == null && y1 > y0 + TILE) { hgt = [0.6, 0.3, 1.2].map((h) => h * TILE).find((h) => arcClear(h, true)); drop = hgt != null; }
+          // v2.32: no clear arc from this spot: try other take-off and landing spots along the two floors before giving up on the jump
+          if (hgt == null) {
+            const from = w.nav.segs[e.from]; let alt = null;
+            const tks = []; for (let x = from.x0; x <= from.x1; x++) tks.push(x); tks.sort((a, b) => Math.abs(a - e.ax) - Math.abs(b - e.ax));
+            for (const ax of tks.slice(0, 10)) { const lds = []; for (let x = to.x0; x <= to.x1; x++) if (Math.abs(x - ax) <= 8) lds.push(x); lds.sort((a, b) => Math.abs(a - ax) - Math.abs(b - ax));
+              for (const bx of lds.slice(0, 6)) { const X0 = (ax + 0.5) * TILE, X1 = (bx + 0.5) * TILE; if ([up + 1.4, up + 0.7, up + 2.2, up + 0.25, up + 3].some((h) => arcClear(h * TILE, false, X0, X1)) || (y1 > y0 + TILE && [0.6, 0.3, 1.2].some((h) => arcClear(h * TILE, true, X0, X1)))) { alt = { ax, bx }; break; } }
+              if (alt) break; }
+            if (alt && (alt.ax !== e.ax || alt.bx !== e.bx || !e.tight)) { en.path[0] = { ...e, ax: alt.ax, bx: alt.bx, tight: 1 }; return; } // walk to that exact spot first
+          }
+          const dd = Math.hypot(x1 - x0, y1 - y0) / TILE;
           if (hgt == null) { (en.bad = en.bad || new Set()).add(e.from + '>' + e.to); if (typeof window !== 'undefined' && window.__dbgEnf) console.log('BADEDGE', JSON.stringify(e), JSON.stringify(w.nav.segs[e.from]).slice(0, 80), JSON.stringify(w.nav.segs[e.to]).slice(0, 80), up, dd); en.path = null; en.replan = 0; return; }
-          en.leap = { t: 0, dur: 0.34 + dd * 0.055 + up * 0.09, x0, x1, y0, y1, hgt, to: e.to };
+          en.leap = { t: 0, dur: 0.34 + dd * 0.055 + up * 0.09, x0, x1, y0, y1, hgt, to: e.to, drop };
           en.f = x1 >= x0 ? 1 : -1;
           en.path.shift();
           return;
@@ -3021,7 +3044,7 @@ export class Game {
     const R = this.R, E = this.enemies, pts = this.backupPath(spot);
     if (!pts || pts.length < 4) return false;
     R.reinf = (R.reinf || 0) + 1;
-    const hp = droneHp(R.ch, R.cfg.tier ?? 4), end = pts[pts.length - 1];
+    const hp = droneHp(R.ch, R.cfg.tier ?? 4, R.cfg), end = pts[pts.length - 1];
     this.hostEvent({ k: 'bdrone', id: E.drones.length, x: Math.round(pts[0].x), y: Math.round(pts[0].y), hx: Math.round(end.x), hy: Math.round(end.y), hp });
     const d = E.drones[E.drones.length - 1];
     if (d) { d.arrive = { pts, i: 1, t: 0 }; d.chase = { x: spot.x, y: spot.y, t: 8 }; }
@@ -3157,7 +3180,7 @@ export class Game {
   // ----- sentry turrets: sweep a laser, lock on, then fire a 3-round burst -----
   damageTurret(tu, n) {
     tu.hp -= n; tu.fl = 0.15;
-    if (tu.hp <= 0) { this.jobTick('turrets'); tu.off = 22; tu.hp = 3; tu.st = 'scan'; this.robotScrap(tu.x, tu.y + 10, 2); this.hostEvent({ k: 'fx', text: 'x', x: tu.x, y: tu.y, c: '#7fe3ff', s: 'boom', shake: 4 }); this.hostEvent({ k: 'boom2', x: Math.round(tu.x), y: Math.round(tu.y + 6), s: 1.25 }); }
+    if (tu.hp <= 0) { this.jobTick('turrets'); tu.off = 22; tu.hp = turretHp(this.R && this.R.cfg); tu.st = 'scan'; this.robotScrap(tu.x, tu.y + 10, 2); this.hostEvent({ k: 'fx', text: 'x', x: tu.x, y: tu.y, c: '#7fe3ff', s: 'boom', shake: 4 }); this.hostEvent({ k: 'boom2', x: Math.round(tu.x), y: Math.round(tu.y + 6), s: 1.25 }); }
     else this.hostEvent({ k: 'fx', text: 'x', x: tu.x, y: tu.y + 6, c: '#7fe3ff', s: 'clink' });
   }
   updateTurrets(dt, survivors) {
@@ -3730,6 +3753,32 @@ export class Game {
 
   // v2.12: Stan, your helper. He follows you, knocks soldiers down, grabs scrap and points out things worth searching.
   // He cannot be hurt and never blocks you, and if he falls behind or gets stuck he catches up, so no chapter can stall on him.
+  // v2.32: Stan and Chloe walk with the same route walker as freed people, on their own body
+  friendP(S) {
+    const b = S.body, P = S.wp || (S.wp = { wk: {} });
+    P.x = b.x + b.w / 2; P.y = b.y + b.h; P.f = b.facing || 1; P.wk.body = b; P.walk = P.walk || 0;
+    return P;
+  }
+  friendWalk(S, dt, sp, plan, key, gx, gy) {
+    const P = this.friendP(S), b = S.body, W = P.wk;
+    // v2.32: keep a good way to you instead of swapping between two every second (that had them pacing to and fro)
+    if (key !== 'follow' && W.key === key && W.route && gx != null) { const L = W.route[W.route.length - 1]; if (!L || Math.abs(L.x - gx) > 1.5 * TILE || Math.abs(L.y - gy) > 1.5 * TILE) W.key = null; }
+    if (key === 'follow' && W.key === key && W.route && W.route.length && gx != null) { const L = W.route[W.route.length - 1]; if (Math.abs(L.x - gx) < 3 * TILE && Math.abs(L.y - gy) < 2 * TILE && !(W.stuck > 1)) W.age = 0; }
+    const done = this.walkRoute(P, dt, sp, plan, key);
+    b.facing = P.f || b.facing;
+    return done;
+  }
+  // v2.32: the Enforcer caught Stan or Chloe: thrown, then cuffed until you get the cuffs off (hold E)
+  catchFriend(who, f) {
+    const S = this.R && this.R[who]; if (!S || S.gone || S.cuffed || S.thrown) return;
+    const b = S.body; S.hide = null; S.task = null; b.vx = f * 420; b.vy = -360; b.onGround = false; S.thrown = 1; S.thrownT = 0;
+    S.say = who === 'chloe' ? 'Let go of me!' : 'Hey! Put me down!'; S.sayT = 1.6; S.imp = 1; sfx('caught', this.hearing(b.x, b.y));
+    this.toast(`The Enforcer caught ${charDef(who).name}! Get the cuffs off (hold E) before you extract, or they stay behind.`);
+  }
+  freeFriend(who) {
+    const S = this.R && this.R[who]; if (!S || !S.cuffed) return;
+    S.cuffed = null; S.stuck = 0; S.say = who === 'chloe' ? 'Thanks! I owe you one.' : 'Phew. Thanks, I thought I was done for.'; S.sayT = 2.2; sfx('revive'); this.burst(S.body.x + S.body.w / 2, S.body.y + 20, '#a8ff8f', 10);
+  }
   spawnStan(x, y, who = 'stan') {
     const R = this.R; if (!R) return;
     const b = makeBody(x - PLAYER_W / 2, y - PLAYER_H - 1, PLAYER_W, PLAYER_H);
@@ -3826,8 +3875,19 @@ export class Game {
     S.warnT = Math.max(0, (S.warnT || 0) - dt); S.lureT = Math.max(0, (S.lureT || 0) - dt);
     const b = S.body, me = m.body, w = this.world;
     S.sayT = Math.max(0, S.sayT - dt); S.swingCd = Math.max(0, S.swingCd - dt); S.swingT = Math.max(0, S.swingT - dt);
-    if (m.escaped || m.out) { if (!S.gone && m.escaped && S.body && Math.abs(S.body.x - m.body.x) < 20 * TILE && Math.abs(S.body.y - m.body.y) < 8 * TILE && !S.flee && !S.rival) S.outWith = 1; S.gone = true; return; }
+    if (m.escaped || m.out) { if (!S.gone && m.escaped && S.body && !S.cuffed && !S.thrown && Math.abs(S.body.x - m.body.x) < 20 * TILE && Math.abs(S.body.y - m.body.y) < 8 * TILE && !S.flee && !S.rival) S.outWith = 1; S.gone = true; return; }
     const mx = me.x + me.w / 2, my = me.y + me.h, sx = b.x + b.w / 2, sy = b.y + b.h;
+    // v2.32: the Enforcer got them: thrown (limp, like you), then cuffed where they land until you get the cuffs off
+    if (S.thrown) {
+      stepBody(b, {}, w, dt, {}, []); S.anim = 'thrown'; S.task = null; S.hide = null;
+      if (b.onGround && (S.thrownT = (S.thrownT || 0) + dt) > 0.15) { S.thrown = 0; S.thrownT = 0; S.cuffed = { t: 0 }; this.dust(sx, sy, 8); sfx('land', this.hearing(sx, sy)); S.say = isChloe ? 'He cuffed me! Get these off!' : 'Ugh, cuffs! Get me out of these!'; S.sayT = 2.4; S.imp = 1; }
+      return;
+    }
+    if (S.cuffed) {
+      S.cuffed.t += dt; b.vx = 0; stepBody(b, {}, w, dt, {}, []); S.anim = 'idle'; S.crouch = 0; S.task = null; S.hide = null;
+      if (!(S.sayT > 0) && S.cuffed.t > 7 && Math.abs(mx - sx) < 16 * TILE) { S.cuffed.t = 0; S.say = isChloe ? 'Over here! I am still cuffed!' : 'Hey! Still stuck in these cuffs!'; S.sayT = 2; }
+      return;
+    }
     // v2.12: when you hide, he hides too. A big spot (a dumpster or a shed) fits you both;
     // anywhere smaller he runs off to find cover of his own, and you have to go and find him again.
     if (m.hidden !== null && m.hidden !== undefined && !S.hide) {
@@ -3836,11 +3896,16 @@ export class Game {
       const inThere = [R.stan, R.chloe].filter((o) => o && o !== S && o.hide && o.hide.with === m.hidden).length;
       if (mine && TWO_HIDE.has(mine.kind) && 1 + inThere < (HIDE_CAP[mine.kind] || 2)) { S.hide = { with: mine.id }; S.say = null; S.sayT = 0; }
       else {
+        // v2.32: a spot nobody else is in (you, the other friend, a player), that they can really walk to
         const taken = new Set([m.hidden]);
-        const spot = R.closets.filter((c) => !taken.has(c.id) && Math.abs(c.x - sx) < 18 * TILE && Math.abs(c.y - sy) < 4 * TILE && (!w.roomAt || w.roomAt(c.x, c.y - 10) === w.roomAt(sx, sy - 10)))
-          .sort((a, c) => Math.abs(a.x - sx) - Math.abs(c.x - sx))[0];
+        for (const o of [R.stan, R.chloe]) if (o && o !== S && o.hide && (o.hide.cl != null || o.hide.with != null)) taken.add(o.hide.cl ?? o.hide.with);
+        for (const v of this.allPlayerViews()) if (v.hd !== null && v.hd !== undefined) taken.add(v.hd);
+        const cands = R.closets.filter((c) => !taken.has(c.id) && Math.abs(c.x - sx) < 32 * TILE && Math.abs(c.y - sy) < 12 * TILE)
+          .sort((a, c) => (Math.abs(a.x - sx) + Math.abs(a.y - sy) * 2) - (Math.abs(c.x - sx) + Math.abs(c.y - sy) * 2));
+        let spot = null, route = null;
+        for (const c of cands.slice(0, 5)) { const gy = w.groundBelow(c.x, c.y - 6) ?? c.y; const rt = Math.abs(gy - sy) < 8 && Math.abs(c.x - sx) < 6 * TILE ? [{ x: c.x, y: gy }] : this.navPoints(sx, sy, c.x, gy); if (rt && rt.length) { spot = c; route = rt; spot.gy = gy; break; } }
         const away = sx + (sx >= mx ? 1 : -1) * 7 * TILE;
-        S.hide = { run: true, tx: spot ? spot.x : away, cl: spot ? spot.id : null, t: 0 };
+        S.hide = { run: true, tx: spot ? spot.x : away, ty: spot ? spot.gy : sy, route, cl: spot ? spot.id : null, t: 0 };
         S.say = spot ? 'No room for me in there! I\'ll find my own spot!' : 'I\'ll hide over there!'; S.sayT = 1.8;
       }
     }
@@ -3855,12 +3920,12 @@ export class Game {
       if (H.run) {
         // run for cover; give up on reaching it after a few seconds and duck down where he is
         H.t += dt;
-        const d = H.tx - sx, inp = { left: d < -8, right: d > 8, jumpPressed: false, jump: false };
-        const ahead = Math.floor((sx + Math.sign(d) * 16) / TILE), feetRow = Math.floor((sy - 4) / TILE);
-        if (b.onGround && (inp.left || inp.right) && w.solidAt(ahead, feetRow)) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; }
-        stepBody(b, inp, w, dt, { dash: false, walljump: true, grapple: false, double: true }, [], 1.15);
-        b.facing = Math.sign(d) || b.facing; S.anim = Math.abs(b.vx) > 30 ? 'run' : 'idle';
-        if (Math.abs(d) <= 10 || H.t > 5) { H.run = false; H.hid = true; b.vx = 0; if (H.cl != null && Math.abs(d) <= 10) b.x = R.closets[H.cl].x - b.w / 2; else H.cl = null; }
+        const d = H.tx - sx;
+        const at = this.friendWalk(S, dt, 1.15, () => H.route || [{ x: H.tx, y: H.ty ?? sy }], 'hide' + (H.cl ?? 'x'));
+        if (at && H.cl != null && Math.abs(d) <= 16) H.tx = sx + Math.sign(d);
+        S.anim = !b.onGround ? (b.vy < 0 ? 'jump' : 'fall') : Math.abs(b.vx) > 30 ? 'run' : 'idle';
+        const ex = H.tx - (b.x + b.w / 2), ey = (H.ty ?? sy) - (b.y + b.h), there = Math.abs(ex) <= 12 && Math.abs(ey) < 24 && b.onGround;
+        if (there || (at && Math.abs(ey) < 24) || H.t > 14) { H.run = false; H.hid = true; b.vx = 0; if (H.cl != null && Math.abs(ex) <= 16 && Math.abs(ey) < 24) b.x = R.closets[H.cl].x - b.w / 2; else H.cl = null; }
         return;
       }
       // hidden on his own: he waits until you come and find him (and you are out in the open)
@@ -3871,16 +3936,20 @@ export class Game {
       }
       return;
     }
-    const far = Math.abs(mx - sx) > 14 * TILE || Math.abs(my - sy) > 8 * TILE || (w.roomAt && w.roomAt(sx, sy - 10) !== w.roomAt(mx, my - 10));
-    if ((far || S.stuck > 2.5) && this.unseenBy(sx, sy)) {
+    // v2.32: they walk the whole way now. Only when they have been left far behind for a good while (another area,
+    // or a long way off) do they catch up, and only out of sight, onto your own path behind you
+    const far0 = Math.abs(mx - sx) > 14 * TILE || Math.abs(my - sy) > 8 * TILE || (w.roomAt && w.roomAt(sx, sy - 10) !== w.roomAt(mx, my - 10));
+    S.farT = far0 ? (S.farT || 0) + dt : 0;
+    const far = S.farT > 12 || S.stuck > 8 || b.y > w.H * TILE;
+    if (far && this.unseenBy(sx, sy)) { S.farT = 0; S.stuck = 0; S.catchups = (S.catchups | 0) + 1;
       // v2.23: catch up without popping in beside you: while nobody can see them, they step onto your own path,
       // just out of view behind you, and walk in from there
       const T = (R.trail && R.trail[m.pid]) || [];
       let spot = null;
       for (let i = T.length - 1; i >= 0 && i > T.length - 400; i--) { const q = T[i]; if (this.unseenBy(q.x, q.y)) { spot = q; break; } }
-      if (spot) { b.x = spot.x - b.w / 2; b.y = spot.y - b.h - 1; b.vx = b.vy = 0; }
+      if (spot && Math.hypot(spot.x - mx, spot.y - my) < Math.hypot(sx - mx, sy - my) - 2 * TILE) { b.x = spot.x - b.w / 2; b.y = spot.y - b.h - 1; b.vx = b.vy = 0; if (S.wp && S.wp.wk) S.wp.wk.key = null; } else S.catchups--;
       S.stuck = 0;
-    } else if (S.stuck > 2.5) S.stuck = 0; // in plain sight they keep trying, jumping and climbing
+    } // in plain sight they keep trying, jumping and climbing
     // something to hit nearby?
     const E = this.enemies;
     let foe = null;
@@ -3896,7 +3965,7 @@ export class Game {
       const near = (x, y) => Math.abs(x - sx) < 7 * TILE && Math.abs(y - sy) < 1.5 * TILE && Math.abs(x - mx) < 10 * TILE;
       const radioG = E.grunts.find((gr) => gr.ko > 4 && gr.radioAt && !gr.radioGone && !gr.radioTry && near(gr.radioAt.x, gr.radioAt.y));
       if (radioG) { radioG.radioTry = 1; if (Math.random() < 0.6) S.task = { kind: 'radio', g: radioG, x: radioG.radioAt.x, t: 0 }; }
-      else if (S.lootT <= 0) {
+      else if (S.lootT <= 0 && !this.lootBlock()) { // v2.32: not while your bag or your stash at camp is full
         S.lootT = (isChloe ? 40 : 32) + Math.random() * 20;
         const c = (R.caches || []).filter((q) => !q.open && q.kind === 'chest' && !q.rare && near(q.x, q.y) && (!q.body || (q.body === 'soldier' && E.grunts[q.gid] && E.grunts[q.gid].ko > 0.5) || (q.body === 'drone' && E.drones[q.did] && E.drones[q.did].dead > 0)))
           .sort((a, b2) => Math.abs(a.x - sx) - Math.abs(b2.x - sx))[0];
@@ -3928,23 +3997,24 @@ export class Game {
         }
       }
     }
-    const dx = goal - sx, inp = { left: dx < -14, right: dx > 14, jumpPressed: false, jump: false };
-    // hop up ledges and follow you upward
-    const ahead = Math.floor((sx + Math.sign(dx) * 16) / TILE), feetRow = Math.floor((sy - 4) / TILE);
-    if (b.onGround && (inp.left || inp.right) && w.solidAt(ahead, feetRow)) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; }
-    if (b.onGround && my < sy - 1.5 * TILE && Math.abs(mx - sx) < 4 * TILE) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; }
+    const dx = goal - sx;
     // v2.24: when you crouch, they crouch too (and creep along slower)
     S.crouch = Math.max(0, Math.min(1, (S.crouch || 0) + (m.crouch && !foe && !S.task ? 1 : -1) * dt * 6));
-    stepBody(b, inp, w, dt, { dash: false, walljump: true, grapple: false, double: true }, [], S.crouch > 0.5 ? 0.55 : 0.95);
-    S.stuck = (inp.left || inp.right) && Math.abs(b.x - S.lastX) < 0.5 ? S.stuck + dt : Math.max(0, S.stuck - dt * 2);
+    // v2.32: they move like you do: the same walking, jumping, double jump and dropping through thin floors that
+    // freed people use, along the way you went (or worked out over the floors when your way needs gear they lack)
+    const spd = S.crouch > 0.5 ? 0.55 : 0.95, gy = foe ? foe.y + foe.h : S.task ? (S.task.c ? S.task.c.y : S.task.y ?? my) : my;
+    const gk = foe ? 'foe' : S.task ? 'task' : 'follow';
+    let moving = false;
+    if (Math.abs(dx) > 14 || Math.abs(gy - sy) > TILE) { moving = true; this.friendWalk(S, dt, spd, () => (gk === 'follow' ? this.followRoute(this.friendP(S), m.pid, goal, my) : this.navPoints(sx, sy, goal, gy) || [{ x: goal, y: gy }]), gk, goal, gy); }
+    else { b.vx *= 0.6; stepBody(b, {}, w, dt, {}, []); if (S.wp && S.wp.wk) S.wp.wk.key = null; }
+    S.stuck = moving && Math.abs(b.x - S.lastX) < 0.5 && Math.abs(b.y - (S.lastY ?? b.y)) < 0.5 ? S.stuck + dt : Math.max(0, S.stuck - dt * 2); S.lastY = b.y;
     S.lastX = b.x;
-    if (b.y > w.H * TILE) S.stuck = 9;
     S.anim = !b.onGround ? (b.vy < 0 ? 'jump' : 'fall') : Math.abs(b.vx) > 30 ? 'run' : 'idle';
     if ((S.reviveT > 0 || (S.task && S.task.t > 0)) && b.onGround) S.anim = 'search';
     if (S.task && !foe && Math.abs(S.task.x - (b.x + b.w / 2)) < 22 && b.onGround) {
       const T = S.task; T.t += dt; S.anim = 'search';
       if (T.kind === 'radio' && T.t > 0.6) { const gr = T.g; if (gr.radioAt) { gr.radioAt = null; gr.radioGone = 1; S.say = isChloe ? 'Took his radio. He is not calling anyone.' : 'Pocketed his radio. Nobody is calling for help.'; S.sayT = 2.4; sfx('pickup', 0.5); } S.task = null; }
-      else if (T.kind === 'loot' && T.t > 1.4) { const c = T.c; if (!c.open) { c.open = true; this.lootCache(c); S.say = isChloe ? 'Found you something!' : 'Here, this was in there for you.'; S.sayT = 2.2; } S.task = null; }
+      else if (T.kind === 'loot' && T.t > 1.4) { const c = T.c; if (!c.open && !this.lootBlock()) { c.open = true; this.lootCache(c); S.say = isChloe ? 'Found you something!' : 'Here, this was in there for you.'; S.sayT = 2.2; } S.task = null; }
     }
     if (foe) { b.facing = Math.sign(foe.x + 11 - sx) || 1; if (Math.abs(foe.x + 11 - sx) < 46 && S.swingCd <= 0) { S.swingCd = isChloe ? 1.2 : 0.9; S.swingT = 0.22; sfx('swing', 0.6); this.hostMelee(m.pid, { x: b.x, y: b.y, w: b.w, h: b.h }, { f: b.facing, dir: 'side', noEnf: 1 }); } }
     // scrap he walks over goes in your pocket
@@ -4011,6 +4081,14 @@ export class Game {
     this.addTalk(last ? 'That is every pocket I can fit. Look after it.' : 'I move around. Find me again if you want more.', P.x, P.y - 50, 'trader', 3.2, '#c99a5b');
   }
 
+  // v2.32: 'bag' when your backpack is full, 'stash' when your stash at camp has no room for one more item (it counts what
+  // is already in your backpack this raid), otherwise null
+  lootBlock() {
+    const R = this.R, sv = this.sv; if (!R || !this.me || this.me.isDiboy || this.scene !== 'round') return null;
+    if ((R.newLoot || []).length >= bagSize(sv.look)) return 'bag';
+    if (stashFull(sv)) return 'stash';
+    return null;
+  }
   lootCache(c) {
     const sv = this.sv; sv.found = sv.found || [];
     const R = this.R, corp = c.kind !== 'chest';
@@ -4118,7 +4196,10 @@ export class Game {
   // v2.16: soldiers get tougher chapter by chapter (3 hits early on with the racket, more later); shield troopers a bit more
   gruntHp(g) {
     const R = this.R, ch = R && R.ch; const tier = R && R.cfg && R.cfg.tier != null ? R.cfg.tier : 4; const base = !ch ? 3 : ch.free ? (tier >= 4 ? 6 : 2 + tier) : 2 + (ch.n || 1);
-    return Math.max(1, base + (g && g.type === 'shield' ? 1 : 0) + (g && g.bounty ? 4 : 0) + (R ? diffOf(R.cfg).hp : 0));
+    // v2.32: health scales with the difficulty: Scout 0.6x, Raider 0.8x (Raider was too tough), Overrun 1.1x
+    const D = diffOf(R ? R.cfg : null);
+    const raw = base + (g && g.type === 'shield' ? 1 : 0) + (g && g.bounty ? 4 : 0);
+    return Math.max(1, (D.hpMul ?? 1) >= 1 ? raw + D.hp : Math.round(raw * D.hpMul));
   }
   // v2.16: a story moment is said by a character instead of a pop-up: a friend with you says it, otherwise you do
   voice(lines, life) {
@@ -4502,7 +4583,8 @@ export function rarCd(it) { return RAR_CD[Math.max(0, Math.min(5, (it && it.r) |
 
 export const CHARGE_BASES = new Set(['bat', 'pan', 'wrench', 'golf', 'sledge']);
 export const CHARGE_TIME = 0.5;
-export function droneHp(ch, tier = 4) { return ch.free ? 3 + Math.round(Math.max(1, Math.min(4, tier)) * 1.5) : 3 + Math.round((ch.n | 0) * 1.5); } // v2.16: tougher, and more so each chapter
+export function turretHp(cfg) { return Math.max(2, Math.round(3 * (diffOf(cfg).hpMul ?? 1))); } // v2.32
+export function droneHp(ch, tier = 4, cfg = null) { const b = ch.free ? 3 + Math.round(Math.max(1, Math.min(4, tier)) * 1.5) : 3 + Math.round((ch.n | 0) * 1.5); return Math.max(2, Math.round(b * (diffOf(cfg).hpMul ?? 1))); } // v2.16: tougher, and more so each chapter
 export function extDrive(t) { const k = Math.max(0, t - 0.95); return k * k * 230; }
 export function extRise(t) { const k = Math.max(0, Math.min(1, (t - 0.7) / 2.1)); return k * k * 360; }
 
