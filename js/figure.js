@@ -1,6 +1,7 @@
 // The Overrun — characters. Chunky inked comic kids and the Enlinement Korp's human soldiers, with cel shading, rim light,
 // readable faces and a proper run / jump / swing / chase cycle. Feet sit at (x, feet), facing st.f (1 or -1).
 import { toolBase, armorBase, kitItem, rarityOf } from './kit.js';
+import { drawItem, itemSprite, ARMOR_LOOK } from './itemart.js';
 const INK = '#1b1820';
 
 // v2.9: every weapon type has its own attack. Keyframes are [time 0..1, upper-arm angle, elbow bend]; angle 0 points
@@ -26,8 +27,10 @@ export function swingAt(prof, k) {
 // the strike part of each attack (for the motion ghosts)
 const strikeOf = (prof) => [prof.keys[1][0], prof.keys[2][0] + 0.12];
 // a sidearm in the hand: shape from its stats, stripe in its rarity colour
-function drawGunInHand(g, id, C, ink) {
+function drawGunInHand(g, id, C, ink, tint = null) {
   const it = kitItem('gun', id); if (!it || it.id === 'none') return 0;
+  // v2.34: the painted picture, scaled to hand size; returns where the muzzle is
+  { g.save(); g.scale(0.82, 0.82); const S = drawItem(g, 'gun', id, 1, tint); g.restore(); if (S) return (S.tip || 16) * 0.82; }
   const col = rarityOf(it).col, len = 11 + Math.min(9, (it.spd || 600) / 120), bar = Math.max(1, it.burst || 1);
   if (id === 'sling') {
     g.strokeStyle = ink; g.lineWidth = 3.4; g.beginPath(); g.moveTo(0, 3); g.lineTo(4, 0); g.lineTo(10, -4); g.moveTo(4, 0); g.lineTo(10, 4); g.stroke();
@@ -156,6 +159,8 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   const nk = !flash && !sil && st.night ? st.night : 0;
   const C = (c) => (flash ? '#ffffff' : sil ? sil.body : nk ? nightCol(c, nk) : c);
   const ink = flash ? '#ffffff' : sil ? sil.body : nk ? '#04060b' : (st.ink || INK);
+  // v2.34: the painted item pictures get the same moonlit tint, flash or silhouette as the person holding them
+  const tint = flash ? { col: '#ffffff' } : sil ? { col: sil.body } : nk ? { night: nk } : null;
   const sold = !!st.soldier, boss = !!st.boss;
   const eyes = sil || (nk ? (sold ? SOLDIER_EYES : st.red ? RED_EYES : PALE_EYES) : null);
   const seed = st.seed || 0;
@@ -386,7 +391,7 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     // aimed along the forearm while shooting, pointing down at the side otherwise
     const ga = shK > 0 ? Math.atan2(AB.h.y - AB.e.y, AB.h.x - AB.e.x) : 0.35;
     g.save(); g.translate(AB.h.x, AB.h.y); g.rotate(ga);
-    const tip = drawGunInHand(g, gunIt.id, C, ink);
+    const tip = drawGunInHand(g, gunIt.id, C, ink, tint);
     const burst = gunIt.burst || 1, fl = burst > 1 ? (shK * burst) % 1 : shK;
     if (shK > 0 && fl > 0.55 && !flat) {
       const r = 3 + (gunIt.pierce ? 3 : 0) + Math.min(3, (gunIt.stun || 0));
@@ -422,6 +427,10 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
       g.fillStyle = C(vest); rr(g, -SW + 2.5, -TL + 1.5, SW * 2 - 4, TL - 1, 3); g.fill();
       g.fillStyle = C(shade(vest, 0.14)); for (const px of [-SW + 4, -2.5, SW - 9]) { rr(g, px, -5.5, 5.5, 5, 1.2); g.fill(); }
       g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-SW + 3, -6.5); g.lineTo(SW - 3, -6.5); g.stroke();
+      // v2.34: webbing loops across the carrier, flaps and snaps on the pouches, a worn light edge on the plate
+      g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = 0.5; for (const wy of [-TL + 5, -TL + 8, -TL + 11]) { g.beginPath(); for (let wx = -SW + 3; wx < SW - 3; wx += 2.2) { g.moveTo(wx, wy); g.lineTo(wx + 1.2, wy); } g.stroke(); }
+      g.fillStyle = C(shade(vest, -0.12)); for (const px of [-SW + 4, -2.5, SW - 9]) { g.fillRect(px, -5.5, 5.5, 1.6); g.fillStyle = C('#1a1c1e'); g.fillRect(px + 2.2, -4.6, 1, 0.9); g.fillStyle = C(shade(vest, -0.12)); }
+      g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-SW + 3, -TL + 2); g.lineTo(SW - 3, -TL + 2); g.stroke();
       if (boss) { g.strokeStyle = C('#d8362e'); g.lineWidth = 3; g.beginPath(); g.moveTo(-SW + 3, -TL + 2); g.lineTo(SW - 3, -2); g.stroke(); }
       if (!flash) corpMark(g, 3.5, -TL * 0.62, 2.6, nk ? nightCol('#e2453c', nk * 0.35) : '#e2453c', C('#e9e4d8'));
     } else if (red) {
@@ -436,23 +445,8 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   torso(); g.lineWidth = 2.8; g.strokeStyle = ink; g.stroke();
   // armour from the Kit Locker, worn over the shirt
   const arm = !red && !sold ? armorBase(look.armor) : null;
-  if (arm === 'vest' || arm === 'riot') {
-    const vc = arm === 'riot' ? '#2f3440' : '#5a6a48';
-    g.save(); torso(); g.clip();
-    g.fillStyle = C(vc); rr(g, -SW + 1.5, -TL + 2, SW * 2 - 3, TL - 2, 3); g.fill();
-    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1;
-    for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(-SW + 2, -TL + 2 + k * (TL - 3) / 4); g.lineTo(SW - 2, -TL + 2 + k * (TL - 3) / 4); g.stroke(); }
-    if (!flat) { g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(-SW + 2, -TL + 2.5, SW * 2 - 4, 2); }
-    if (arm === 'riot' && !flash) { g.fillStyle = C('#ff9d3d'); g.fillRect(-SW + 3, -TL * 0.55, SW * 2 - 6, 2); }
-    g.restore();
-    g.strokeStyle = ink; g.lineWidth = 1.8; rr(g, -SW + 1.5, -TL + 2, SW * 2 - 3, TL - 2, 3); g.stroke();
-    if (arm === 'riot') for (const sx of [-SW + 0.5, SW - 0.5]) { g.beginPath(); g.ellipse(sx, -TL + 1.5, 4.6, 3.4, 0, 0, 7); g.fillStyle = C('#3a404c'); g.fill(); g.lineWidth = 2; g.strokeStyle = ink; g.stroke(); }
-  } else if (arm === 'runner') {
-    g.save(); torso(); g.clip();
-    g.strokeStyle = C('#7fe3ff'); g.lineWidth = 2.4; g.beginPath(); g.moveTo(-SW, -TL + 2); g.lineTo(SW, -3); g.stroke();
-    g.strokeStyle = C('#fafafa'); g.lineWidth = 1.2; g.beginPath(); g.moveTo(-SW, -TL + 5.5); g.lineTo(SW, 0.5); g.stroke();
-    g.restore();
-  }
+  // v2.34: each armour piece is worn the way its picture looks: same colours, same quilting, plates, stripes and straps
+  if (!red && !sold && look.armor && look.armor !== 'none') wornArmor(g, look.armor, SW, TL, HW, torso, C, ink, flat, flash);
   // collar + belt
   g.strokeStyle = ink; g.lineWidth = 2; g.beginPath(); g.moveTo(-4, -TL - 1.2); g.quadraticCurveTo(0, -TL + 3, 4.5, -TL - 1.2); g.stroke();
   g.fillStyle = C(red ? '#141218' : '#2a2430'); g.fillRect(-HW + 0.5, 0.5, HW * 2 - 1, 2.6);
@@ -508,25 +502,34 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   g.restore();
   // hat
   if (sold) drawSoldierHead(g, R, boss, chase, anim, t, C, ink, flat, nk);
+  else if (!red && look.armor === 'helmet') {
+    // v2.34: the bike helmet is worn on the head, like its picture: a vented red shell with a chin strap
+    const hc = (ARMOR_LOOK.helmet || {}).col || '#e2453c';
+    g.beginPath(); g.moveTo(-R * 1.12, -R * 0.05); g.quadraticCurveTo(-R * 1.25, -R * 1.42, R * 0.15, -R * 1.38); g.quadraticCurveTo(R * 1.3, -R * 1.25, R * 1.18, -R * 0.2); g.lineTo(R * 0.8, -R * 0.38); g.quadraticCurveTo(0, -R * 0.62, -R * 1.12, -R * 0.05); g.closePath();
+    if (flat) g.fillStyle = C(hc); else { const hg2 = g.createLinearGradient(0, -R * 1.4, 0, 0); hg2.addColorStop(0, C(shade(hc, 0.35))); hg2.addColorStop(1, C(shade(hc, -0.3))); g.fillStyle = hg2; }
+    g.fill(); g.lineWidth = 2.2; g.strokeStyle = ink; g.stroke();
+    if (!flat) { g.fillStyle = C('#16181c'); for (const vx of [-0.45, 0.05, 0.55]) { g.beginPath(); g.ellipse(vx * R, -R * 1.02, R * 0.14, R * 0.28, 0.2, 0, 7); g.fill(); } g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(-R * 0.5, -R * 1.18, R * 0.3, R * 0.12, -0.3, 0, 7); g.fill(); }
+    g.strokeStyle = C('#2a2a2e'); g.lineWidth = 1; g.beginPath(); g.moveTo(-R * 0.6, -R * 0.25); g.quadraticCurveTo(0, R * 1.1, R * 0.7, -R * 0.3); g.stroke();
+  }
   else if (!red && look.hat && look.hat !== 'none') { g.save(); g.scale(R / 10, R / 10); drawHat(g, 0, 0, look.hat, t, C, ink); g.restore(); }
   else if (red && look.hat === 'cap') { g.save(); g.scale(R / 10, R / 10); drawHat(g, 0, 0, 'cap', t, (c) => C(c === '#3a7fb5' ? '#2a2630' : c), ink); g.restore(); }
   g.restore();
 
   // ---- front arm + racket
   drawArm(AF, false);
-  if (st.rifle && anim !== 'down') drawRifle(g, AF.h, AB.h, chase, C, ink, flat, t);
+  if (st.rifle && anim !== 'down') drawRifle(g, AF.h, AB.h, chase, C, ink, flat, t, tint);
   if (!red && !st.noRacket && anim !== 'down' && anim !== 'hide' && anim !== 'dangle' && !st.carry) {
     const ang = Math.atan2(AF.h.y - AF.e.y, AF.h.x - AF.e.x);
     if (swK >= 0 && !flat) {
       const [s0, s1] = strikeOf(SWP);
       if (swK > s0 && swK < s1) for (const [dk, al] of [[0.16, 0.16], [0.08, 0.3]]) {
         const P = armPose(false, Math.max(0, swK - dk)); const a2 = Math.atan2(P.h.y - P.e.y, P.h.x - P.e.x);
-        g.save(); g.globalAlpha *= al; drawRacket(g, P.h.x, P.h.y, a2, st.swing, C, ink, null, toolBase(look.tool), 0.74); g.restore();
+        g.save(); g.globalAlpha *= al; drawRacket(g, P.h.x, P.h.y, a2, st.swing, C, ink, null, look.tool || 'racket', 0.74, tint); g.restore();
       }
     }
     // v2.22: the far hand comes round in front of the body to hold the handle too
     if (grip2 && !flat) { const sk2 = shade(skin, -0.18); stroke2([AB.e, AB.h], sk2, big ? 5 : 4.5); }
-    drawRacket(g, AF.h.x, AF.h.y, st.swing > 0 ? ang : (anim === 'jump' || anim === 'fall' || anim === 'wall' || anim === 'rope' ? -0.55 : 0.45) + (moving ? Math.sin(ph) * 0.12 : 0), st.swing, C, ink, null, toolBase(look.tool), 0.74);
+    drawRacket(g, AF.h.x, AF.h.y, st.swing > 0 ? ang : (anim === 'jump' || anim === 'fall' || anim === 'wall' || anim === 'rope' ? -0.55 : 0.45) + (moving ? Math.sin(ph) * 0.12 : 0), st.swing, C, ink, null, look.tool || 'racket', 0.74, tint);
     // v2.22: fingers close over the handle, so the hand holds the grip instead of the handle sitting on top of it
     if (!flat || flash) { if (grip2) drawFist(g, AB.h.x, AB.h.y, wDir, C(shade(skin, -0.18)), ink, big); drawFist(g, AF.h.x, AF.h.y, wDir, C(skin), ink, big); }
   }
@@ -737,7 +740,9 @@ export function drawHat(g, hx, hy, hat, t, C = (c) => c, ink = INK) {
   }
 }
 
-export function drawRacket(g, hx, hy, ang, swing, C, ink, shoulder, tool = 'racket', sc = 1) {
+export function drawRacket(g, hx, hy, ang, swing, C, ink, shoulder, tool = 'racket', sc = 1, tint = null) {
+  // v2.34: a tool id draws its own painted picture; a base name (old callers) draws the simple shape
+  const own = itemSprite('tool', tool) && kitItem('tool', tool).id === tool;
   if (swing > 0 && shoulder) {
     // smear arc around the shoulder
     const k = 1 - swing;
@@ -757,6 +762,8 @@ export function drawRacket(g, hx, hy, ang, swing, C, ink, shoulder, tool = 'rack
     g.restore();
   }
   g.save(); g.translate(hx, hy); g.rotate(ang + Math.PI / 2 + (swing > 0 ? 0 : 0.4)); g.scale(1.15 * sc, 1.15 * sc);
+  if (own) { drawItem(g, 'tool', tool, 1, tint); g.restore(); return; }
+  tool = toolBase(tool) || tool;
   if (tool === 'bat' || tool === 'stick' || tool === 'pan' || tool === 'wrench' || tool === 'golf' || tool === 'baton' || tool === 'sledge') { drawTool(g, tool, C, ink); g.restore(); return; }
   g.strokeStyle = ink; g.lineWidth = 4; g.beginPath(); g.moveTo(0, 2); g.lineTo(0, -12); g.stroke();
   g.strokeStyle = C('#9b3fb5'); g.lineWidth = 2.2; g.beginPath(); g.moveTo(0, 1); g.lineTo(0, -11); g.stroke();
@@ -873,10 +880,48 @@ function drawSoldierFace(g, R, anim, chase, laugh, t, ink, flash, mouthOnly) {
   } else { g.beginPath(); g.moveTo(mx - 3, my + 0.6); g.lineTo(mx + 3.2, my); g.stroke(); }
 }
 
-function drawRifle(g, hF, hB, aim, C, ink, flat, t) {
+// v2.34: armour worn over the shirt, drawn to match its picture in the inventory (ARMOR_LOOK in itemart.js)
+function wornArmor(g, id, SW, TL, HW, torso, C, ink, flat, flash) {
+  const L = ARMOR_LOOK[id]; if (!L || L.helmet) return;
+  const col = L.col;
+  g.save(); torso(); g.clip();
+  const x0 = -SW - 1, x1 = SW + 1, y0 = -TL - 3, y1 = 4;
+  if (flat) { g.fillStyle = C(col); g.fillRect(x0, y0, x1 - x0, y1 - y0); }
+  else { const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, C(shade(col, -0.25))); gr.addColorStop(0.6, C(col)); gr.addColorStop(1, C(shade(col, 0.2))); g.fillStyle = gr; g.fillRect(x0, y0, x1 - x0, y1 - y0); }
+  if (!flat) {
+    if (L.quilt) { g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 0.8; for (let k = 1; k <= L.quilt; k++) { const y = -TL + (k * TL) / (L.quilt + 1); g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); } g.strokeStyle = 'rgba(255,255,255,0.18)'; for (let k = 1; k <= L.quilt; k++) { const y = -TL + (k * TL) / (L.quilt + 1) - 1.8; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); } }
+    if (L.weave || L.mesh) { g.strokeStyle = L.weave ? 'rgba(255,214,120,0.16)' : 'rgba(255,255,255,0.1)'; g.lineWidth = 0.4; g.beginPath(); for (let k = -30; k < 30; k += 1.6) { g.moveTo(k, y0); g.lineTo(k + 18, y1); } g.stroke(); }
+    if (L.camo) { g.fillStyle = C(L.camo); for (const [x, y, rx] of [[-3, -TL * 0.7, 3], [3, -TL * 0.35, 2.4], [-5, -4, 2.6]]) { g.beginPath(); g.ellipse(x, y, rx, rx * 0.6, 0.4, 0, 7); g.fill(); } }
+    if (L.ghost) { const cols = ['#7a8a6a', '#4a5a44', '#8a9a7a']; g.lineWidth = 0.9; for (let k = 0; k < 12; k++) { g.strokeStyle = C(cols[k % 3]); const x = -SW + (k * 2 * SW) / 12, y = -TL + (k % 4) * 3; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 1, y + 3, x - 0.6, y + 6); g.stroke(); } }
+    if (L.cloak || L.sheen) { const gr2 = g.createLinearGradient(-SW, -TL, SW, 0); gr2.addColorStop(0, 'rgba(0,0,0,0)'); gr2.addColorStop(0.5, 'rgba(140,120,220,0.25)'); gr2.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr2; g.fillRect(x0, y0, x1 - x0, y1 - y0); }
+    if (L.plates) { g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(x0, -TL * 0.5); g.lineTo(x1, -TL * 0.5); g.moveTo(0.5, -TL); g.lineTo(0.5, 2); g.stroke(); g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(x0, -TL + 1, x1 - x0, 1.4); }
+    if (L.rivets) for (const [x, y] of [[-SW + 3, -TL + 3], [SW - 4, -TL + 3], [-SW + 3, -3], [SW - 4, -3]]) { g.fillStyle = C('#c9ced6'); g.beginPath(); g.arc(x, y, 0.8, 0, 7); g.fill(); }
+    if (L.harness) { g.strokeStyle = C(L.harness); g.lineWidth = 1.6; g.beginPath(); g.moveTo(-SW + 2, -TL); g.lineTo(SW - 2, 0); g.moveTo(SW - 2, -TL); g.lineTo(-SW + 2, 0); g.stroke(); }
+    if (L.pouches || L.pockets) { g.fillStyle = C(shade(col, L.pouches ? -0.25 : 0.1)); rr(g, -SW + 3, -6, 4, 4, 0.8); g.fill(); rr(g, SW - 7, -6, 4, 4, 0.8); g.fill(); }
+    if (L.pocket) { g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 0.8; rr(g, -4, -6, 8, 4.4, 1.6); g.stroke(); }
+    if (L.panels) { g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 0.7; rr(g, -SW + 3, -TL + 3, SW * 2 - 6, TL - 6, 2); g.stroke(); }
+    if (L.pads) { g.fillStyle = C('#2a2a30'); rr(g, -SW + 3, -TL + 2.5, SW * 2 - 6, TL * 0.55, 2); g.fill(); }
+    if (L.coat || L.buttons) { g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(1.5, -TL); g.lineTo(1.5, 3); g.stroke(); if (L.buttons && !flash) for (const y of [-TL * 0.75, -TL * 0.45, -TL * 0.15]) { g.fillStyle = C('#c8b030'); g.beginPath(); g.arc(3.2, y, 0.9, 0, 7); g.fill(); } }
+    if (L.mark && !flash) { g.fillStyle = C('#c8b030'); g.beginPath(); g.moveTo(2.5, -TL * 0.75); g.lineTo(4.6, -TL * 0.55); g.lineTo(2.5, -TL * 0.38); g.lineTo(0.4, -TL * 0.55); g.closePath(); g.fill(); }
+  }
+  if (L.stripe) { g.strokeStyle = C(L.stripe); g.lineWidth = 2; g.beginPath(); g.moveTo(-SW, -TL + 2); g.lineTo(SW, -3); g.stroke(); if (L.zip) { g.strokeStyle = C(shade(L.stripe, -0.2)); g.lineWidth = 0.8; g.beginPath(); g.moveTo(1.5, -TL); g.lineTo(1.5, 2); g.stroke(); } }
+  if (L.band && !flash) { g.fillStyle = C(L.band); g.fillRect(-SW + 2, -TL * 0.3, SW * 2 - 4, 1.8); }
+  if (L.frame && !flash) { g.strokeStyle = 'rgba(255,77,109,0.9)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-SW + 2, -TL + 1); g.lineTo(-SW + 4, 1); g.moveTo(SW - 2, -TL + 1); g.lineTo(SW - 4, 1); g.moveTo(-SW + 3, -TL * 0.5); g.lineTo(SW - 3, -TL * 0.5); g.stroke(); }
+  g.restore();
+  // things that stick out past the body: shoulder plates, a hood at the collar, a long coat tail
+  if (L.pauldrons) for (const sx of [-SW + 0.5, SW - 0.5]) { g.beginPath(); g.ellipse(sx, -TL + 1.5, 4.6, 3.4, 0, 0, 7); g.fillStyle = C(shade(col, 0.1)); g.fill(); g.lineWidth = 2; g.strokeStyle = ink; g.stroke(); if (!flat) { g.fillStyle = 'rgba(255,255,255,0.25)'; g.beginPath(); g.ellipse(sx - 1, -TL + 0.4, 2, 1, 0, 0, 7); g.fill(); } }
+  if (L.hood) { g.beginPath(); g.moveTo(-SW + 1, -TL); g.quadraticCurveTo(-SW - 2.5, -TL - 4, -SW + 4, -TL - 3.4); g.lineTo(-1, -TL - 1); g.closePath(); g.fillStyle = C(shade(col, -0.15)); g.fill(); g.lineWidth = 1.6; g.strokeStyle = ink; g.stroke(); }
+  if (L.poncho || L.cloak || L.ghost) { g.beginPath(); g.moveTo(-SW - 0.5, -TL * 0.4); g.lineTo(-SW - 2.5, 4); g.lineTo(SW + 2.5, 4); g.lineTo(SW + 0.5, -TL * 0.4); g.closePath(); g.fillStyle = C(shade(col, -0.1)); g.fill(); g.lineWidth = 1.6; g.strokeStyle = ink; g.stroke(); }
+  if (L.coat) { g.beginPath(); g.moveTo(-HW - 0.5, 2); g.lineTo(-HW - 2.5, 13); g.lineTo(HW + 2, 13); g.lineTo(HW + 0.5, 2); g.closePath(); g.fillStyle = C(shade(col, -0.12)); g.fill(); g.lineWidth = 1.8; g.strokeStyle = ink; g.stroke(); if (!flat) { g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 0.7; g.beginPath(); g.moveTo(1, 2); g.lineTo(1, 13); g.stroke(); } }
+  g.lineWidth = 1.8; g.strokeStyle = ink; torso(); g.stroke();
+}
+
+function drawRifle(g, hF, hB, aim, C, ink, flat, t, tint = null) {
   // carbine held in both hands, pointing where the front hand points
   const ang = Math.atan2(hF.y - hB.y, hF.x - hB.x) || 0;
   g.save(); g.translate(hF.x, hF.y); g.rotate(aim ? 0 : Math.max(-0.2, Math.min(0.9, ang * 0.5 + 0.35)));
+  // v2.34: the Korp carbine's painted picture (metal, polymer, rails, sling), with its sight dot lit live
+  if (drawItem(g, 'npc', 'rifle', 1, tint)) { if (!flat) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = aim ? 'rgba(255,90,50,0.95)' : 'rgba(242,163,58,0.8)'; g.fillRect(3.4, -6, 1.4, 1.6); if (aim) { const gl = g.createRadialGradient(4.1, -5.2, 0, 4.1, -5.2, 5); gl.addColorStop(0, 'rgba(255,90,50,0.5)'); gl.addColorStop(1, 'rgba(255,90,50,0)'); g.fillStyle = gl; g.fillRect(-1, -10, 10, 10); } g.restore(); } g.restore(); return; }
   g.lineWidth = 2; g.strokeStyle = ink;
   // stock
   g.fillStyle = C('#2a2b2c'); g.beginPath(); g.moveTo(-14, -2); g.lineTo(-6, -3); g.lineTo(-6, 2.5); g.lineTo(-15, 4); g.closePath(); g.fill(); g.stroke();

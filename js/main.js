@@ -75,6 +75,7 @@ function netError(e) {
   if (e === 'timeout' || e === 'network' || e === 'server-error' || e === 'socket-error') return 'Could not reach the lobby server. Your school network might block it. Solo still works!';
   if (e === 'browser-incompatible') return 'This browser cannot do online play. Try Chrome.';
   if (e === 'nolobby') return 'All Quick Play lobbies are full. Make a room instead!';
+  if (e === 'norelay') return 'Quick Play only connects through our safe relay, and it can\'t be reached right now. Play solo, or make a room code for friends.';
   return 'Something went wrong connecting. Try again.';
 }
 function makeCode() {

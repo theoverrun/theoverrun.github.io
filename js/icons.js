@@ -2,6 +2,7 @@
 import { drawRacket, drawFigure } from './figure.js';
 import { charDef } from './save.js';
 import { toolBase, gadgetBase, kitItem, rarityOf } from './kit.js';
+import { itemSprite } from './itemart.js';
 
 const S = (body, vb = '0 0 48 48') => `<svg viewBox="${vb}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 
@@ -95,6 +96,15 @@ export function paintKit(cv, slot, id, look) {
   const gr = g.createRadialGradient(w / 2, h * 0.55, 4, w / 2, h * 0.5, w * 0.6);
   gr.addColorStop(0, 'rgba(255,220,150,.28)'); gr.addColorStop(1, 'rgba(255,220,150,0)');
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  // v2.34: every item has its own painted picture (the same one you hold, wear and see on the ground)
+  const S = itemSprite(slot, id);
+  if (S) {
+    const box0 = slot === 'armor' ? 0.84 : slot === 'gadget' ? 0.66 : 0.8;
+    const k0 = Math.min((w * box0) / S.w, (h * box0) / S.h), dw0 = S.w * k0, dh0 = S.h * k0;
+    // long items lie on a slant so they fill the square like a loot card
+    if ((slot === 'tool') && S.h > S.w * 1.6) { const a = -0.78, kk = Math.min((w * 0.94) / (Math.abs(S.w * Math.cos(a)) + Math.abs(S.h * Math.sin(a))), (h * 0.94) / (Math.abs(S.w * Math.sin(a)) + Math.abs(S.h * Math.cos(a)))); g.save(); g.translate(w / 2, h / 2); g.rotate(-a); g.drawImage(S.c, -S.w * kk / 2, -S.h * kk / 2, S.w * kk, S.h * kk); g.restore(); return; }
+    g.drawImage(S.c, (w - dw0) / 2, (h - dh0) / 2, dw0, dh0); return;
+  }
   let f;
   if (slot === 'tool') f = fitted('tool:' + id, (q) => { q.scale(3, 3); drawRacket(q, 0, 0, -1.185, 0, (c) => c, INK, null, toolBase(id)); });
   else if (slot === 'gadget') f = fitted('gadget:' + id, (q) => { q.scale(4, 4); const b = gadgetBase(id); if (b === 'food') food(q, id); else if (b === 'smoke') smoke(q); else if (b === 'flash') flash(q); else if (b === 'rattle') rattle(q); else grenade(q); });

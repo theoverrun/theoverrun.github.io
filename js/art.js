@@ -1453,6 +1453,13 @@ function droneBody(g, alert, kind) {
   g.fillStyle = '#16181c'; g.beginPath(); g.arc(0, 2, 6, 0, 7); g.fill();
   g.fillStyle = eye; g.beginPath(); g.arc(0, 2, 3.5, 0, 7); g.fill();
   g.fillStyle = '#fff'; g.beginPath(); g.arc(-1.2, 0.8, 1.1, 0, 7); g.fill();
+  if (kind === 'baby') {
+    // v2.34 baby drone: a round little pod with a red warning stripe and a stubby antenna
+    g.fillStyle = '#c8402e'; g.beginPath(); g.ellipse(0, -5, 13, 3.2, 0, 0, 7); g.fill();
+    g.strokeStyle = '#f2d9b0'; g.lineWidth = 1.4; for (const xx of [-7, -2, 3, 8]) { g.beginPath(); g.moveTo(xx - 1.5, -7.6); g.lineTo(xx + 1.5, -2.4); g.stroke(); }
+    g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(5, -11); g.lineTo(8, -19); g.stroke();
+    g.fillStyle = alert ? '#ff2a1a' : '#ffb04a'; g.beginPath(); g.arc(8, -20, 2.6, 0, 7); g.fill();
+  }
   if (kind === 'snitch') {
     // v2.11 Snitch: yellow band and a radio mast, no guns
     g.fillStyle = '#e8c227'; g.fillRect(-12, -7, 24, 3);

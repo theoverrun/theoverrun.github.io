@@ -2,8 +2,9 @@
 import { TILE, VIEW_W, VIEW_H, VERSION_LABEL, ZOOM, diffOf } from './config.js';
 import { T_SOLID } from './world.js';
 import { CHAPTERS, ITEMS } from './chapters.js';
+import { itemSprite, drawItem } from './itemart.js';
 import { charDef } from './save.js';
-import { campLevel, campValue, campCount, campRole, ROLE_NAME, HQ_STATIONS, HQ_FOLK_X, hqFolkPos, TUTORIAL, xpNeed, extRise, extDrive, boxKind, TRINKETS, searchTime, lureVel, BEAM, droneLamp, beamBlock } from './game.js';
+import { campLevel, campValue, campCount, campRole, ROLE_NAME, HQ_STATIONS, HQ_FOLK_X, hqFolkPos, TUTORIAL, xpNeed, extRise, extDrive, boxKind, TRINKETS, searchTime, lureVel, BEAM, beamOf, droneLamp, beamBlock, lootLife } from './game.js';
 import * as A from './art.js';
 import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
@@ -242,7 +243,7 @@ export class Renderer {
           if (fl != null && W.y >= fl) { W.y = fl; if (W.vy > 140) { W.vy *= -0.34; W.vx *= 0.7; W.vr = W.vx / 9; this.addShake && this.addShake(1, W.x, W.y); } else { W.vy = 0; W.vx *= 0.9; W.vr = W.vx / 9; if (Math.abs(W.vx) < 6) { W.rest = 1; W.r = Math.round(W.r / Math.PI) * Math.PI; } } }
           if (game.world.solidAt(Math.floor(W.x / TILE), Math.floor((W.y - 4) / TILE))) { W.vx *= -0.4; W.x += W.vx * dt * 2; }
         }
-        lg.save(); lg.translate(W.x, W.y); lg.rotate(W.r); lg.globalAlpha = 0.85; A.drawDroneShape(lg, 0, 0, 0, false, 1, true, d.kind, null); lg.restore(); this.smokePuff(lg, W.x, W.y - 10, t); continue;
+        lg.save(); lg.translate(W.x, W.y); lg.rotate(W.r); lg.globalAlpha = 0.85; A.drawDroneShape(lg, 0, 0, 0, false, d.baby ? 0.6 : 1, true, d.kind, null); lg.restore(); this.smokePuff(lg, W.x, W.y - 10, t); continue;
       }
       if (d._wr) d._wr = null;
       // v2.22: armour plates come off as it takes hits, and the plate that came off tumbles down
@@ -250,7 +251,7 @@ export class Renderer {
       if (d._hp0 != null && d.hp < d._hp0) { const n = A.DRONE_PLATES.length, k0 = Math.ceil(d._hp0 / d.mhp * n - 0.001), k1 = Math.ceil(arm * n - 0.001); for (let i = k1; i < k0; i++) this.addDebris(d.rx + A.DRONE_PLATES[i][0] * 1.1, d.ry + A.DRONE_PLATES[i][1] * 1.1, '#5c6670', A.DRONE_PLATES[i][2] * 1.1, A.DRONE_PLATES[i][3] * 1.1); }
       d._hp0 = d.hp;
       if (!this.inView(d.rx, d.ry, 80, 260)) continue; // its spotlight cone reaches far below it
-      A.drawDroneShape(lg, d.rx, d.ry, t + d.id, d.alert, d.kind === 'snitch' ? 0.95 : 1.1, false, d.kind, arm);
+      A.drawDroneShape(lg, d.rx, d.ry, t + d.id, d.alert, d.baby ? 0.62 : d.kind === 'snitch' ? 0.95 : 1.1, false, d.kind, arm);
       // v2.24: a damaged drone sparks and smokes, worse with every plate it has lost
       if (arm < 1) this.hurtFx(d.rx, d.ry, A.DRONE_PLATES.length - Math.ceil(arm * A.DRONE_PLATES.length - 0.001), A.DRONE_PLATES.length, 'd' + d.id);
       const ec = d.alert ? '#ff3a24' : '#ff9a4a';
@@ -362,7 +363,7 @@ export class Renderer {
   // (walls, floors, ceilings, buses and buildings), so light never shows through anything. Worked out once per frame.
   beamPoly(w, d) {
     if (d._bp && d._bp.t === this.t) return d._bp;
-    const L = droneLamp(d, true), al = d.alert > 0, B = al ? BEAM.alert : BEAM.calm, ang = al ? d.ba || 0 : 0;
+    const L = droneLamp(d, true), al = d.alert > 0, B = beamOf(d), ang = al ? d.ba || 0 : 0;
     const P = { t: this.t, x: L.x, y: L.y, al, pts: [], on: false, hit: null };
     const cam = this._cam; if (cam && (L.x < cam.x - B.len || L.x > cam.x + WVW + B.len || L.y > cam.y + WVH + 40 || L.y < cam.y - B.len)) { d._bp = P; return P; }
     if (beamBlock(w, Math.floor(L.x / TILE), Math.floor(L.y / TILE))) { d._bp = P; return P; }
@@ -800,7 +801,8 @@ export class Renderer {
       if (d.got || !inView(d.x, d.y)) continue;
       const it = kitItem(d.sl, d.id); const col = it ? rarityOf(it).col : '#ffffff';
       g.save(); g.globalAlpha = 0.35 + Math.sin(t * 3) * 0.1; g.fillStyle = col; g.beginPath(); g.ellipse(d.x, d.y - 2, 16, 4, 0, 0, 7); g.fill(); g.restore();
-      g.save(); g.translate(d.x, d.y - 7); A.inkRect(g, -8, -6, 16, 12, '#4d4232', 2, 5); g.fillStyle = col; g.fillRect(-6, -2, 12, 3); g.restore();
+      // v2.34: the item itself, lying on the ground (the same picture as in your inventory)
+      { const S = itemSprite(d.sl, d.id); if (S) { g.save(); g.translate(d.x, d.y - 3); if (d.sl === 'tool' || d.sl === 'gun') g.rotate(d.sl === 'tool' ? -Math.PI / 2 : 0); const k = Math.min(1, 26 / Math.max(S.w, S.h)) * (d.sl === 'tool' ? 1 : 0.9); g.translate(0, d.sl === 'tool' ? 0 : -S.h * k * 0.5 + 3); drawItem(g, d.sl, d.id, k); g.restore(); } else { g.save(); g.translate(d.x, d.y - 7); A.inkRect(g, -8, -6, 16, 12, '#4d4232', 2, 5); g.fillStyle = col; g.fillRect(-6, -2, 12, 3); g.restore(); } }
     }
     if (R.trinket && !R.trinket.got && inView(R.trinket.x, R.trinket.y)) {
       const T = R.trinket, bob = Math.sin(t * 2.6) * 2;
@@ -808,7 +810,14 @@ export class Renderer {
       this.trinketIcon(g, T.i, T.x, T.y + bob, 1.1);
     }
     // v2.12: a friend hiding behind cover, peeking out, until you get them out
-    if (R.friend && !R.friend.found && inView(R.friend.x, R.friend.y)) {
+    // v2.34: they walked off for good: an empty hiding spot with a note scrawled on the board
+    if (R.friend && R.friend.gone && inView(R.friend.x, R.friend.y)) {
+      const F = R.friend;
+      g.save(); g.translate(F.x - 6, F.y); g.rotate(-0.12); A.inkRect(g, -14, -40, 26, 40, '#4a3a2a', 2, 3); g.fillStyle = '#3a2d20'; g.fillRect(-12, -28, 22, 2); g.fillRect(-12, -14, 22, 2);
+      g.fillStyle = '#e8e0c8'; g.fillRect(-9, -36, 16, 12); g.strokeStyle = '#2a2018'; g.lineWidth = 1; g.beginPath(); for (let i = 0; i < 3; i++) { g.moveTo(-7, -33 + i * 3.4); g.lineTo(4 - (i === 2 ? 4 : 0), -33 + i * 3.4); } g.stroke(); g.restore();
+      if (F.who === 'chloe') { g.save(); g.globalAlpha = 0.75; g.fillStyle = '#b25ad0'; g.font = '13px Marker'; g.textAlign = 'center'; g.fillText('C.', F.x + 22, F.y - 30); g.restore(); }
+    }
+    if (R.friend && !R.friend.found && !R.friend.gone && inView(R.friend.x, R.friend.y)) {
       const F = R.friend, cd = charDef(F.who);
       g.save(); g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(F.x, F.y, 22, 4, 0, 0, 7); g.fill(); g.restore();
       this.fig(g, F.x + 4, F.y, { char: F.who, shirt: cd.color }, { anim: 'idle', t: t * 0.6, f: -1, noRacket: true, scale: 0.92 }, cd);
@@ -1025,7 +1034,7 @@ export class Renderer {
       const x = gr.rx + 11, feet = gr.ry + 44;
       // v2.33: nothing shows which guard has the cage key: you find out by searching them
       // v2.13: the rifle and radio he dropped when he went down
-      if (gr.gunAt) { g.save(); g.translate(gr.gunAt.x, gr.gunAt.y - 2); g.rotate(0.06); g.fillStyle = '#1d1f22'; g.strokeStyle = '#0a0a0c'; g.lineWidth = 1.4; g.beginPath(); g.rect(-13, -3, 22, 4); g.fill(); g.stroke(); g.beginPath(); g.rect(4, -1, 5, 6); g.fill(); g.stroke(); g.fillStyle = '#e2453c'; g.fillRect(-9, -2.4, 3, 1.4); g.restore(); }
+      if (gr.gunAt) { g.save(); g.translate(gr.gunAt.x - 4, gr.gunAt.y - 4); g.rotate(0.06); drawItem(g, 'npc', 'rifle', 0.9); g.restore(); }
       if (gr.radioAt) { g.save(); g.translate(gr.radioAt.x, gr.radioAt.y - 4); g.fillStyle = '#2b2f36'; g.strokeStyle = '#0a0a0c'; g.lineWidth = 1.3; g.beginPath(); g.rect(-3.5, -4, 7, 8); g.fill(); g.stroke(); g.beginPath(); g.moveTo(2, -4); g.lineTo(2, -11); g.stroke(); g.fillStyle = (t * 2) % 1 < 0.5 ? '#ff4a3a' : '#5a1a14'; g.fillRect(-2, -2.5, 2, 2); g.restore(); }
       if (gr.ko > 0) {
         // v2.22: knocked out, he goes limp like a ragdoll: flies with the hit, bounces and flops to rest
@@ -1143,7 +1152,8 @@ export class Renderer {
         if (ST.sayT > 0 && ST.say) this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, 2.4 - ST.sayT), life: 2.4 }] });
       }
       else {
-      this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, blook, { anim: ST.anim, t: t + 1.3, f: sb.facing || 1, swing: ST.swingT > 0 ? ST.swingT / 0.22 : 0, dir: 'side', seed: 4, noRacket: who === 'chloe', crouch: ST.crouch || 0, crStyle: who }, cd);
+      const aim = ST.aimT > 0 && !ST.rival;
+      this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, aim ? { ...blook, gun: who === 'chloe' ? 'dart' : 'sling' } : blook, { anim: ST.anim, t: t + 1.3, f: sb.facing || 1, swing: ST.swingT > 0 ? ST.swingT / 0.22 : 0, dir: 'side', seed: 4, noRacket: who === 'chloe', crouch: ST.crouch || 0, crStyle: who, gun: aim ? (who === 'chloe' ? 'dart' : 'sling') : false, shoot: aim ? Math.max(0.01, (ST.shootT || 0) / 0.24) : 0, shootUp: aim && !!ST.aimUp }, cd);
       if (ST.sayT > 0 && ST.say) this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, 2.2 - ST.sayT), life: 2.2 }] });
       if (ST.point) { const P = ST.point, bob = Math.sin(t * 6) * 4; g.save(); g.fillStyle = '#ffc83d'; g.strokeStyle = '#0e0916'; g.lineWidth = 2; g.beginPath(); g.moveTo(P.x - 8, P.y - 18 + bob); g.lineTo(P.x + 8, P.y - 18 + bob); g.lineTo(P.x, P.y - 6 + bob); g.closePath(); g.fill(); g.stroke(); g.restore(); }
       }
@@ -2459,78 +2469,78 @@ export class Renderer {
     g.fillStyle = '#0e0916'; g.beginPath(); g.arc(-6, 0, 1.8, 0, 7); g.fill();
     g.restore();
   }
+  // v2.34: what you found slides in from the right edge as a small pop-up and slides out again by itself. It picks a
+  // height on the right where it covers nobody (you, Stan, Chloe, the people following you, other players) and no HUD.
+  lootSpot(game, PW, PH) {
+    const cam = game.cam, u = this.uiS ? this.uiS() : 1, R = game.R, m = game.me, keep = [];
+    const add = (x, y, w, h) => keep.push({ x, y, w, h });
+    const ent = (b) => { if (!b || !cam) return; add((b.x - cam.x) * Z - 14, (b.y - cam.y) * Z - 40, b.w * Z + 28, b.h * Z + 50); };
+    if (m && m.body && !m.out && !m.escaped) ent(m.body);
+    if (R) { for (const S of [R.stan, R.chloe]) if (S && !S.gone && S.body) ent(S.body); for (const c of R.camps || []) for (const q of c.pris) if (q.freed && !q.dead && !q.hid && !(q.safe >= 1)) ent({ x: q.x - 11, y: q.y - 44, w: 22, h: 44 }); }
+    for (const p of game.players.values()) if (p.seen && !p.es && !p.out) ent({ x: p.x, y: p.y, w: p.w || 22, h: p.h || 44 });
+    // the E prompt over you
+    { const hb = this._hintBox; if (hb && cam) add((hb.x - hb.w / 2 - cam.x) * Z - 6, (hb.y - hb.h / 2 - 2 - cam.y) * Z - 6, hb.w * Z + 12, hb.h * Z + 12); }
+    // HUD on the right: the goals panel, the hotbar (or, on touch, the buttons)
+    const ob = this._objBox; if (ob) add(VW - (VW - ob.x) * u - 6, ob.y * u - 6, ob.w * u + 12, ob.h * u + 12); else add(VW - 300, 0, 300, 140);
+    if (!this.touch) add(VW - 360, VH - 96, 360, 96);
+    else for (const r of this.touchRects()) add(r.x - 8, r.y - 8, r.w + 16, r.h + 16);
+    const x = VW - 12 - PW, top = 70, bot = VH - 12 - PH, over = (y) => keep.reduce((a, r) => a + Math.max(0, Math.min(x + PW, r.x + r.w) - Math.max(x, r.x)) * Math.max(0, Math.min(y + PH, r.y + r.h) - Math.max(y, r.y)), 0);
+    let best = null;
+    for (let y = top; y <= bot; y += 6) { const o = over(y), sc = o * 10 + Math.abs(y - 190); if (!best || sc < best.sc) best = { y, sc, o }; }
+    return best || { y: top, o: 0 };
+  }
+  touchRects() {
+    const now = this.t; if (this._tr && now - this._trT < 0.5) return this._tr;
+    this._trT = now; this._tr = [];
+    try {
+      const cr = this.c.getBoundingClientRect(); if (!cr.width) return this._tr;
+      const sx = VW / cr.width, sy = VH / cr.height;
+      for (const el of document.querySelectorAll('#touch .tbtns, #touch .ttop')) { const r = el.getBoundingClientRect(); if (r.width) this._tr.push({ x: (r.left - cr.left) * sx, y: (r.top - cr.top) * sy, w: r.width * sx, h: r.height * sy }); }
+    } catch (e) { /* no DOM */ }
+    return this._tr;
+  }
   drawLootPanel(g, game, L) {
-    const t = L.t, n = L.rows.length, life = 0.35 + n * 0.5 + (L.instant ? 1.6 : 2.6);
-    const W = this.touch ? 250 : 286, RH = this.touch ? 48 : 54, x1 = VW - 16, y0 = 206;
-    const fade = !L.instant && t < 0.2 ? t / 0.2 : L.instant && t < 1.0 ? Math.min(1, (t - 0.85) / 0.15) : t > life - 0.35 ? Math.max(0, 1 - (t - (life - 0.35)) / 0.35) : 1;
-    const x0 = x1 - W;
-    const RCOL = ['#b9bfcc', '#5dd67a', '#4fa3ff', '#b26bff', '#ffb020', '#ff4d6d'], RNAME = ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'MYTHIC'];
-    g.save();
-    // v2.12: a small panel next to the container you searched, not a big one over the play area
-    const k = 0.62, cam = game.cam, PH = 34 + n * (RH + 4);
-    let ax = cam && L.x != null ? (L.x - cam.x) * Z + 34 : VW - W * k - 16, ay = cam && L.y != null ? (L.y - cam.y) * Z - 40 - PH * k : 206;
-    if (ax + W * k > VW - 10) ax = (L.x - cam.x) * Z - 34 - W * k;
-    ax = Math.max(10, Math.min(VW - W * k - 10, ax)); ay = Math.max(96, Math.min(VH - 100 - PH * k, ay));
-    g.globalAlpha = fade;
-    g.translate(ax, ay); g.scale(k, k); g.translate(-x0, -y0);
-    // header
-    g.fillStyle = 'rgba(10,12,16,0.95)'; g.fillRect(x0, y0, W, 30);
-    g.fillStyle = '#ffc83d'; g.fillRect(x0, y0, 4, 30);
-    g.font = '800 15px Pop'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#f4ead6';
-    { const tt = String(L.title || ''); g.fillText(tt.charAt(0).toUpperCase() + tt.slice(1), x0 + 14, y0 + 15); }
-    const done = Math.min(n, Math.max(0, Math.floor((t - 0.35) / 0.5) + (t > 0.35 ? 1 : 0)));
-    g.textAlign = 'right'; g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)';
-    g.fillText(L.instant ? '' : done < n ? 'SEARCHING…' : (L.bag || `${n} FOUND`), x1 - 12, y0 + 15);
+    const t = L.t, n = L.rows.length, life = lootLife(L);
+    if (t > life) return;
+    const RCOL = ['#b9bfcc', '#5dd67a', '#4fa3ff', '#b26bff', '#ffb020', '#ff4d6d'], RNAME = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'];
+    const PW = this.touch ? 206 : 224, RH = this.touch ? 32 : 34, HH = 22, PH = HH + n * (RH + 3) + 4;
+    if (L._y == null || t - (L._yT || 0) > 0.25) { const sp = this.lootSpot(game, PW, PH); L._yT = t; L._y = L._y == null ? sp.y : L._y + (sp.y - L._y) * (sp.o > 0 || Math.abs(sp.y - L._y) > 60 ? 1 : 0); L._o = sp.o; }
+    const T0 = L.instant ? 0.85 : 0, tin = Math.max(0, t - T0), ein = Math.min(1, tin / 0.28), eout = t > life - 0.3 ? Math.min(1, (t - (life - 0.3)) / 0.3) : 0;
+    const ease = (k) => 1 - Math.pow(1 - k, 3), slide = (1 - ease(ein)) + ease(eout);
+    if (t < T0) return;
+    const x0 = VW - 12 - PW + slide * (PW + 24), y0 = L._y; L._rect = { x: VW - 12 - PW, y: y0, w: PW, h: PH };
+    g.save(); g.globalAlpha = (L._o > 0 ? 0.82 : 1) * (1 - eout * 0.4);
+    // header: what you searched, and how full your bag is
+    g.fillStyle = 'rgba(10,12,16,0.9)'; g.fillRect(x0, y0, PW, HH); g.fillStyle = '#ffc83d'; g.fillRect(x0, y0, 3, HH);
+    g.font = '800 13px Pop'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#f4ead6';
+    { const tt = String(L.title || ''); g.fillText(tt.charAt(0).toUpperCase() + tt.slice(1).toLowerCase(), x0 + 10, y0 + HH / 2 + 1); }
+    if (L.bag) { g.textAlign = 'right'; g.font = '600 10.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(L.bag, x0 + PW - 8, y0 + HH / 2 + 1); }
     for (let i = 0; i < n; i++) {
-      const r0 = L.rows[i], y = y0 + 34 + i * (RH + 4), ts = t - 0.35 - i * 0.5;
-      if (ts < -0.5) break;
-      g.fillStyle = 'rgba(14,17,22,0.95)'; g.fillRect(x0, y, W, RH);
-      if (r0.kind === 'kit' && ts >= 0.35) { const gr = g.createLinearGradient(x0, 0, x0 + W, 0); gr.addColorStop(0, `rgba(${hexRGB(RCOL[r0.r] || RCOL[0])},0.62)`); gr.addColorStop(1, `rgba(${hexRGB(RCOL[r0.r] || RCOL[0])},0.22)`); g.fillStyle = gr; g.fillRect(x0, y, W, RH); }
-      const box = RH - 10, bx = x0 + 8, by = y + 5;
-      g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(bx, by, box, box);
-      if (ts < 0.35) {
-        // still searching this slot: a ticking ring
-        g.strokeStyle = 'rgba(244,234,214,0.25)'; g.lineWidth = 3; g.beginPath(); g.arc(bx + box / 2, by + box / 2, box * 0.28, 0, Math.PI * 2); g.stroke();
-        const k = Math.max(0, ts + 0.5) / 0.85;
-        g.strokeStyle = '#f4ead6'; g.beginPath(); g.arc(bx + box / 2, by + box / 2, box * 0.28, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); g.stroke();
-        g.fillStyle = 'rgba(244,234,214,0.18)'; g.fillRect(bx + box + 12, y + RH / 2 - 9, 110, 7); g.fillRect(bx + box + 12, y + RH / 2 + 4, 64, 6);
-        continue;
-      }
-      const pop = Math.min(1, (ts - 0.35) / 0.18), col = r0.kind === 'kit' ? RCOL[r0.r] || RCOL[0] : r0.kind === 'pick' ? '#ffc83d' : '#8d939c';
-      g.fillStyle = col; g.fillRect(x0, y, 4, RH);
-      if (r0.kind === 'pick') {
-        if (r0.slot) { const ic = this.kitIcon(r0.slot, r0.id); g.save(); g.globalAlpha = pop; g.drawImage(ic, bx, by, box, box); g.restore(); }
-        else if (r0.key) { g.save(); g.globalAlpha = pop; this.keyIcon(g, bx + box / 2, by + box / 2, 1.4); g.restore(); }
-        else { g.save(); g.globalAlpha = pop; g.fillStyle = '#e2453c'; g.fillRect(bx + box / 2 - 7, by + box / 2 - 9, 14, 18); g.fillStyle = '#fff'; g.fillRect(bx + box / 2 - 2, by + box / 2 - 5, 4, 10); g.fillRect(bx + box / 2 - 5, by + box / 2 - 2, 10, 4); g.restore(); }
-      } else if (r0.kind === 'kit') {
-        g.save(); g.globalAlpha = 0.22 * pop; g.fillStyle = col; g.fillRect(bx, by, box, box); g.restore();
-        g.fillStyle = col; g.fillRect(bx, by + box - 3, box, 3);
-        const ic = this.kitIcon(r0.slot, r0.id), sc = 0.85 + 0.15 * pop;
-        g.save(); g.globalAlpha = pop; g.drawImage(ic, bx + box / 2 - box * sc / 2, by + box / 2 - box * sc / 2, box * sc, box * sc); g.restore();
-        if (r0.r >= 3 && ts < 1.1) { g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, bx + box / 2, by + box / 2, box, `rgba(${hexRGB(col)},`, (1.1 - ts) * 0.6); g.restore(); }
-      } else {
-        // a little stack of scrap bits for crafting materials
-        g.save(); g.globalAlpha = pop; g.translate(bx + box / 2, by + box / 2);
-        for (let k = 0; k < 3; k++) { g.save(); g.rotate(-0.5 + k * 0.45); g.fillStyle = ['#7d848c', '#a7794f', '#5f6870'][k]; g.fillRect(-9 + k * 3, -5 + k * 2, 14, 7); g.strokeStyle = '#0b0d10'; g.lineWidth = 1.5; g.strokeRect(-9 + k * 3, -5 + k * 2, 14, 7); g.restore(); }
-        g.restore();
-      }
-      const tx = bx + box + 12;
-      g.save(); g.globalAlpha = pop; g.textAlign = 'left';
-      if (r0.kind === 'pick') {
-        g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.5)'; g.fillText(r0.sub || 'PICKUP', tx, y + RH / 2 - 11);
-        g.font = '800 16px Pop'; g.fillStyle = '#f4ead6'; g.fillText(r0.name, tx, y + RH / 2 + 7);
-        g.textAlign = 'right'; g.font = '800 14px Pop'; g.fillStyle = '#ffc83d'; g.fillText(r0.val, x1 - 12, y + RH / 2);
-      } else if (r0.kind === 'kit') {
-        g.font = '700 11px PopT'; g.fillStyle = col; g.fillText(RNAME[r0.r] || 'COMMON', tx, y + RH / 2 - 11);
-        g.font = '800 16px Pop'; g.fillStyle = '#f4ead6'; g.fillText(r0.name, tx, y + RH / 2 + 7);
-        const tag = r0.tag; g.font = '800 11px PopT'; const tw = g.measureText(tag).width + 12;
-        g.fillStyle = tag === 'NEW' ? '#ffc83d' : 'rgba(244,234,214,0.14)'; g.fillRect(x1 - 10 - tw, y + 8, tw, 17);
-        g.fillStyle = tag === 'NEW' ? '#11141a' : 'rgba(244,234,214,0.8)'; g.textAlign = 'center'; g.fillText(tag, x1 - 10 - tw / 2, y + 17);
-      } else {
-        g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.5)'; g.fillText('MATERIAL', tx, y + RH / 2 - 11);
-        g.font = '800 16px Pop'; g.fillStyle = '#f4ead6'; g.fillText(`${r0.name}  ×${r0.qty}`, tx, y + RH / 2 + 7);
-        g.textAlign = 'right'; g.font = '800 14px Pop'; g.fillStyle = '#ffc83d'; g.fillText(`+${r0.val}`, x1 - 12, y + RH / 2);
-      }
+      const r0 = L.rows[i], y = y0 + HH + 3 + i * (RH + 3), ts = tin - 0.12 - i * 0.12;
+      const pop = Math.max(0, Math.min(1, ts / 0.16)); if (pop <= 0) continue;
+      const col = r0.kind === 'kit' ? RCOL[r0.r] || RCOL[0] : r0.kind === 'note' ? '#9aa0b8' : r0.kind === 'pick' ? '#ffc83d' : '#8d939c';
+      const dx = (1 - ease(pop)) * 30;
+      g.save(); g.translate(dx, 0); g.globalAlpha *= pop;
+      g.fillStyle = 'rgba(14,17,22,0.9)'; g.fillRect(x0, y, PW, RH);
+      if (r0.kind === 'kit') { const gr = g.createLinearGradient(x0, 0, x0 + PW, 0); gr.addColorStop(0, `rgba(${hexRGB(col)},0.5)`); gr.addColorStop(1, `rgba(${hexRGB(col)},0.08)`); g.fillStyle = gr; g.fillRect(x0, y, PW, RH); }
+      g.fillStyle = col; g.fillRect(x0, y, 3, RH);
+      const box = RH - 6, bx = x0 + 7, by = y + 3;
+      g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(bx, by, box, box);
+      if (r0.kind === 'kit' || (r0.kind === 'pick' && r0.slot)) { const ic = this.kitIcon(r0.slot, r0.id); g.drawImage(ic, bx, by, box, box); if (r0.kind === 'kit') { g.fillStyle = col; g.fillRect(bx, by + box - 2, box, 2); } }
+      else if (r0.key) this.keyIcon(g, bx + box / 2, by + box / 2, 1.05);
+      else if (r0.kind === 'note') { g.strokeStyle = '#9aa0b8'; g.lineWidth = 2.2; g.beginPath(); g.arc(bx + box / 2, by + box / 2, box * 0.3, 0, 7); g.moveTo(bx + box * 0.3, by + box * 0.7); g.lineTo(bx + box * 0.7, by + box * 0.3); g.stroke(); }
+      else if (r0.kind === 'pick') { g.fillStyle = '#e2453c'; g.fillRect(bx + box / 2 - 6, by + box / 2 - 7, 12, 14); g.fillStyle = '#fff'; g.fillRect(bx + box / 2 - 1.5, by + box / 2 - 4, 3, 8); g.fillRect(bx + box / 2 - 4, by + box / 2 - 1.5, 8, 3); }
+      else { g.save(); g.translate(bx + box / 2, by + box / 2); for (let k = 0; k < 3; k++) { g.save(); g.rotate(-0.5 + k * 0.45); g.fillStyle = ['#7d848c', '#a7794f', '#5f6870'][k]; g.fillRect(-7 + k * 2, -4 + k * 1.5, 11, 6); g.restore(); } g.restore(); }
+      const tx = bx + box + 8;
+      g.textAlign = 'left';
+      const sub = r0.kind === 'kit' ? RNAME[r0.r] || 'Common' : r0.kind === 'note' ? (r0.sub || '') : r0.kind === 'pick' ? (r0.sub || 'Pickup') : 'Material';
+      g.font = '700 9.5px PopT'; g.fillStyle = r0.kind === 'kit' ? col : 'rgba(244,234,214,0.5)'; g.fillText(String(sub).charAt(0).toUpperCase() + String(sub).slice(1).toLowerCase(), tx, y + RH / 2 - 8);
+      g.font = '800 13.5px Pop'; g.fillStyle = '#f4ead6';
+      const nm = r0.kind === 'mat' ? `${r0.name} ×${r0.qty}` : r0.name; let nmx = nm; while (g.measureText(nmx).width > PW - (tx - x0) - 52 && nmx.length > 4) nmx = nmx.slice(0, -2); if (nmx !== nm) nmx += '…';
+      g.fillText(nmx, tx, y + RH / 2 + 6);
+      g.textAlign = 'right';
+      if (r0.kind === 'kit') { const tag = r0.tag; g.font = '800 9.5px PopT'; const tw = g.measureText(tag).width + 10; g.fillStyle = tag === 'NEW' ? '#ffc83d' : 'rgba(244,234,214,0.14)'; g.fillRect(x0 + PW - 8 - tw, y + 6, tw, 14); g.fillStyle = tag === 'NEW' ? '#11141a' : 'rgba(244,234,214,0.8)'; g.textAlign = 'center'; g.fillText(tag, x0 + PW - 8 - tw / 2, y + 13.5); }
+      else if (r0.val) { g.font = '800 12.5px Pop'; g.fillStyle = '#ffc83d'; g.fillText(r0.kind === 'mat' ? `+${r0.val}` : r0.val, x0 + PW - 9, y + RH / 2 + 1); }
       g.restore();
     }
     g.restore();
@@ -2799,7 +2809,7 @@ export class Renderer {
     const full = this.t < H.frUntil, hSmall = 128;
     H.frH += ((full ? hFull : hSmall) - H.frH) * 0.18; if (Math.abs(H.frH - (full ? hFull : hSmall)) < 0.5) H.frH = full ? hFull : hSmall;
     const h = Math.round(H.frH);
-    this.card(g, x0, 12, w, h, '#c79bff');
+    this.card(g, x0, 12, w, h, '#c79bff'); this._objBox = { x: x0, y: 12, w, h };
     g.font = 'italic 16px Pop'; g.fillStyle = '#c79bff'; g.fillText('FREE ROAM', x0 + 18, 35);
     g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.textAlign = 'right'; g.fillText(`LEVEL ${L}`, x0 + w - 14, 34); g.textAlign = 'left';
     const bx = x0 + 18, by = 46, bw = w - 36;
@@ -2872,7 +2882,7 @@ export class Renderer {
     }
     this._objA = (this._objA == null ? 1 : this._objA) + ((behind ? 0.3 : 1) - (this._objA == null ? 1 : this._objA)) * 0.15;
     g.save(); g.globalAlpha = this._objA;
-    this.card(g, x0, 12, w, h, acc);
+    this.card(g, x0, 12, w, h, acc); this._objBox = { x: x0, y: 12, w, h };
     g.font = 'italic 15px Pop'; g.fillStyle = acc;
     g.fillText(m.isDiboy ? 'HUNT' : R.exitOpen ? 'EXTRACT NOW' : 'TO EXTRACT', x0 + 16, 33);
     if (!m.isDiboy && !R.exitOpen) {

@@ -65,6 +65,18 @@ export const CAMP_ROLES = ['scavenger', 'scout', 'medic', 'tinkerer'];
 export const ROLE_NAME = { scavenger: 'Scavenger', scout: 'Scout', medic: 'Medic', tinkerer: 'Tinkerer' };
 export const campRole = (i) => CAMP_ROLES[i % CAMP_ROLES.length];
 // value: 1 for each person rescued, 2 for each trader, 3 each for Stan and Chloe
+// v2.34: Chloe waits to be found in Chapter 3 every time, like Stan in Chapter 2. Set false to have her start with you there once she has joined
+export const FRIEND_FIND_FIRST = true;
+// v2.34: how long the loot pop-up stays (it slides in from the right and out again)
+export const lootLife = (L) => (L.instant ? 2.7 : 2.8) + L.rows.length * 0.45;
+// v2.34: drone backup. Calls take longer once the Enforcer is out, wait longer between calls, and bring baby drones
+export const BACKUP = { slow: 0.55, cool: 30, calls: 2 };
+// a baby has 0.75 of a drone's health, rounded so it really is fewer hits wherever it can be (2 -> 1, 5 -> 4, 6 -> 4, 10 -> 7)
+export function babyHp(hp) { return Math.max(1, Math.ceil(hp * 0.75 - 0.5)); }
+// v2.34: Stan's slingshot and Chloe's dart blower: slow enough that they help without clearing the sky for you
+// v2.34: a shot only goes when nothing solid is in the way (the same test a flying shot uses)
+export function shotClear(w, x1, y1, x2, y2) { const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 8); for (let i = 1; i < n; i++) { const x = x1 + (x2 - x1) * i / n, y = y1 + (y2 - y1) * i / n; if (w.solidAt(Math.floor(x / TILE), Math.floor(y / TILE))) return false; } return true; }
+export const FRIEND_GUN = { range: 11 * 32, dmg: 1, stan: { cd: 3.2, spd: 700, spread: 0.08, gun: 'sling' }, chloe: { cd: 2.6, spd: 760, spread: 0.07, gun: 'dart' } };
 export function campValue(sv) { return (sv.prisoners || []).length + 2 * (sv.dealers || []).length + 3 * (sv.friends || []).length; }
 export const CAMP_LEVELS = [
   { v: 0, text: 'People you rescue live here' },
@@ -454,7 +466,10 @@ export class Game {
     // and Stan comes along to help in every raid after that
     R.friend = null; R.stan = null;
     const fr = this.sv.friends || [];
-    const who = ch.n === 2 && !fr.includes('stan') && !this.sv.stanHate ? 'stan' : ch.n === 3 && !fr.includes('chloe') ? 'chloe' : null;
+    // v2.34: in their own chapter they are never with you from the start: you find them first, every time you play it.
+    // If one walked off after the talk, that was final: their spot shows they are gone instead (FRIEND_FIND_FIRST to undo for Chloe)
+    const hate = (k) => (k === 'stan' ? this.sv.stanHate : this.sv.chloeHate) && !fr.includes(k);
+    const who = ch.n === 2 && !ch.free ? 'stan' : ch.n === 3 && !ch.free && (FRIEND_FIND_FIRST || !fr.includes('chloe')) ? 'chloe' : null;
     if (who && R._spots && R._spots.length) {
       const frng = mulberry32((cfg.seed ^ 0x1b873593 ^ (who === 'stan' ? 7 : 13)) >>> 0);
       const near = (q, px, py, r) => Math.abs(px - (q.gx + 0.5) * TILE) < r * TILE && Math.abs(py - q.gy * TILE) < 2.5 * TILE;
@@ -468,7 +483,7 @@ export class Game {
       const away = R._spots.filter((q) => !(R.dealer && near(q, R.dealer.x, R.dealer.y, 5)) && !(R.packer && near(q, R.packer.x, R.packer.y, 5)));
       const pool = inBase.length ? inBase : ok.length ? ok : away.length ? away : R._spots; // v2.24: she is always somewhere to find (v2.26: never right by a trader)
       const q = pool[Math.floor(frng() * pool.length) % Math.max(1, pool.length)];
-      if (q) R.friend = { who, x: (q.gx + 0.5) * TILE, y: q.gy * TILE, found: false };
+      if (q) R.friend = { who, x: (q.gx + 0.5) * TILE, y: q.gy * TILE, found: false, again: fr.includes(who), gone: hate(who) ? 1 : 0 };
     }
     // v2.12: one trinket hidden in each raid until you have them all; found ones go on the shelf in your HQ
     R.trinket = null;
@@ -823,7 +838,7 @@ export class Game {
       case 'rattle': (this.rattles = this.rattles || []).push({ x: e.x, y: e.y, t: e.t || 7 }); break;
       case 'calling': { const d = this.enemies && this.enemies.drones[e.id]; if (d) { d.call = 0.001; d.callAt = this.time; } sfx('radio', this.hearing(e.x, e.y)); break; }
       case 'callcut': { const d = this.enemies && this.enemies.drones[e.id]; if (d) { d.call = 0; d.cutAt = this.time; } if (!m.isDiboy && this.hearing(e.x, e.y) > 0.3) sfx('gradeOk'); break; }
-      case 'bdrone': { const E2 = this.enemies; if (!E2 || E2.drones.length !== e.id) break; E2.drones.push({ id: e.id, kind: 'wasp', extra: 1, hx: e.hx, hy: e.hy, x: e.x, y: e.y, rx: e.x, ry: e.y, by: e.hy, hp: e.hp, mhp: e.hp, dead: 0, alert: 0, fireT: 1.5, ph: e.id * 1.7, f: Math.sign(e.hx - e.x) || 1, target: null, bombT: 3 }); sfx('whirr', Math.max(0.25, this.hearing(e.x, e.y))); break; }
+      case 'bdrone': { const E2 = this.enemies; if (!E2 || E2.drones.length !== e.id) break; E2.drones.push({ id: e.id, kind: e.baby ? 'baby' : 'wasp', baby: e.baby ? 1 : 0, extra: 1, hx: e.hx, hy: e.hy, x: e.x, y: e.y, rx: e.x, ry: e.y, by: e.hy, hp: e.hp, mhp: e.hp, dead: 0, alert: 0, fireT: 1.5, ph: e.id * 1.7, f: Math.sign(e.hx - e.x) || 1, target: null, bombT: 3 }); sfx('whirr', Math.max(0.25, this.hearing(e.x, e.y))); break; }
       case 'reinf': if (e.n) { sfx('alarm', this.hearing(e.x, e.y)); } else if (this.enemies && this.enemies.enf) this.voice(['That drone gave us away!', 'The drone told them where we are!']); break;
       case 'smoke': (this.smokes = this.smokes || []).push({ x: e.x, y: e.y, t: 0, life: 4.6 * Math.min(2.4, e.pw || 1), sz: Math.sqrt(e.pw || 1), seed: Math.random() * 9 }); sfx('smoke', this.hearing(e.x, e.y)); break;
       case 'flash': this.addFx('SNAP!', e.x, e.y - 30, '#fff3c4', 0.8); sfx('flash', this.hearing(e.x, e.y)); if (dist(e.x, e.y, m.body.x + 10, m.body.y + 22) < 360) this.flashT = 0.35; this.burst(e.x, e.y, '#fff8e0', 14); break;
@@ -835,9 +850,9 @@ export class Game {
         const c = R && R.camps && R.camps[e.id]; if (!c) break;
         if (e.key) {
           c.keyAt = null; c.hasKey = true; sfx('pickup', this.hearing(e.x || c.x, e.y || c.y));
-          if (e.pid === m.pid) { this.lootPanel = { t: 0.85, title: 'FOUND IT', rows: [{ kind: 'pick', key: 1, name: 'Cage key', val: '', sub: 'OPENS THE CAGE' }], x: m.body.x + m.body.w / 2, y: m.body.y + m.body.h, instant: 1 }; this.toast('The cage key was on this guard!'); }
+          if (e.pid === m.pid) { this.lootPanel = { t: 0.85, title: 'FOUND IT', keyRow: 1, rows: [{ kind: 'pick', key: 1, name: 'Cage key', val: '', sub: 'OPENS THE CAGE' }], x: m.body.x + m.body.w / 2, y: m.body.y + m.body.h, instant: 1 }; this.toast('The cage key was on this guard!'); }
           else this.toast(`${(this.roster.get(e.pid) || {}).name || 'Someone'} found the cage key.`);
-        } else if (e.pid === m.pid) { m.pendSearch = null; if (!e.quiet) { sfx('deny'); this.toast('No key on this one. Another guard has it.'); } else this.toast(e.quiet === 2 ? 'The cage key has already been found.' : 'Already searched: no key on this one.'); }
+        } else if (e.pid === m.pid) { m.pendSearch = null; if (!e.quiet) { sfx('deny'); this.lootPanel = { t: 0.85, title: 'Korp guard', keyRow: 1, rows: [{ kind: 'note', name: 'No key on this one', sub: 'Another guard has it' }], x: m.body.x + m.body.w / 2, y: m.body.y + m.body.h, instant: 1 }; } else this.toast(e.quiet === 2 ? 'The cage key has already been found.' : 'Already searched: no key on this one.'); }
         break;
       }
       case 'ckeyget': { const c = R && R.camps && R.camps[e.id]; if (!c) break; c.keyAt = null; c.hasKey = true; sfx('pickup', this.hearing(e.x || c.x, e.y || c.y)); if (e.pid === m.pid) this.lootPanel = { t: 0.85, title: 'PICKED UP', rows: [{ kind: 'pick', key: 1, name: 'Cage key', val: '', sub: 'OPENS THE CAGE' }], x: m.body.x + m.body.w / 2, y: m.body.y + m.body.h, instant: 1 }; break; }
@@ -1277,7 +1292,7 @@ export class Game {
     }
     for (const d of E.drones) {
       if (d.dead) continue;
-      if (aabb(box, { x: d.x - 18, y: d.y - 14, w: 36, h: 28 })) { this.damageDrone(d, fin ? 2 : 1); d.x += f * 34; d.fl = 0.15; hitAny = true; }
+      if (aabb(box, d.baby ? { x: d.x - 12, y: d.y - 9, w: 24, h: 18 } : { x: d.x - 18, y: d.y - 14, w: 36, h: 28 })) { this.damageDrone(d, fin ? 2 : 1); d.x += f * 34; d.fl = 0.15; hitAny = true; }
     }
     for (const tu of E.turrets || []) {
       if (tu.off > 0) continue;
@@ -1421,9 +1436,9 @@ export class Game {
     if (R && !R.stanChecked && R.started !== false && this.scene === 'round') {
       R.stanChecked = 1;
       const m0 = this.me;
-      if (this.isSoloRound() && (this.sv.friends || []).includes('stan') && !m0.isDiboy && (m0.look || {}).char !== 'stan' && (R.ch.free || R.ch.n >= 2)) this.spawnStan(m0.body.x + m0.body.w / 2 - 30, m0.body.y + m0.body.h);
+      if (this.isSoloRound() && (this.sv.friends || []).includes('stan') && !m0.isDiboy && (m0.look || {}).char !== 'stan' && (R.ch.free || R.ch.n >= 3)) this.spawnStan(m0.body.x + m0.body.w / 2 - 30, m0.body.y + m0.body.h);
       // v2.13: once you have found Chloe she comes along too, and spots trouble for you
-      if (this.isSoloRound() && (this.sv.friends || []).includes('chloe') && !m0.isDiboy && (m0.look || {}).char !== 'chloe' && (R.ch.free || R.ch.n >= 4)) this.spawnStan(m0.body.x + m0.body.w / 2 - 56, m0.body.y + m0.body.h, 'chloe');
+      if (this.isSoloRound() && (this.sv.friends || []).includes('chloe') && !m0.isDiboy && (m0.look || {}).char !== 'chloe' && (R.ch.free || R.ch.n >= 4 || (R.ch.n === 3 && !FRIEND_FIND_FIRST))) this.spawnStan(m0.body.x + m0.body.w / 2 - 56, m0.body.y + m0.body.h, 'chloe');
     }
     // v2.15: if Stan walked off on you in Chapter 2, he sometimes turns up in Free Roam looking for a fight
     if (R && !R.rivalChecked && R.started !== false && this.scene === 'round') {
@@ -1440,7 +1455,7 @@ export class Game {
     if (R && R.stan) this.updateStan(dt);
     if (R && R.chloe) this.updateStan(dt, R.chloe);
     if (this.hits) { for (const h of this.hits) h.t += dt; this.hits = this.hits.filter((h) => h.t < 0.32); }
-    if (this.lootPanel) { const L = this.lootPanel; L.t += dt; if (L.t > 0.35 + L.rows.length * 0.5 + (L.instant ? 1.6 : 2.6)) this.lootPanel = null; }
+    if (this.lootPanel) { const L = this.lootPanel; L.t += dt; if (L.t > lootLife(L)) this.lootPanel = null; }
     if (this.lootFx) { for (const l of this.lootFx) l.t += dt; this.lootFx = this.lootFx.filter((l) => l.t < 1.8); }
     if (this.camSnapNext) { this.camSnapNext = false; this.snapCam(); } else this.updateCam(dt);
     if (this.scene === 'round' && R && !R.ended) this.discoverRoom();
@@ -1799,7 +1814,8 @@ export class Game {
     for (const k of R.keypads || []) if (!R.doors[k.opens].open) add({ kind: 'keypad', label: 'E: type the password' }, (k.tx + 0.5) * TILE, k.ty * TILE - 30, 60);
     for (const [ni, k] of (R.notes || []).entries()) add({ kind: 'note', id: ni, label: 'E: read the note' }, (k.tx + 0.5) * TILE, k.ty * TILE - 16, 56);
     for (const pt of this.world.portals || []) add({ kind: 'portal', id: pt.id, label: `E: go into ${pt.label}`, pen: 40 }, (pt.tx + 0.5) * TILE, pt.ty * TILE - 16, 34);
-    if (R.friend && !R.friend.found && !R.friend.talking && !m.isDiboy) add({ kind: 'friend', label: R.friend.who === 'stan' && this.isSoloRound() ? 'E: someone is hiding here. Talk to them' : 'E: someone is hiding here. Get them out', pen: 30 }, R.friend.x, R.friend.y - 22, 64);
+    if (R.friend && R.friend.gone && !m.isDiboy) add({ kind: 'fgone', label: 'E: read the note', pen: 30 }, R.friend.x, R.friend.y - 22, 64);
+    else if (R.friend && !R.friend.found && !R.friend.talking && !m.isDiboy) add({ kind: 'friend', label: R.friend.again ? `E: ${R.friend.who === 'stan' ? 'Stan' : 'Chloe'} is hiding here. Get ${R.friend.who === 'stan' ? 'him' : 'her'} out` : this.isSoloRound() ? 'E: someone is hiding here. Talk to them' : 'E: someone is hiding here. Get them out', pen: 30 }, R.friend.x, R.friend.y - 22, 64);
     if (R.packer && !R.packer.met && !m.isDiboy) add({ kind: 'packer', label: `E: pay Bram the Packer ${packCost(this.sv)} scrap for 6 stash slots`, pen: 30 }, R.packer.x, R.packer.y - 22, 64);
     if (!m.isDiboy) for (const c of R.camps || []) {
       if (c.keyAt) add({ kind: 'ckey', id: c.id, label: 'E: take the cage key', pen: -40 }, c.keyAt.x, c.keyAt.y - 10, 56);
@@ -2176,7 +2192,7 @@ export class Game {
   // (click, tap or 1 to 3), they answer, and some answers do something (open a shop, make a deal).
   startConvo(c) {
     // v2.23: reply choices never open in the middle of a fight
-    if (this.fightT > 0 && this.scene === 'round' && c.who !== 'stan') { this.caption('Not now, it is not safe to talk!', 'me'); return; }
+    if (this.fightT > 0 && this.scene === 'round' && c.who !== 'stan' && c.who !== 'chloe') { this.caption('Not now, it is not safe to talk!', 'me'); return; }
     this.endConvo(true);
     const C = this.convo = { ...c, t: 0, q: [] };
     const at = c.at();
@@ -2185,7 +2201,7 @@ export class Game {
   }
   convoOpts(opts) {
     const C = this.convo; if (!C) return;
-    this.env.ui.convoChoices && this.env.ui.convoChoices(C.name, opts.map((o) => ({ label: o.say, sub: o.sub, off: o.off })), (i) => this.convoPick(i, opts), () => this.endConvo());
+    this.env.ui.convoChoices && this.env.ui.convoChoices(C.name, opts.map((o) => ({ label: o.say, sub: o.sub, off: o.off })), (i) => this.convoPick(i, opts), () => this.endConvo(), C.notice || null);
   }
   convoPick(i, opts) {
     const C = this.convo, o = opts[i]; if (!C || !o) return;
@@ -2431,7 +2447,10 @@ export class Game {
       case 'cage': { const c = R.camps[it.id]; if (c.hasKey) this.req({ k: 'camp', id: it.id }); else { this.voice(['Locked. One of the guards has the key. I have to search them.']); sfx('deny'); } break; }
       case 'pris': this.prisonerChoice(it.id, it.p); break;
       case 'packer': this.talkPacker(); break;
-      case 'friend': if (this.R.friend && this.R.friend.who === 'stan' && this.isSoloRound()) this.talkStan(); else this.meetFriend(); break;
+      case 'friend': { const F = this.R.friend; if (F && !F.again && this.isSoloRound()) { if (F.who === 'stan') this.talkStan(); else this.talkChloe(); } else this.meetFriend(); break; }
+      case 'fgone': { const F = this.R.friend; if (!F) break; sfx('click');
+        this.grade(F.who === 'stan' ? 'STAN IS GONE' : 'CHLOE IS GONE', F.who === 'stan' ? 'His note: "Told you. Don\'t come looking." He remembers what you said' : 'Her note: "Found a better crew. Bye." She remembers what you said', 'r', { big: 1, life: 3.4 });
+        break; }
       case 'note': {
         // v2.16: the password can be split over two notes, so you have to find both
         const nn = (R.notes || []).length, nk = R.notes && R.notes[it.id], code = String(R.code);
@@ -2923,9 +2942,10 @@ export class Game {
       if (d.daze > 0) { d.daze -= dt; if (d.call > 0) this.cutCall(d); continue; }
       if (d.hitT > 0) {
         d.hitT -= dt;
-        if (d.hitT <= 0 && this.botMode() && !(d.called > 0)) {
+        // v2.34: a hurt drone only sometimes radios for backup once the Enforcer is out (by difficulty), and babies never do
+        if (d.hitT <= 0 && this.botMode() && !(d.called > 0) && !d.baby && (!R.released || Math.random() < diffOf(R.cfg).hitCall)) {
           const near = survivors.filter((q) => !q.dn && !q.es && !q.out && !q.dib).sort((a, b) => dist(a.x, a.y, d.x, d.y) - dist(b.x, b.y, d.x, d.y))[0];
-          if (near && dist(near.x, near.y, d.x, d.y) < 16 * TILE) { d.called = R.released ? 14 : 10; this.say('REQUESTING BACKUP.', d.x, d.y - 30, 'drone'); this.hostEvent({ k: 'fx', text: '', x: d.x, y: d.y, s: 'alarm' }); this.droneCalled(d, near); }
+          if (near && dist(near.x, near.y, d.x, d.y) < 16 * TILE) { d.called = R.released ? BACKUP.cool : 10; this.say('REQUESTING BACKUP.', d.x, d.y - 30, 'drone'); this.hostEvent({ k: 'fx', text: '', x: d.x, y: d.y, s: 'alarm' }); this.droneCalled(d, near); }
         }
       }
       // find someone in the spotlight (v2.18: not while its light is knocked out)
@@ -2949,10 +2969,11 @@ export class Game {
         // v2.12: remember where you were so it can chase you when you break line of sight
         d.chase = { x: tgt.x + tgt.w / 2, y: tgt.y + tgt.h / 2, t: 6 };
         // ARC-style: a drone that keeps you in its light radios the Korp for 3 seconds
-        if (this.botMode() && d.called <= 0) {
+        // v2.34: babies never call; once the Enforcer is out a call only brings backup, and that takes a lot longer
+        if (this.botMode() && d.called <= 0 && !d.baby) {
           if (!(d.call > 0)) { d.call = 0.001; this.hostEvent({ k: 'calling', id: d.id, x: d.x, y: d.y }); }
-          d.call += (d.kind === 'snitch' ? 1.5 : 0.75) * dt / Math.max(0.5, this.quietOf(tgt.pid)) * (tgt.cr ? 0.6 : 1);
-          if (d.call >= 3) { d.call = 0; d.called = R.released ? 14 : 10; this.droneCalled(d, tgt); }
+          d.call += (d.kind === 'snitch' ? 1.5 : 0.75) * (R.released ? BACKUP.slow : 1) * dt / Math.max(0.5, this.quietOf(tgt.pid)) * (tgt.cr ? 0.6 : 1);
+          if (d.call >= 3) { d.call = 0; d.called = R.released ? BACKUP.cool : 10; this.droneCalled(d, tgt); }
         }
         const sx = tgt.x + tgt.w / 2;
         d.f = Math.sign(sx - d.x) || 1;
@@ -3139,7 +3160,12 @@ export class Game {
     }
     if (en && en.st !== 'chase') { en.alertPos = spot; en.rush = 4; }
     // v2.23: backup is a drone that flies in from off screen through open air (never through walls). At most 3 a raid.
-    if ((R.reinf || 0) >= 3 || !this.backupDrone(spot)) this.hostEvent({ k: 'reinf', x: spot.x, y: spot.y, n: 0 });
+    // v2.34: backup is a few baby drones (how many by difficulty), at most BACKUP.calls times a raid and never more than babyCap at once
+    const D = diffOf(R.cfg), alive = E.drones.filter((q) => q.baby && !(q.dead > 0)).length;
+    const n = Math.min(D.babies, D.babyCap - alive);
+    let sent = 0;
+    if ((R.reinf || 0) < BACKUP.calls && n > 0) { R.reinf = (R.reinf || 0) + 1; for (let i = 0; i < n; i++) if (this.backupDrone(spot, i)) sent++; }
+    if (!sent) this.hostEvent({ k: 'reinf', x: spot.x, y: spot.y, n: 0 });
   }
   // find a flight path: breadth-first through empty tiles from the spot outwards, to the nearest tile no player can see
   backupPath(spot) {
@@ -3170,14 +3196,15 @@ export class Game {
     while (k !== -1) { const x = Math.floor(k / 8192) - 4096, y = (k % 8192) - 4096; pts.push({ x: (x + 0.5) * T, y: (y + 0.5) * T }); k = par.get(k); }
     return pts; // from the far end to the spot
   }
-  backupDrone(spot) {
-    const R = this.R, E = this.enemies, pts = this.backupPath(spot);
-    if (!pts || pts.length < 4) return false;
-    R.reinf = (R.reinf || 0) + 1;
-    const hp = droneHp(R.ch, R.cfg.tier ?? 4, R.cfg), end = pts[pts.length - 1];
-    this.hostEvent({ k: 'bdrone', id: E.drones.length, x: Math.round(pts[0].x), y: Math.round(pts[0].y), hx: Math.round(end.x), hy: Math.round(end.y), hp });
+  backupDrone(spot, i = 0) {
+    const R = this.R, E = this.enemies, pts0 = this.backupPath(spot);
+    if (!pts0 || pts0.length < 4) return false;
+    // each baby comes in a little apart from the others, on the same path through open air
+    const off = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 22, pts = pts0.map((q, k) => ({ x: q.x + (k < pts0.length - 2 ? off * 0.4 : 0), y: q.y - Math.abs(off) * 0.3 }));
+    const hp = babyHp(droneHp(R.ch, R.cfg.tier ?? 4, R.cfg)), end = pts[pts.length - 1];
+    this.hostEvent({ k: 'bdrone', id: E.drones.length, x: Math.round(pts[0].x), y: Math.round(pts[0].y), hx: Math.round(end.x + off), hy: Math.round(end.y), hp, baby: 1 });
     const d = E.drones[E.drones.length - 1];
-    if (d) { d.arrive = { pts, i: 1, t: 0 }; d.chase = { x: spot.x, y: spot.y, t: 8 }; }
+    if (d) { d.arrive = { pts, i: 1, t: i * 0.35 }; d.chase = { x: spot.x + off, y: spot.y, t: 8 }; }
     return true;
   }
 
@@ -3614,14 +3641,15 @@ export class Game {
         // v2.16: stray Korp bullets can hit the people following you too
         if (!p.dead && p.k === 'bullet' && this.R && this.R.camps) for (const c of this.R.camps) { for (const q of c.pris) { if (!q.freed || q.dead || q.hid || q.tied != null || (q.safe || 0) > 0 || this.time - (q.hitAt ?? -9) < 1.5) continue; if (Math.abs(p.x - q.x) < 11 && p.y > q.y - 44 && p.y < q.y) { p.dead = true; this.hostEvent({ k: 'phurt', c: c.id, pk: q.k }); break; } } if (p.dead) break; }
       } else {
-        // player shots hit enemies
+        // player shots hit enemies (v2.34: Stan's and Chloe's sidearm shots only ever hit drones)
         const en = E.enf;
+        if (p.fr) { for (const d of E.drones) if (!d.dead && Math.abs(p.x - d.x) < droneBox(d).w && Math.abs(p.y - d.y) < droneBox(d).h) { this.damageDrone(d, FRIEND_GUN.dmg); p.dead = true; break; } continue; }
         if (en && p.x > en.x && p.x < en.x + en.w && p.y > en.y && p.y < en.y + en.h) {
           if (p.k === 'grenade' || p.k === 'bomb' || p.k === 'smoke' || p.k === 'flash') { this.explode(p); continue; }
           if (en.immune <= 0 && en.st !== 'wait') { en.stun = p.stun ? p.stun * 1.3 : 2; en.immune = 4.5; en.st = 'stunned'; en.leap = null; this.hostEvent({ k: 'fx', text: 'OOF!', x: en.x + 14, y: en.y - 10, c: '#ee8a2c', s: 'hit' }); }
           p.dead = true; continue;
         }
-        for (const d of E.drones) if (!d.dead && Math.abs(p.x - d.x) < 20 && Math.abs(p.y - d.y) < 16) { if (p.k === 'bomb' || p.k === 'grenade' || p.k === 'smoke' || p.k === 'flash') this.explode(p); else { this.damageDrone(d, 1); p.dead = true; } break; }
+        for (const d of E.drones) if (!d.dead && Math.abs(p.x - d.x) < droneBox(d).w && Math.abs(p.y - d.y) < droneBox(d).h) { if (p.k === 'bomb' || p.k === 'grenade' || p.k === 'smoke' || p.k === 'flash') this.explode(p); else { this.damageDrone(d, 1); p.dead = true; } break; }
         if (p.dead) continue;
         for (const g of E.grunts) if (g.ko <= 0 && p.x > g.x && p.x < g.x + g.w && p.y > g.y && p.y < g.y + g.h) { if (p.k === 'smoke' || p.k === 'flash') { this.explode(p); break; } if (g.type === 'shield' && !(g.guardT > 0) && Math.sign(-p.vx) === g.f && !p.par) { p.dead = true; this.hostEvent({ k: 'fx', text: 'BLOCK', x: g.x + 11 + g.f * 14, y: p.y, c: '#9aa0b8', s: 'clink' }); break; } this.koGrunt(g); this.R.kos = (this.R.kos || 0) + 1; this.koLoot(g); if (p.pierce > 0) p.pierce--; else if (!p.par) p.dead = true; this.hostEvent({ k: 'fx', text: p.par ? 'RICOCHET!' : 'OW!', x: g.x + 11, y: g.y - 10, c: p.par ? '#5dff7a' : '#ee8a2c', s: 'hit' }); if (typeof p.o === 'string' && p.o !== 'e') this.hostEvent({ k: 'grade', pid: p.o, g: p.par ? 'rico' : 'ko' }); break; }
         // player-controlled Enforcer
@@ -3857,12 +3885,64 @@ export class Game {
       { say: 'Nice pipe. Is that a pool noodle?', act: pt(-1), reply: "It's a very hard pool noodle. Prove you're not one of them.", next: s3 },
     ];
     this.startConvo({ who: 'stan', name: 'Stan', at, line: "Don't come any closer! I've got a... a pipe. A big one.", opts: s2 });
+    this.decisionsNotice('Stan');
     if (this.convo) this.convo.onEnd = () => { if (!F.found) { F.talking = 0; F.score = 0; } };
+  }
+  // v2.34: Chloe hides in Chapter 3 and hates being treated like a little kid. Treat her as your equal and she joins.
+  // Talk down to her and she leaves for good (she remembers it, like Stan)
+  talkChloe() {
+    const R = this.R, F = R && R.friend; if (!F || F.found || F.talking || F.who !== 'chloe') return;
+    F.talking = 1; F.score = 0;
+    const at = () => ({ x: F.x, y: F.y - 58 });
+    const pt = (n) => () => { F.score += n; };
+    const fin = (n) => () => { F.score += n; if (F.score >= 2) this.meetFriend(); else this.chloeLeaves(); };
+    const yes = "Deal. And I'm keeping score of who knocks out more soldiers.", no = "Then I'll find my own way out. Don't follow me, Sarah.";
+    const s6 = [
+      { say: 'Deal. Nobody gets left behind. Not you, not anyone.', reply: () => (F.score + 1 >= 2 ? yes : no), act: fin(1) },
+      { say: 'Together. You watch my back, I watch yours.', reply: () => (F.score + 1 >= 2 ? yes : no), act: fin(1) },
+      { say: "If it gets bad, you're on your own.", reply: () => (F.score - 2 >= 2 ? "...Fine. I'm coming anyway. Somebody has to save you." : "Wow. Okay. Then I'm on my own right now. Bye, Sarah."), act: fin(-2) },
+    ];
+    const deal = "If I come with you, we do it together. No leaving me behind when it gets scary. Deal?";
+    const s5 = [
+      { say: "Then you're on lookout. Nobody spots trouble faster than you.", act: pt(1), reply: 'Ha! Finally, somebody gets it. ' + deal, next: s6 },
+      { say: "Fine. Just don't do anything silly.", act: pt(0), reply: "I never do anything silly. Mostly. " + deal, next: s6 },
+      { say: "Stay behind me and don't touch anything.", act: pt(-2), reply: 'See? That. That right there. ' + deal, next: s6 },
+    ];
+    const small = "Everyone keeps telling me to stay back because I'm small. I'm not small. I'm fast.";
+    const s4 = [
+      { say: "Hiding kept you alive. That's smart, not scared.", act: pt(1), reply: '...Huh. Nobody ever says that. ' + small, next: s5 },
+      { say: 'A bin lid? Nice.', act: pt(0), reply: 'It made a really good bonk. ' + small, next: s5 },
+      { say: 'So you ran away.', act: pt(-2), reply: 'I did NOT run. I tactically left. ' + small, next: s5 },
+    ];
+    const stuck = "I knocked out a soldier with a bin lid. Then three more showed up, so I hid. I don't hide. I hate hiding.";
+    const s3 = [
+      { say: 'You still owe me a rematch at arm wrestling.', act: pt(1), reply: 'You cheated last time! ...Okay, it really is you. ' + stuck, next: s4 },
+      { say: 'Look at me. Do I look like a soldier?', act: pt(0), reply: 'You look like you slept in a bin. Fine. ' + stuck, next: s4 },
+      { say: "Whatever. I don't have time for this.", act: pt(-1), reply: 'Rude. Okay, that is definitely you. ' + stuck, next: s4 },
+    ];
+    const s2 = [
+      { say: "Chloe, it's Sarah. I came looking for you.", act: pt(1), reply: 'Sarah? You came all this way for me? ...I mean, obviously. Prove it, though.', next: s3 },
+      { say: "Easy. I'm not with the Korp.", act: pt(0), reply: 'That is exactly what a Korp spy would say. Say something only Sarah would know.', next: s3 },
+      { say: 'Calm down, little girl.', act: pt(-2), reply: 'Little? Say that again. I dare you. ...Wait. Sarah? Prove it.', next: s3 },
+    ];
+    this.startConvo({ who: 'chloe', name: 'Chloe', at, line: "Who's there? I warn you, I hit hard. Really hard. Mostly.", opts: s2 });
+    this.decisionsNotice('Chloe');
+    if (this.convo) this.convo.onEnd = () => { if (!F.found) { F.talking = 0; F.score = 0; } };
+  }
+  chloeLeaves() {
+    const R = this.R, F = R && R.friend, sv = this.sv; if (!F) return;
+    F.found = true; F.left = 1; F.leaveT = 2.4; F.leaveDir = F.x > this.me.body.x ? 1 : -1; sv.chloeHate = true; save();
+    this.grade('CHLOE LEFT FOR GOOD', 'She remembers what you said. Replaying will not bring her back', 'r', { big: 1, life: 4.2 });
   }
   stanLeaves() {
     const R = this.R, F = R && R.friend, sv = this.sv; if (!F) return;
     F.found = true; F.left = 1; F.leaveT = 2.4; F.leaveDir = F.x > this.me.body.x ? 1 : -1; sv.stanHate = true; save();
-    this.grade('STAN WALKED OFF', 'He went his own way. Watch your back in Free Roam', 'r', { big: 1, life: 3 });
+    this.grade('STAN LEFT FOR GOOD', 'He remembers what you said. Replaying will not bring him back. Watch your back in Free Roam', 'r', { big: 1, life: 4.2 });
+  }
+  // v2.34: shown once, as a talk starts and before the first answer: what you say here is final
+  decisionsNotice(name) {
+    this.grade(`${name.toUpperCase()} WILL REMEMBER THIS`, `${name} will remember the decisions you make. If ${name === 'Stan' ? 'he' : 'she'} walks off, it is for good`, 'y', { big: 1, life: 4.4 });
+    if (this.convo) this.convo.notice = `${name} will remember the decisions you make.`;
   }
 
   meetFriend() {
@@ -3871,12 +3951,15 @@ export class Game {
     // v2.24: finding them is not enough: they join your team only if you get out of this raid together
     F.found = true; R.joinPending = F.who;
     sfx('ability'); this.burst(F.x, F.y - 24, F.who === 'stan' ? '#9a6a3a' : '#9b3fb5', 16);
-    if (F.who === 'stan') {
+    if (F.again) {
+      this.grade(F.who === 'stan' ? 'STAN FOUND' : 'CHLOE FOUND', `${F.who === 'stan' ? 'He' : 'She'} is with you again`, 'y', { big: 1, life: 2.6 });
+      this.addTalk(F.who === 'stan' ? 'Oh thank goodness. I thought you forgot about me down here.' : 'Took you long enough. I was about to come find you.', F.x, F.y - 50, F.who, 3);
+    } else if (F.who === 'stan') {
       this.grade('STAN FOUND', 'Get out of here with him and he joins your team', 'y', { big: 1, life: 3 });
       if (!F.talking) this.addTalk("Don't move! ...oh. You're not Korp. I'm coming with you.", F.x, F.y - 50, 'stan', 3.4);
     } else {
       this.grade('CHLOE FOUND', 'Get out of here with her and she joins your team', 'y', { big: 1, life: 3 });
-      this.addTalk('About time! I was running out of things to hit. Lead the way out.', F.x, F.y - 50, 'chloe', 3.4);
+      if (!F.talking) this.addTalk('About time! I was running out of things to hit. Lead the way out.', F.x, F.y - 50, 'chloe', 3.4);
     }
     if (this.isSoloRound()) this.spawnStan(F.x, F.y, F.who);
   }
@@ -4147,6 +4230,30 @@ export class Game {
       else if (T.kind === 'loot' && T.t > 1.4) { const c = T.c; if (!c.open && !this.lootBlock()) { c.open = true; this.lootCache(c); S.say = isChloe ? 'Found you something!' : 'Here, this was in there for you.'; S.sayT = 2.2; } S.task = null; }
     }
     if (foe) { b.facing = Math.sign(foe.x + 11 - sx) || 1; if (Math.abs(foe.x + 11 - sx) < 46 && S.swingCd <= 0) { S.swingCd = isChloe ? 1.2 : 0.9; S.swingT = 0.22; sfx('swing', 0.6); this.hostMelee(m.pid, { x: b.x, y: b.y, w: b.w, h: b.h }, { f: b.facing, dir: 'side', noEnf: 1 }); } }
+    // v2.34: a sidearm for drones they can't reach. Only once a drone has spotted you or is attacking, never while you hide or
+    // crouch (so they never give you away), only with a clear line, and their shots only ever hit drones
+    S.gunCd = Math.max(0, (S.gunCd || 0) - dt); S.aimT = Math.max(0, (S.aimT || 0) - dt); S.shootT = Math.max(0, (S.shootT || 0) - dt);
+    if (E && !sneaky && !m.downed && !S.task && !(S.reviveT > 0)) {
+      const hx = sx, hy = sy - 30; let tgt = null, bd = 1e9;
+      for (const d of E.drones) {
+        if (d.dead > 0 || !(d.alert > 0)) continue;
+        const dx = d.x - hx, dy = d.y - hy, dd = Math.hypot(dx, dy);
+        if (Math.abs(dx) < 70 && Math.abs(dy) < 1.4 * TILE) continue; // close enough to hit with their own weapon
+        if (dd > FRIEND_GUN.range || !shotClear(w, hx, hy, d.x, d.y)) continue;
+        if (dd < bd) { bd = dd; tgt = d; }
+      }
+      if (tgt && !foe) {
+        S.aimT = 0.6; S.aimUp = tgt.y < hy - 2 * TILE; b.facing = Math.sign(tgt.x - hx) || b.facing;
+        if (S.gunCd <= 0 && b.onGround) {
+          const G = FRIEND_GUN[isChloe ? 'chloe' : 'stan'], lead = bd / G.spd, ax = tgt.x + (tgt.vx || 0) * lead * 0.5, ay = tgt.y - 4;
+          const a = Math.atan2(ay - hy, ax - hx) + (Math.random() - 0.5) * G.spread;
+          S.gunCd = G.cd; S.shootT = 0.24;
+          this.enemies.proj.push({ id: projId++, k: 'cork', fr: 1, x: hx + Math.cos(a) * 14, y: hy + Math.sin(a) * 14, vx: Math.cos(a) * G.spd, vy: Math.sin(a) * G.spd, o: m.pid, t: 0, pierce: 0, stun: 0 });
+          sfx('pop', 0.5); this.addFx('POP!', hx + b.facing * 20, hy - 8, isChloe ? '#c79bff' : '#ee8a2c');
+          if (!(S.sayT > 0) && Math.random() < 0.3) { S.say = isChloe ? 'Out of the sky, you!' : 'Taking the shot!'; S.sayT = 1.4; }
+        }
+      }
+    }
     // scrap he walks over goes in your pocket
     for (const sc of R.scraps) if (!sc.got && Math.abs(sc.x - (b.x + b.w / 2)) < 22 && Math.abs(sc.y - (b.y + b.h / 2)) < 32) { sc.got = true; m.scrapsRound += 1; this.sv.scraps += 1; m.bits = Math.min(5, (m.bits || 0) + 1); sfx('scrap', 0.6); this.burst(sc.x, sc.y, '#e8c227', 3); }
     // now and then he points out a container you have not searched
@@ -4304,8 +4411,8 @@ export class Game {
     }
     if (c.rare) this.voice([`A ${BOX_NAMES[boxKind(c)]}! Lucky.`, `Oh, a ${BOX_NAMES[boxKind(c)]}. Nice.`]);
     // v2.33: the cage key and his pockets show together when both come from one search
-    const kp = this.lootPanel && this.lootPanel.title === 'FOUND IT' && this.lootPanel.t < 1.5 ? this.lootPanel.rows[0] : null; if (kp) rows.unshift(kp);
-    this.lootPanel = { t: 0, title: kp ? 'FOUND IT' : corp ? 'KORP CACHE' : BOX_NAMES[boxKind(c)], rows, x: c.x, y: c.y, bag: `BAG ${(R.newLoot || []).length}/${bagSize(sv.look)}` };
+    const kp = this.lootPanel && this.lootPanel.keyRow && this.lootPanel.t < 1.5 ? this.lootPanel.rows[0] : null; if (kp) rows.unshift(kp);
+    this.lootPanel = { t: 0, title: kp && kp.key ? 'FOUND IT' : corp ? 'KORP CACHE' : BOX_NAMES[boxKind(c)], rows, x: c.x, y: c.y, bag: `BAG ${(R.newLoot || []).length}/${bagSize(sv.look)}` };
     if (Math.abs(this.me.body.x + this.me.body.w / 2 - c.x) < 90) { this.me.rummageT = 0.35 + rows.length * 0.5; this.me.body.facing = Math.sign(c.x - (this.me.body.x + this.me.body.w / 2)) || this.me.body.facing; }
     (this.lootFx = this.lootFx || []).push({ x: c.x, y: c.y - 20, t: 0, col: first ? first[2] : '#ffc83d', r: roll ? roll.r : 0 });
     this.addXP(corp ? 30 : 15); save();
@@ -4675,9 +4782,14 @@ export const TWO_HIDE = new Set(['dumpster', 'shed']);
 // under the drone, straight down when calm, swung onto you when alerted, and cut off by anything solid.
 export const BEAM = { calm: { half: 0.44, len: 330 }, alert: { half: 0.32, len: 380 } };
 export const BEAM_SWING = 0.7;
-export function droneLamp(d, drawn = false) { return { x: (drawn ? d.rx ?? d.x : d.x), y: (drawn ? d.ry ?? d.y : d.y) + 12 }; }
+export function droneLamp(d, drawn = false) { return { x: (drawn ? d.rx ?? d.x : d.x), y: (drawn ? d.ry ?? d.y : d.y) + (d.baby ? 7 : 12) }; }
+// v2.34: a baby drone's light is smaller, like the drone
+const BABY_BEAM = { calm: { half: BEAM.calm.half * 0.85, len: BEAM.calm.len * 0.62 }, alert: { half: BEAM.alert.half * 0.85, len: BEAM.alert.len * 0.62 } };
+export function beamOf(d) { const S = d.baby ? BABY_BEAM : BEAM; return d.alert > 0 ? S.alert : S.calm; }
+// v2.34: hit area of a drone (baby drones are smaller)
+export const droneBox = (d) => (d.baby ? { w: 13, h: 10 } : { w: 20, h: 16 });
 export function inBeam(w, d, x, y, wk = 1) {
-  const L = droneLamp(d), B = d.alert > 0 ? BEAM.alert : BEAM.calm, ang = d.alert > 0 ? d.ba || 0 : 0;
+  const L = droneLamp(d), B = beamOf(d), ang = d.alert > 0 ? d.ba || 0 : 0;
   const vx = x - L.x, vy = y - L.y; if (vy <= 4) return false;
   if (Math.hypot(vx, vy) > B.len) return false;
   let a = Math.atan2(vx, vy) - ang; if (Math.abs(a) > B.half * wk) return false;

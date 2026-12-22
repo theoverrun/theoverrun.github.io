@@ -10,7 +10,7 @@ const PEER_OPTS = { debug: 0, config: { iceServers: [{ urls: ['stun:stun.cloudfl
 // If the Worker can't be reached or says no, the game carries on with direct links only.
 const TURN_URL = 'https://hoop-turn.themorningfallcorp.workers.dev/';
 const TURN_PICK = [/^turn:.*:3478\?transport=udp$/, /^turn:.*:80\?transport=tcp$/, /^turns:.*:443\?transport=tcp$/];
-let turnAt = 0, turnLoading = null;
+let turnAt = 0, turnLoading = null, TURN_ONLY = null;
 export function loadRelay() {
   // only on the real site, so tests and local copies never call out
   if (typeof fetch !== 'function' || typeof location === 'undefined' || location.hostname !== 'theoverrun.github.io' || (typeof window !== 'undefined' && window.__netTest)) return Promise.resolve(false);
@@ -24,11 +24,15 @@ export function loadRelay() {
       return { ...q, urls: pick.length ? pick : u.slice(0, 3) };
     }).filter((q) => q.urls.length);
     if (!clean.length) return false;
-    PEER_OPTS.config.iceServers = [PEER_OPTS.config.iceServers[0], ...clean]; turnAt = Date.now(); return true;
+    PEER_OPTS.config.iceServers = [PEER_OPTS.config.iceServers[0], ...clean]; TURN_ONLY = clean; turnAt = Date.now(); return true;
   }).catch(() => false).finally(() => { clearTimeout(to); turnLoading = null; });
   return turnLoading;
 }
 export function relayReady() { return !!turnAt; }
+// v2.34: public games (Quick Play, and later the online Free Roam) only ever connect through the relay, so a stranger's
+// browser never learns your internet address: with this policy the browser only offers the relay's address, never its own.
+export function relayOnlyOpts() { return TURN_ONLY && TURN_ONLY.length ? { debug: 0, config: { iceServers: TURN_ONLY, iceTransportPolicy: 'relay' } } : null; }
+export function _setRelayForTest(list) { TURN_ONLY = list; turnAt = list ? Date.now() : 0; }
 
 class Base {
   constructor() { this.handlers = {}; this.isHost = true; this.myId = 'local'; this.online = false; this.code = ''; }
@@ -48,23 +52,25 @@ export class SoloNet extends Base {
 function getPeerClass() { return typeof window !== 'undefined' ? window.Peer : null; }
 
 export class PeerNet extends Base {
-  constructor() { super(); this.peer = null; this.conns = new Map(); this.hostConn = null; this.online = true; this.closed = false; }
+  constructor(o = {}) { super(); this.peer = null; this.conns = new Map(); this.hostConn = null; this.online = true; this.closed = false; this.relayOnly = !!o.relayOnly; }
 
   _newPeer(id) {
     const Peer = getPeerClass();
     if (!Peer) throw new Error('nopeer');
-    return id ? new Peer(id, PEER_OPTS) : new Peer(PEER_OPTS);
+    let opts = PEER_OPTS;
+    if (this.relayOnly) { opts = relayOnlyOpts(); if (!opts) throw 'norelay'; }
+    return id ? new Peer(id, opts) : new Peer(opts);
   }
 
   // Become a host with this id. Resolves true, or rejects with an error type.
   host(roomId) {
-    return loadRelay().then(() => this._host(roomId));
+    return loadRelay().then((ok) => { if (this.relayOnly && !relayOnlyOpts()) throw 'norelay'; return this._host(roomId); });
   }
 
   _host(roomId) {
     return new Promise((resolve, reject) => {
       let peer;
-      try { peer = this._newPeer(NET_PREFIX + roomId); } catch (e) { reject('nopeer'); return; }
+      try { peer = this._newPeer(NET_PREFIX + roomId); } catch (e) { reject(e === 'norelay' ? 'norelay' : 'nopeer'); return; }
       const t = setTimeout(() => { reject('timeout'); try { peer.destroy(); } catch (e) {} }, 10000);
       peer.on('open', (id) => {
         clearTimeout(t);
@@ -97,14 +103,14 @@ export class PeerNet extends Base {
 
   _clientPeer() {
     if (this.peer && !this.peer.destroyed && this.peer.open) return Promise.resolve(this.peer);
-    return loadRelay().then(() => this._clientPeer2());
+    return loadRelay().then(() => { if (this.relayOnly && !relayOnlyOpts()) throw 'norelay'; return this._clientPeer2(); });
   }
 
   _clientPeer2() {
     return new Promise((resolve, reject) => {
       if (this.peer && !this.peer.destroyed && this.peer.open) { resolve(this.peer); return; }
       let peer;
-      try { peer = this._newPeer(); } catch (e) { reject('nopeer'); return; }
+      try { peer = this._newPeer(); } catch (e) { reject(e === 'norelay' ? 'norelay' : 'nopeer'); return; }
       const t = setTimeout(() => { reject('timeout'); try { peer.destroy(); } catch (e) {} }, 10000);
       peer.on('open', (id) => { clearTimeout(t); this.peer = peer; this.myId = id; resolve(peer); });
       peer.on('error', (err) => {
@@ -160,8 +166,10 @@ export class PeerNet extends Base {
 // Quick Play: join the first public lobby that has room, or open a new one.
 export async function quickPlay(onStatus = () => {}) {
   const slots = 12;
+  // v2.34: strangers only meet through the relay. If it can't be reached, Quick Play doesn't start (no direct links)
+  await loadRelay(); if (!relayOnlyOpts()) throw 'norelay';
   for (let i = 1; i <= slots; i++) {
-    const net = new PeerNet();
+    const net = new PeerNet({ relayOnly: true });
     onStatus(`Looking for a lobby (${i}/${slots})...`);
     try {
       await net.join('qp-' + i, 6000);
@@ -174,11 +182,11 @@ export async function quickPlay(onStatus = () => {}) {
       continue;
     } catch (e) {
       net.close();
-      if (e === 'nopeer') throw e;
+      if (e === 'nopeer' || e === 'norelay') throw e;
       if (e !== 'unavailable') { if (e === 'timeout' && i === 1) { /* signalling slow: keep trying */ } }
     }
     // nobody hosts this slot: try to claim it
-    const hostNet = new PeerNet();
+    const hostNet = new PeerNet({ relayOnly: true });
     try {
       onStatus('Opening a new lobby...');
       await hostNet.host('qp-' + i);
@@ -186,7 +194,7 @@ export async function quickPlay(onStatus = () => {}) {
       return hostNet;
     } catch (e) {
       hostNet.close();
-      if (e === 'nopeer') throw e;
+      if (e === 'nopeer' || e === 'norelay') throw e;
       // id taken (someone else just made it) or error: try the next slot
     }
   }

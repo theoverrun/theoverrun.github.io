@@ -1307,6 +1307,7 @@ html, body, #ui { font-synthesis: none; }
 #ui > .convo { position: absolute !important; left: 14px !important; right: auto !important; top: auto !important; bottom: 14px !important; transform: none !important; width: 300px !important; max-width: 300px !important; height: auto !important; max-height: 300px; overflow: auto; margin: 0 !important; display: grid; gap: 5px; padding: 8px 10px 10px; box-sizing: border-box; }
 #ui > .convo .cvhead b { font: 700 13px 'PopT'; color: var(--sys-acc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
 #ui > .convo .cvhead span { font: 500 10.5px 'PopT'; }
+#ui > .convo .cvnote, .cvnote { font: 600 11px 'PopT'; color: #ffc83d; margin: 2px 0 4px; }
 #ui > .convo .cvopt { padding: 5px 8px; gap: 8px; min-height: 0; }
 #ui > .convo .cvn { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 3px; background: var(--sys-acc); color: #12091f; font: 700 12px/1 'PopT'; }
 #ui > .convo .cvopt.off .cvn { background: var(--sys-line2); color: var(--sys-txt); }

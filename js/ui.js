@@ -1180,10 +1180,12 @@ export class UI {
   }
 
   // v2.14: what you say back in a conversation: a row of choices under the play area (click, tap or press 1 to 3)
-  convoChoices(name, opts, onPick, onClose) {
+  convoChoices(name, opts, onPick, onClose, notice) {
     this.closeConvo();
     const bar = this._convo = el('div', { class: 'convo' });
     bar.appendChild(el('div', { class: 'cvhead' }, [el('b', { text: name || '' }), el('span', { text: 'Pick what to say' })]));
+    // v2.34: a talk whose answers are final says so on every choice
+    if (notice) bar.appendChild(el('div', { class: 'cvnote', text: notice }));
     const pick = (i) => { const o = opts[i]; if (!o) return; if (o.off) { sfx('deny'); return; } sfx('click'); this.closeConvo(); onPick(i); };
     opts.forEach((o, i) => bar.appendChild(el('button', { class: 'cvopt' + (o.off ? ' off' : ''), type: 'button', onclick: (e) => { e.preventDefault(); pick(i); } }, [
       el('span', { class: 'cvn', text: String(i + 1) }), el('span', { class: 'cvb' }, [el('b', { text: o.label }), o.sub ? el('small', { text: o.sub }) : null]),

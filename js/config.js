@@ -1,9 +1,26 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.33.0';
-export const VERSION_LABEL = 'v2.33';
+export const VERSION = '2.34.0';
+export const VERSION_LABEL = 'v2.34';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.34.0', date: '2026-12-22', title: 'Kitted Out',
+    summary: 'Every weapon, sidearm, gadget and armour piece has its own painted look, Stan and Chloe join when you find them and remember what you say, baby backup drones, and a new loot pop-up.',
+    items: [
+      'All 73 items are painted with real materials: metal, wood, leather, cloth and rubber, with scratches and wear. Higher rarities get richer trim, and legendary and mythic gear glows',
+      'Items that used to look the same now look different: the rolling pin, nail plank and cricket bat, the crowbar and lead pipe, every sidearm, every gadget and every armour piece',
+      'What you hold, what you wear and what lies on the ground match the picture in your inventory. The bike helmet sits on your head, coats and ponchos hang down, plates have rivets',
+      'Korp soldiers have a new carbine and more detail on their armour',
+      'Stan is never with you at the start of Chapter 2, and Chloe never at the start of Chapter 3. You find them first, every time',
+      'Stan and Chloe remember the decisions you make. The talk says so before your first answer. If one of them walks off, it is for good, and on a replay their hiding spot shows they are gone',
+      'Chloe has her own talk in Chapter 3, with her own answers. Treat her as your equal and she joins you',
+      'Stan carries a slingshot and Chloe a dart blower. They shoot drones they cannot reach, only once a drone has spotted you, and never while you hide or crouch',
+      'Drones call for backup less often. Backup is now small baby drones with less health: 1 on Scout, 2 on Raider, 3 on Overrun. Babies never call for more',
+      'What you find in a chest, a locker or on a soldier slides in from the right side as a small pop-up and goes away by itself. It never covers you, your friends or the people following you',
+      'Quick Play now only connects through our relay, so other players never see your internet address. If the relay cannot be reached, Quick Play says so and you can play solo or make a room code',
+    ],
+  },
   {
     version: '2.33.0', date: '2026-12-22', title: 'Rescue Row',
     summary: 'Search guards to find the cage key, hold to throw lures further, drone lights stop at walls, the Tab map is joined with no lines, and a bigger camp where the people you save work for you.',
@@ -811,8 +828,8 @@ export const MAX_PLAYERS = 8;
 
 // v2.19: difficulty, picked before a raid. The host's pick counts for everyone in the room.
 export const DIFFS = [
-  { id: 0, name: 'Scout', desc: '+1 heart, softer soldiers, scrap x0.75. Keep your loot even if caught', hearts: 1, sight: 0.75, hp: -1, hpMul: 0.6, scrap: 0.75, rare: 1, fire: 1.25 },
-  { id: 1, name: 'Raider', desc: 'The normal game. No extract, no loot', hearts: 0, sight: 1, hp: 0, hpMul: 0.8, scrap: 1, rare: 1, fire: 1 },
-  { id: 2, name: 'Overrun', desc: '-1 heart, sharper soldiers, scrap x1.5, more rare crates. No extract, no loot', hearts: -1, sight: 1.25, hp: 1, hpMul: 1.1, scrap: 1.5, rare: 2, fire: 0.75 },
+  { id: 0, name: 'Scout', desc: '+1 heart, softer soldiers, scrap x0.75. Keep your loot even if caught', hearts: 1, sight: 0.75, hp: -1, hpMul: 0.6, scrap: 0.75, rare: 1, fire: 1.25, babies: 1, babyCap: 1, hitCall: 0.25 },
+  { id: 1, name: 'Raider', desc: 'The normal game. No extract, no loot', hearts: 0, sight: 1, hp: 0, hpMul: 0.8, scrap: 1, rare: 1, fire: 1, babies: 2, babyCap: 3, hitCall: 0.4 },
+  { id: 2, name: 'Overrun', desc: '-1 heart, sharper soldiers, scrap x1.5, more rare crates. No extract, no loot', hearts: -1, sight: 1.25, hp: 1, hpMul: 1.1, scrap: 1.5, rare: 2, fire: 0.75, babies: 3, babyCap: 4, hitCall: 0.6 },
 ];
 export const diffOf = (cfg) => DIFFS[Math.max(0, Math.min(2, (cfg && cfg.diff) ?? 1))];
