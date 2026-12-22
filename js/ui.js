@@ -1143,7 +1143,7 @@ export class UI {
     box.dataset.soft = '1';
     const rows = [
       ['Move', 'A / D or arrow keys'], ['Jump', 'W, Space, Up or Z'], ['Crouch and sneak (harder to spot, gets you under high lasers)', 'Hold S or Down'], ['Swing your weapon (hold to charge some)', 'J, X or left click'], ['Fire your sidearm', 'H, U or right click'],
-      ['Gadget', 'G or K'], ['Throw scrap as a lure (costs 10)', 'T or O'], ['Use, pick up, hide or talk (hold to search)', 'E or Enter'], ['Pick a reply when talking', '1 to 3'], ['Drop item', 'Q'], ['Hotbar slots', '1 to 5'], ['Inventory', 'M'], ['Map', 'Tab'], ['Emotes', 'B'], ['Pause', 'Esc or P'],
+      ['Gadget', 'G or K'], ['Throw scrap as a lure (costs 10)', 'T or O'], ['Use, pick up, hide or talk (hold to search)', 'E or Enter'], ['Pick a reply when talking', '1 to 3'], ['Drop item', 'Q'], ['Hotbar slots', '1 to 5'], ['Inventory', 'M'], ['Map', 'Tab'], ['Emotes and callouts', 'B'], ['Ping what is ahead (team sees it)', 'V or N'], ['Map: zoom, drag, mark', 'Scroll, drag, click'], ['Pause', 'Esc or P'],
     ];
     for (const a of Object.values(ABILITIES)) rows.push([a.verb + ' (unlock)', a.keys]);
     box.appendChild(el('table', { class: 'keys' }, rows.map(([a, k]) => el('tr', {}, [el('td', { text: a }), el('td', { text: k })]))));

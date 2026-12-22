@@ -145,6 +145,13 @@ export class Renderer {
     // name tags and the hint card sit above the fog so they stay crisp
     g.save(); g.scale(Z, Z); g.translate(-cam.x, -cam.y); this.drawLabels(g, game); this.drawAlerts(g, game); this.drawDmg(g, game); this.drawTalk(g, game); g.restore();
     this.drawHUD(g, game, room);
+    // v2.26: a friendly spar in the HQ: the score sits at the top, first to 3
+    if (game.spar && game.scene === 'hq') {
+      const S = game.spar, nm = (id) => (id === game.me.pid ? 'You' : ((game.roster.get(id) || {}).name || '?')).slice(0, 12);
+      const txt = `${nm(S.a)}  ${S.sa} : ${S.sb}  ${nm(S.b)}`;
+      g.save(); g.font = '800 20px Pop'; const tw = g.measureText(txt).width + 40; g.fillStyle = 'rgba(7,8,11,0.82)'; g.fillRect(VW / 2 - tw / 2, 58, tw, 46); g.fillStyle = '#ffc83d'; g.fillRect(VW / 2 - tw / 2, 58, tw, 3);
+      g.fillStyle = '#f4ead6'; g.textAlign = 'center'; g.fillText(txt, VW / 2, 86); g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.fillText('SPAR · FIRST TO 3 · NOTHING LOST', VW / 2, 99); g.restore();
+    }
     if (game.me.ext) this.drawExtractCard(g, game, game.me.ext);
     if (game.mapOpen) this.drawMap(g, game);
     // v2.9: chapters open with their cutscene, so only Free Roam and the player Enforcer get the briefing card
@@ -240,7 +247,11 @@ export class Renderer {
     this.drawDebris(lg, game);
     this.drawHurtFx(lg);
     // v2.24: your map markers stand in the world as tall light pins
-    if (game.R && game.R.marks) for (const mk of game.R.marks) { const gy = game.world.groundBelow ? game.world.groundBelow(mk.x, mk.y - 8) : null, yb = gy != null && gy - mk.y < 6 * TILE ? gy : mk.y; this.later.push((gg) => { gg.fillStyle = 'rgba(255,111,181,0.16)'; gg.fillRect(mk.x - 1.5, yb - 90, 3, 90); this.mapPin(gg, mk.x, yb - 60 + Math.sin(t * 3 + mk.n) * 3, mk.n, 1.3); }); }
+    if (game.R && game.R.marks) for (const mk of game.R.marks) { const mine = (mk.pid ?? game.me.pid) === game.me.pid, mc = mine ? '#ff6fb5' : '#7fe3ff'; const gy = game.world.groundBelow ? game.world.groundBelow(mk.x, mk.y - 8) : null, yb = gy != null && gy - mk.y < 6 * TILE ? gy : mk.y; this.later.push((gg) => { gg.fillStyle = mine ? 'rgba(255,111,181,0.16)' : 'rgba(127,227,255,0.16)'; gg.fillRect(mk.x - 1.5, yb - 90, 3, 90); this.mapPin(gg, mk.x, yb - 60 + Math.sin(t * 3 + mk.n) * 3, mk.n, 1.3, mc); }); }
+    // v2.26: pings: a ring on the spot and a small tag saying what it is, for a few seconds
+    for (const pg of game.pings || []) { const a = Math.max(0, Math.min(1, (5 - pg.t) / 1)), k = (pg.t * 1.4) % 1, who = pg.pid === game.me.pid ? 'You' : ((game.players.get(pg.pid) || {}).name || 'Team'), lab = { soldier: 'Soldier', drone: 'Drone', loot: 'Loot', item: 'Part', exit: 'Exit', here: 'Here' }[pg.kind] || 'Here';
+      this.later.push((gg) => { gg.save(); gg.globalAlpha = a; gg.strokeStyle = '#ffec8c'; gg.lineWidth = 2; gg.beginPath(); gg.ellipse(pg.x, pg.y, 10 + k * 26, (10 + k * 26) * 0.45, 0, 0, 7); gg.globalAlpha = a * (1 - k); gg.stroke(); gg.globalAlpha = a;
+        gg.font = '700 10px PopT'; const txt = `${who}: ${lab}`, tw = gg.measureText(txt).width + 12; gg.fillStyle = 'rgba(7,8,11,0.8)'; gg.fillRect(pg.x - tw / 2, pg.y - 46, tw, 15); gg.fillStyle = '#ffec8c'; gg.textAlign = 'center'; gg.fillText(txt, pg.x, pg.y - 35); gg.beginPath(); gg.moveTo(pg.x - 4, pg.y - 31); gg.lineTo(pg.x + 4, pg.y - 31); gg.lineTo(pg.x, pg.y - 26); gg.fill(); gg.restore(); }); }
     const defer = this.defer, later = this.later;
     this.defer = null; this.later = null;
     lg.setTransform(1, 0, 0, 1, 0, 0);
@@ -626,6 +637,20 @@ export class Renderer {
       g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, p.x, by, 30, p.kind === 'juice' ? 'rgba(255,120,160,' : p.kind === 'grenade' ? 'rgba(120,255,120,' : 'rgba(255,200,100,', 0.35); g.restore();
       this.pickup(g, p.kind, p.x, by);
     }
+    // v2.26: a supply drop on its way down: a crate under a parachute, swaying, with a red flare trailing smoke
+    const SD = R.sdrop;
+    if (SD && !SD.landed) {
+      const k = Math.min(1, (game.time - (SD.at ?? game.time)) / SD.fall), y = SD.y - (1 - k) * 640, sway = Math.sin(t * 1.8) * 10 * (1 - k);
+      if (inView(SD.x, y)) {
+        g.save(); g.translate(SD.x + sway, y);
+        g.strokeStyle = 'rgba(230,220,200,0.7)'; g.lineWidth = 1; g.beginPath(); for (const dx of [-26, -10, 10, 26]) { g.moveTo(dx, -58); g.lineTo(dx * 0.4, -14); } g.stroke();
+        g.fillStyle = '#5a4636'; g.strokeStyle = '#0b0d12'; g.lineWidth = 2; g.beginPath(); g.moveTo(-34, -56); g.quadraticCurveTo(0, -92, 34, -56); g.quadraticCurveTo(0, -64, -34, -56); g.fill(); g.stroke();
+        g.fillStyle = '#7a3a2a'; g.beginPath(); g.moveTo(-12, -60); g.quadraticCurveTo(0, -86, 12, -60); g.quadraticCurveTo(0, -64, -12, -60); g.fill();
+        g.fillStyle = '#3c4148'; g.fillRect(-14, -16, 28, 18); g.strokeRect(-14, -16, 28, 18); g.fillStyle = '#e8c227'; g.fillRect(-14, -9, 28, 3);
+        g.restore();
+        this.after(g, (gg) => { gg.save(); gg.globalCompositeOperation = 'lighter'; this.glow(gg, SD.x + sway, y - 2, 22, 'rgba(255,70,40,', 0.7); gg.restore(); });
+      }
+    }
     // Korp caches (free roam): a heavy crate with a hazard band and an orange status light
     for (const c of R.caches || []) {
       if (!inView(c.x, c.y)) continue;
@@ -634,7 +659,12 @@ export class Renderer {
       const openK = c.open ? 1 - Math.pow(1 - Math.min(1, (t - c._oa) / 0.32), 3) : 0;
       // v2.22: a body or a wreck you search: no box drawn, just the ring while you search it
       if (c.body) { if (prog > 0) { const E2 = game.enemies, gr = c.gid != null && E2 && E2.grunts[c.gid], pv = gr && gr._rd ? gr._rd.pts[1] : null, dr = c.did != null && E2 && E2.drones[c.did]; const bx = pv ? pv.x : dr && dr._wr ? dr._wr.x : c.x, by = pv ? pv.y : dr && dr._wr ? dr._wr.y : c.y - 20; g.save(); g.translate(bx, by - 30); g.fillStyle = 'rgba(10,12,16,0.8)'; g.beginPath(); g.arc(0, 0, 11, 0, 7); g.fill(); g.strokeStyle = 'rgba(244,234,214,0.2)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.stroke(); g.strokeStyle = '#ffc83d'; g.beginPath(); g.arc(0, 0, 8, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2); g.stroke(); g.restore(); } continue; }
-      if (c.kind === 'chest') { this.chest(g, c, t, prog, openK); continue; }
+      if (c.kind === 'chest') {
+        this.chest(g, c, t, prog, openK);
+        // v2.26: a landed supply crate burns a red flare until someone opens it, so you can find it
+        if (c.sup && !c.open) { this.smokePuff(g, c.x + 12, c.y - 30, t); this.after(g, (gg) => { gg.save(); gg.globalCompositeOperation = 'lighter'; this.glow(gg, c.x + 12, c.y - 26, 26 + Math.sin(t * 9) * 4, 'rgba(255,60,40,', 0.75); gg.restore(); }); }
+        continue;
+      }
       g.save(); g.translate(c.x, c.y);
       if (!c.open) { g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, 0, -16, 40 + Math.sin(t * 3) * 4, 'rgba(255,150,60,', 0.32); g.restore(); }
       g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(0, 0, 24, 4, 0, 0, 7); g.fill();
@@ -2090,7 +2120,7 @@ export class Renderer {
       const sx = (mk.x - game.cam.x) * ZOOM, sy = (mk.y - 30 - game.cam.y) * ZOOM;
       if (sx > 0 && sx < VW && sy > 0 && sy < VH) continue;
       const cx = Math.max(28, Math.min(VW - 28, sx)), cy = Math.max(sx > VW - 300 ? 150 : 90, Math.min(VH - 100, sy)), a = Math.atan2(sy - cy, sx - cx);
-      g.save(); g.translate(cx, cy); g.globalAlpha = 0.85; this.mapPin(g, 0, 8, mk.n, 1.1); g.rotate(a); g.fillStyle = '#ff6fb5'; g.beginPath(); g.moveTo(18, 0); g.lineTo(11, -5); g.lineTo(11, 5); g.closePath(); g.fill(); g.restore();
+      const mc = (mk.pid ?? game.me.pid) === game.me.pid ? '#ff6fb5' : '#7fe3ff'; g.save(); g.translate(cx, cy); g.globalAlpha = 0.85; this.mapPin(g, 0, 8, mk.n, 1.1, mc); g.rotate(a); g.fillStyle = mc; g.beginPath(); g.moveTo(18, 0); g.lineTo(11, -5); g.lineTo(11, 5); g.closePath(); g.fill(); g.restore();
     }
     // toasts: small cards that pop in under the top bar
     let ty = game.scene === 'round' ? 142 : 90;
@@ -2645,9 +2675,9 @@ export class Renderer {
     return (w._mapHues = new Map(w.rooms.map((r) => [r.id, byRoot.get(w._zones.get(r.id))])));
   }
 
-  mapPin(g, x, y, n, k = 1) {
+  mapPin(g, x, y, n, k = 1, col = '#ff6fb5') {
     g.save(); g.translate(x, y); g.scale(k, k);
-    g.fillStyle = '#ff6fb5'; g.strokeStyle = '#07080b'; g.lineWidth = 1.5;
+    g.fillStyle = col; g.strokeStyle = '#07080b'; g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(0, 0); g.lineTo(-6, -9); g.arc(0, -11, 6.5, Math.PI * 0.82, Math.PI * 0.18); g.closePath(); g.fill(); g.stroke();
     if (n != null) { g.fillStyle = '#07080b'; g.font = '800 9px PopT'; g.textAlign = 'center'; g.fillText(String(n), 0, -8); g.textAlign = 'left'; }
     else { g.fillStyle = '#07080b'; g.beginPath(); g.arc(0, -11, 2.2, 0, 7); g.fill(); }
@@ -2801,7 +2831,7 @@ export class Renderer {
     }
     // legend
     // v2.15: a fuller key, two columns
-    let ly = VH - 122, lx0 = 0;
+    let ly = VH - (R.free ? 136 : 122), lx0 = 0;
     g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(20, ly - 16, PW - 40, 1);
     let li = 0;
     const leg = (sw, label) => { const cx = li % 2 ? 128 : 20, yy = ly + Math.floor(li / 2) * 18; sw(cx + 8, yy - 4); g.font = '700 10.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.7)'; g.fillText(label, cx + 22, yy); li++; };
@@ -2815,6 +2845,7 @@ export class Renderer {
     leg((x, y) => { this.mapHide(g, x, y); }, 'HIDING SPOT');
     leg((x, y) => { this.mapPin(g, x, y + 3, null, 0.8); }, 'YOUR MARKER');
     leg((x, y) => { g.save(); g.setLineDash([2, 2]); g.strokeStyle = 'rgba(244,234,214,0.35)'; g.strokeRect(x - 6, y - 4, 12, 8); g.restore(); }, 'NOT VISITED');
+    if (R.free) leg((x, y) => { g.fillStyle = '#ff5a3a'; g.fillRect(x - 5, y - 3, 10, 7); }, 'SUPPLY DROP');
     void lx0;
     // map area with a survey grid and coordinates
     const ax = PW + 34, ay = 46, aw = VW - ax - 24, ah = VH - ay - 40;
@@ -2957,10 +2988,14 @@ export class Renderer {
     }
     // v2.24: your markers, numbered (they also show in the world and clear when you get there)
     for (const mk of R.marks || []) {
-      const x = ox + mk.x * sc, y = oy + mk.y * scY, bob = Math.sin(t * 3 + mk.n) * 1.5;
-      g.fillStyle = 'rgba(255,111,181,0.2)'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill();
-      this.mapPin(g, x, y + bob, mk.n);
+      const x = ox + mk.x * sc, y = oy + mk.y * scY, bob = Math.sin(t * 3 + mk.n) * 1.5, mine = (mk.pid ?? m.pid) === m.pid;
+      g.fillStyle = mine ? 'rgba(255,111,181,0.2)' : 'rgba(127,227,255,0.2)'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill();
+      this.mapPin(g, x, y + bob, mk.n, 1, mine ? '#ff6fb5' : '#7fe3ff');
     }
+    // v2.26: the supply drop shows on the map wherever it is, explored or not
+    if (R.sdrop && !(R.sdrop.landed && R.caches[R.sdrop.cid] && R.caches[R.sdrop.cid].open)) { const x = ox + R.sdrop.x * sc, y = oy + R.sdrop.y * scY - 6, pul = 10 + Math.sin(t * 4) * 2; g.fillStyle = 'rgba(255,90,58,0.2)'; g.beginPath(); g.arc(x, y, pul, 0, 7); g.fill(); g.fillStyle = '#ff5a3a'; g.strokeStyle = '#07080b'; g.lineWidth = 1.5; g.fillRect(x - 5, y - 4, 10, 8); g.strokeRect(x - 5, y - 4, 10, 8); g.beginPath(); g.moveTo(x - 7, y - 7); g.quadraticCurveTo(x, y - 15, x + 7, y - 7); g.stroke(); g.font = '700 9px PopT'; g.fillStyle = '#ff9b85'; label('SUPPLY DROP', x, y - 14, 'center'); }
+    // v2.26: pings from you and your team show on the map too
+    for (const pg of game.pings || []) { const x = ox + pg.x * sc, y = oy + pg.y * scY, k = (pg.t * 1.5) % 1; g.strokeStyle = `rgba(255,236,140,${1 - k})`; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 4 + k * 14, 0, 7); g.stroke(); }
     // squad and you
     for (const p of game.players.values()) if (p.seen && !p.dib && p.rm === 'round' && !p.out && (!zone || shown((w.roomAt(p.rx + p.w / 2, p.ry + p.h / 2) || {}).id))) {
       const x = ox + (p.rx + p.w / 2) * sc, y = oy + (p.ry + p.h / 2) * scY;

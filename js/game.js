@@ -30,7 +30,7 @@ export const TUTORIAL = [
   { k: 'read', title: 'Prisoners', text: 'A guard carries the cage key. People you free head for the exit and hide.', why: 'Give them scrap and they build a camouflage cover there that soldiers walk past.' },
   { k: 'read', title: 'Raid', text: 'Find the parts on your list, bring them where they go, then reach the way out.', why: 'Tab opens the map and M your inventory. Pick a difficulty on the home screen, then take the mission door.' },
 ];
-export const EMOTES = ['GG!', 'Nice!', "C'MON!", "Get 'em!", 'AY!', 'WHOO!'];
+export const EMOTES = ['GG!', 'Nice!', "C'MON!", "Get 'em!", 'AY!', 'WHOO!', 'Over here!', 'Wait for me!', 'Hide!', 'Follow me!', 'Need help!', 'Thanks!']; // v2.26: six callouts for teamwork
 
 let projId = 1;
 export const LURE_COST = 10;
@@ -290,6 +290,7 @@ export class Game {
 
   // Build the round from its config. Every machine builds the same thing from the seed.
   startRound(cfg, syncState = null) {
+    this.spar = null; this.sparAsk = null;
     const ch = cfg.chapter === 5 ? FREE_ROAM : CHAPTERS[cfg.chapter - 1];
     const rng = mulberry32(cfg.seed);
     const w = this.worldFor(ch.zone);
@@ -437,7 +438,8 @@ export class Game {
       const isBS = (q) => (w.roomAt((q.gx + 0.5) * TILE, q.gy * TILE - 20) || {}).id === 'BS';
       let inBase = who === 'stan' ? ok.filter(isBS) : [];
       if (who === 'stan' && !inBase.length) inBase = R._spots.filter(isBS);
-      const pool = inBase.length ? inBase : ok.length ? ok : R._spots; // v2.24: she is always somewhere to find
+      const away = R._spots.filter((q) => !(R.dealer && near(q, R.dealer.x, R.dealer.y, 5)) && !(R.packer && near(q, R.packer.x, R.packer.y, 5)));
+      const pool = inBase.length ? inBase : ok.length ? ok : away.length ? away : R._spots; // v2.24: she is always somewhere to find (v2.26: never right by a trader)
       const q = pool[Math.floor(frng() * pool.length) % Math.max(1, pool.length)];
       if (q) R.friend = { who, x: (q.gx + 0.5) * TILE, y: q.gy * TILE, found: false };
     }
@@ -651,6 +653,15 @@ export class Game {
       case 'tohq': this.enterHQ(); break;
       case 'end': if (R) { R.ended = true; R.results = e.res; this.finishRound(e.res); } break;
       case 'emote': this.showEmote(e.pid, e.n); break;
+      case 'marks': if (R) R.marks = (e.list || []).slice(0, 48); break;
+      case 'sparask': { this.sparAsk = { from: e.from, to: e.to, at: this.time }; const nm = (this.roster.get(e.from) || {}).name || 'Someone'; if (e.to === m.pid) this.toast(`${nm} wants to spar. Walk up to them and press E to accept. First to 3 hits wins, and nobody loses anything.`); else if (e.from === m.pid) this.toast('Asked. They walk up to you and press E to accept.'); break; }
+      case 'spar': { this.spar = { a: e.a, b: e.b, sa: 0, sb: 0, at: this.time }; this.sparAsk = null; if (e.a === m.pid || e.b === m.pid) { sfx('granted'); this.toast('Spar! First to 3 hits wins. Nothing is lost.'); } break; }
+      case 'sparhit': { if (!this.spar) break; this.spar.sa = e.sa; this.spar.sb = e.sb; if (e.to === m.pid && m.body) { m.body.vx += (e.f || 1) * 260; m.body.vy = Math.min(m.body.vy, -180); m.sparHitT = 0.3; sfx('hit'); this.addShake(3); } break; }
+      case 'sparend': { const nm = (id) => (id === m.pid ? 'You' : (this.roster.get(id) || {}).name || 'Someone'); const mine = this.spar && (this.spar.a === m.pid || this.spar.b === m.pid); if (e.win == null) { if (mine) this.toast('The spar is over. No winner this time.'); this.spar = null; break; } const w0 = nm(e.win); if (mine) sfx(e.win === m.pid ? 'escape' : 'deny'); this.toast(`${w0} won the spar, ${Math.max(e.sa, e.sb)} to ${Math.min(e.sa, e.sb)}. Just bragging rights.`); this.spar = null; break; }
+      // v2.26: Free Roam supply drops: a crate on a parachute comes down somewhere in the city
+      case 'sdrop': if (R) { R.sdrop = { x: e.x, y: e.y, t: 0, at: this.time, fall: e.fall || 6, landed: 0, room: e.room }; sfx('whirr', 0.8); if (!m.isDiboy) this.voice(`Supply drop coming down near ${e.room}! Korp crates have the good stuff.`, 4.5); } break;
+      case 'sdland': if (R && R.caches) { R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, sup: 1, x: e.x, y: e.y, open: false }); if (R.sdrop) { R.sdrop.landed = 1; R.sdrop.cid = R.caches.length - 1; } this.burst(e.x, e.y - 10, '#ff5a3a', 14); this.addShake(3, e.x, e.y); sfx('clink', this.hearing(e.x, e.y)); } break;
+      case 'ping': { (this.pings = this.pings || []).push({ pid: e.pid, x: e.x, y: e.y, kind: e.kind, t: 0 }); if (this.pings.length > 8) this.pings.shift(); sfx('emote', 0.7); break; }
       case 'msg': this.toast(e.text); break;
       case 'talk': this.addTalk(e.text, e.x, e.y, e.who, e.life); break;
       // v2.16: a soldier or the Enforcer saw you get in: they yank the hiding spot open and pull you out onto the floor
@@ -961,6 +972,43 @@ export class Game {
     if (!pl) return;
     const name = (this.roster.get(pid) || {}).name || 'Someone';
     if (r.k === 'emote') { const n = r.n | 0; if (n >= 0 && n < EMOTES.length) this.hostEvent({ k: 'emote', pid, n }); return; }
+    // v2.26: map markers are shared with your team (up to 6 each), and pings point things out for a few seconds
+    if (R && !R.ended && (r.k === 'mark' || r.k === 'markoff' || r.k === 'markclr')) {
+      const M = (R.marks = R.marks || []).filter((q) => q.pid !== pid), mine = (R.marks || []).filter((q) => q.pid === pid);
+      if (r.k === 'markclr') { R.marks = M; }
+      else if (r.k === 'markoff') { R.marks = M.concat(mine.filter((q) => q.n !== (r.n | 0))); }
+      else {
+        const x = +r.x, y = +r.y; if (!isFinite(x) || !isFinite(y)) return;
+        const hit = mine.findIndex((q) => Math.abs(q.x - x) < 40 && Math.abs(q.y - y) < 40);
+        if (hit >= 0) mine.splice(hit, 1);
+        else { if (mine.length >= 6) mine.shift(); const used = new Set(mine.map((q) => q.n)); let n = 1; while (used.has(n)) n++; mine.push({ x: Math.round(x), y: Math.round(y), n, pid }); }
+        R.marks = M.concat(mine);
+      }
+      this.hostEvent({ k: 'marks', list: R.marks.map((q) => ({ x: q.x, y: q.y, n: q.n, pid: q.pid })) }); return;
+    }
+    if (R && !R.ended && r.k === 'ping') {
+      const x = +r.x, y = +r.y; if (!isFinite(x) || !isFinite(y)) return;
+      const T = (this._pingAt = this._pingAt || {}); if (this.time - (T[pid] ?? -9) < 1.1) return; T[pid] = this.time;
+      const kind = ['here', 'soldier', 'drone', 'loot', 'item', 'exit'].includes(r.kind) ? r.kind : 'here';
+      this.hostEvent({ k: 'ping', pid, x: Math.round(x), y: Math.round(y), kind }); return;
+    }
+    if (r.k === 'spar' && this.scene === 'hq') {
+      const to = String(r.to || ''); if (to === pid || !this.roster.has(to) || this.spar) return;
+      const A = this.sparAsk;
+      if (A && A.from === to && A.to === pid && this.time - A.at < 20) { this.sparAsk = null; this.hostEvent({ k: 'spar', a: to, b: pid, sa: 0, sb: 0 }); }
+      else { this.sparAsk = { from: pid, to, at: this.time }; this.hostEvent({ k: 'sparask', from: pid, to }); }
+      return;
+    }
+    if (r.k === 'sparhit' && this.spar && this.scene === 'hq') {
+      const S = this.spar; if (pid !== S.a && pid !== S.b) return;
+      const T = (this._sparT = this._sparT || {}); if (this.time - (T[pid] ?? -9) < 0.35) return; T[pid] = this.time;
+      const me2 = pid === this.me.pid ? this.selfView() : this.players.get(pid), op = (pid === S.a ? S.b : S.a), ov = op === this.me.pid ? this.selfView() : this.players.get(op);
+      if (!me2 || !ov || Math.abs((me2.x ?? me2.rx) - (ov.x ?? ov.rx)) > 3 * TILE) return;
+      const sa = S.sa + (pid === S.a ? 1 : 0), sb = S.sb + (pid === S.b ? 1 : 0);
+      this.hostEvent({ k: 'sparhit', by: pid, to: op, f: r.f === -1 ? -1 : 1, sa, sb });
+      if (sa >= 3 || sb >= 3) this.hostEvent({ k: 'sparend', win: sa >= 3 ? S.a : S.b, sa, sb });
+      return;
+    }
     if (r.k === 'lobby' && pid === this.me.pid) { this.lobby = r.lobby; this.hostEvent({ k: 'lobby', lobby: r.lobby }); return; }
     if (!R || R.ended) return;
     const near = (x, y, rad) => dist(pl.x + pl.w / 2, pl.y + pl.h - 10, x, y) < rad;
@@ -1252,6 +1300,7 @@ export class Game {
     }
     this.updateFx(dt);
     this.updateFight(dt);
+    if (this.net.isHost && this.spar && (this.scene !== 'hq' || this.time - this.spar.at > 90 || !this.roster.has(this.spar.a) || !this.roster.has(this.spar.b))) this.hostEvent({ k: 'sparend', win: null, sa: this.spar.sa, sb: this.spar.sb });
     if (this.scene === 'round' && ((this.hintT = (this.hintT || 0) + dt) > 0.5)) { this.hintT = 0; this.shieldHint(); if (this.net.isHost) this.idleTalk(0.5); }
     // v2.15: parts you have seen are remembered, so the map and the bearing strip can show them
     if (R && this.scene === 'round' && !this.me.isDiboy) {
@@ -1265,7 +1314,8 @@ export class Game {
     if (R && R.dealer && R.dealer.freed) this.updateDealer(dt);
     if (R && this.scene === 'round') this.recordTrails();
     // v2.24: a map marker clears once you get there
-    if (R && R.marks && R.marks.length && this.me && !this.mapOpen) { const b = this.me.body, cx = b.x + b.w / 2, cy = b.y + b.h / 2; R.marks = R.marks.filter((q) => Math.abs(q.x - cx) > 1.5 * TILE || Math.abs(q.y - cy) > 2 * TILE); }
+    if (R && R.marks && R.marks.length && this.me && !this.mapOpen) { const b = this.me.body, cx = b.x + b.w / 2, cy = b.y + b.h / 2; for (const q of R.marks) if ((q.pid ?? this.me.pid) === this.me.pid && !q.gone && Math.abs(q.x - cx) <= 1.5 * TILE && Math.abs(q.y - cy) <= 2 * TILE) { q.gone = 1; this.req({ k: 'markoff', n: q.n }); } }
+    if (this.pings && this.pings.length) { for (const q of this.pings) q.t += dt; this.pings = this.pings.filter((q) => q.t < 5); }
     if (R && R.camps && R.camps.length) { this.updatePrisoners(dt); if (this.net.isHost && this.enemies) this.updateRecapture(dt); }
     if (R && R.dealer && this.net.isHost && this.enemies) this.updateDealerRecapture(dt);
     if (R && R.heli && this.net.isHost) this.updateHeli(dt);
@@ -1308,6 +1358,7 @@ export class Game {
     m.emoteT = Math.max(0, m.emoteT - dt);
     m.dodgeT = Math.max(0, (m.dodgeT || 0) - dt);
     for (let i = 1; i <= 6; i++) if (p['e' + i]) this.req({ k: 'emote', n: i - 1 });
+    if (p.ping && this.scene === 'round' && !m.isDiboy) this.pingAhead();
     if (p.emote && this.env.ui && this.env.ui.emotePicker && !this.env.ui.modalOpen()) this.env.ui.emotePicker(EMOTES, (i) => this.req({ k: 'emote', n: i }));
 
     if (R && (R.introT > 0)) { m.anim = 'idle'; return; }
@@ -1530,6 +1581,8 @@ export class Game {
       else if (dir === 'side' && hit) b.vx -= b.facing * (fin ? 120 : 60);
     }
     if (this.scene === 'hq') {
+      const SP = this.spar;
+      if (SP && (SP.a === m.pid || SP.b === m.pid)) { const op = this.players.get(SP.a === m.pid ? SP.b : SP.a); if (op && op.rx != null && aabb(box, { x: op.rx, y: op.ry, w: op.w || 18, h: op.h || 42 })) { this.req({ k: 'sparhit', f: b.facing }); this.burst(op.rx + 9, op.ry + 18, '#fff3c4', 8); sfx('hit'); this.hitStop = 0.05; } }
       for (const t of this.targets) if (!t.down && aabb(box, { x: t.x * TILE + 4, y: t.y * TILE - 64, w: 24, h: 64 })) this.hitTarget(t);
     }
   }
@@ -1608,6 +1661,13 @@ export class Game {
         let label = s.label;
         if (s.dealer) { const dd = dealerById(s.dealer); label = (this.sv.dealers || []).includes(dd.id) ? (dd.id === 'decor' ? `E: buy decorations from ${dd.name}` : `E: trade with ${dd.name} (${dd.short})`) : `Empty stall: rescue ${dd.name} in Chapter ${dd.ch}`; }
         add({ kind: 'station', id: s.id, label }, (s.x + s.w / 2) * TILE, 15 * TILE - 20, s.id === 'door' ? 84 : 60);
+      }
+      // v2.26: walk up to a friend in your HQ and spar: first to 3 hits wins, nobody loses anything
+      if (!m.isDiboy) for (const [pid, p] of this.players) {
+        if (pid === m.pid || p.rm !== 'hq' || p.rx == null) continue;
+        const nm = (this.roster.get(pid) || {}).name || 'them', inv = this.sparAsk && this.sparAsk.from === pid && this.sparAsk.to === m.pid && this.time - this.sparAsk.at < 20;
+        if (this.spar) continue;
+        add({ kind: 'spar', pid, label: inv ? `E: accept ${nm}'s spar (first to 3 hits)` : `E: ask ${nm} to spar` }, p.rx + (p.w || 18) / 2, p.ry + (p.h || 42) - 16, 46);
       }
       (this.sv.prisoners || []).slice(0, HQ_FOLK_X.length).forEach((pp, i) => { const q = hqFolkPos(i, this.time); const pd = PRISONERS[pp.n]; if (pd) add({ kind: 'hqp', i, label: `E: talk to ${pd.name}` }, q.x, q.y - 22, 34); });
       return opts.sort((a, b) => a.d - b.d)[0] || null;
@@ -2168,6 +2228,7 @@ export class Game {
       case 'cache': this.req({ k: 'cache', id: it.id }); break;
       case 'dealer': this.req({ k: 'dealer' }); break;
       case 'hqp': this.talkHQFolk(it.i); break;
+      case 'spar': this.req({ k: 'spar', to: it.pid }); break;
       case 'ckey': this.req({ k: 'ckey', id: it.id }); break;
       case 'cage': { const c = R.camps[it.id]; if (c.hasKey) this.req({ k: 'camp', id: it.id }); else { this.voice(['Locked. One of the guards has the key.']); sfx('deny'); } break; }
       case 'pris': this.prisonerChoice(it.id, it.p); break;
@@ -3474,6 +3535,23 @@ export class Game {
     this.curRoom = rm;
   }
 
+  // v2.26: point out what is ahead of you (a soldier, a drone, a container, a part, the exit) or just the spot you are on
+  pingAhead() {
+    const m = this.me, b = m.body, R = this.R, E = this.enemies; if (!R || !b) return;
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2, f = b.facing || 1, w = this.world;
+    let best = null, bd = 1e9;
+    const cand = (x, y, kind, wgt = 1) => {
+      const dx = x - cx, dy = y - cy; if (Math.abs(dy) > 5 * TILE || Math.abs(dx) > 12 * TILE) return;
+      if (Math.sign(dx) !== f && Math.abs(dx) > 3 * TILE) return;
+      const d = (Math.abs(dx) + Math.abs(dy) * 1.5) * wgt; if (d < bd && w.los(cx, cy - 10, x, y)) { bd = d; best = { x, y, kind }; }
+    };
+    if (E) { for (const g of E.grunts) if (!(g.ko > 0) && !g.dead) cand((g.rx ?? g.x) + 11, (g.ry ?? g.y) + 20, 'soldier', 0.7); for (const d of E.drones) if (!(d.dead > 0)) cand(d.rx ?? d.x, d.ry ?? d.y, 'drone', 0.7); }
+    for (const c of R.caches || []) if (!c.open) cand(c.x, c.y - 12, 'loot');
+    for (const it of R.items || []) if (!it.carrier) cand(it.x, it.y - 8, 'item', 0.8);
+    for (const e of R.exits || [R.exit]) if (e) cand((e.gx + e.w / 2) * TILE, (e.gy + e.h - 1) * TILE, 'exit', 1.2);
+    const P = best || { x: cx, y: b.y + b.h - 4, kind: 'here' };
+    this.req({ k: 'ping', x: P.x, y: P.y, kind: P.kind });
+  }
   showEmote(pid, n) {
     const text = EMOTES[n] || '';
     if (pid === this.me.pid) { this.me.emote = text; this.me.emoteT = 2.5; }
@@ -3991,6 +4069,7 @@ export class Game {
   // and the Enforcer taunts you in a chase. Never in a fight, and never two lines at once.
   idleTalk(dt) {
     const R = this.R, E = this.enemies; if (!R || !E || !R.started) return;
+    if (R.free) this.supplyDrops(dt);
     R.idleT = (R.idleT ?? 10 + Math.random() * 8) - dt;
     const pts = [];
     const m = this.me; if (m && m.body && !m.isDiboy && !m.out && !m.escaped) pts.push([m.body.x + m.body.w / 2, m.body.y + m.body.h / 2]);
@@ -4008,6 +4087,33 @@ export class Game {
     if (gs.length && Math.random() < 0.8) { const g = gs[Math.floor(Math.random() * gs.length)]; this.say(line('korp.idle'), g.x + 11, g.y - 18, 'korp', 3.4); return; }
     const ds = E.drones.filter((d) => !(d.dead > 0) && !d.alert && near(d.x, d.y, 10, 5));
     if (ds.length) { const d = ds[Math.floor(Math.random() * ds.length)]; this.say(line('drone.idle'), d.x, d.y - 30, 'drone', 2.4); }
+  }
+  // v2.26: every few minutes in Free Roam a Korp supply crate drops somewhere outside, not too close to anyone.
+  // It always holds an item, rolled high. A soldier nearby goes to check it, so getting there first pays.
+  supplyDrops(dt) {
+    const R = this.R, w = this.world, E = this.enemies;
+    R.sdropT = (R.sdropT ?? 80 + Math.random() * 30) - dt;
+    const D = R.sdrop;
+    if (D && !D.landed) { D.t += dt; if (D.t >= D.fall) { D.landed = 1; this.hostEvent({ k: 'sdland', x: D.x, y: D.y, rare: ['tool', 'armor', 'gadget'][Math.floor(Math.random() * 3)] });
+      const g = E.grunts.filter((q) => !(q.ko > 0) && !q.dead && !(q.hunt > 0) && !q.search && Math.abs(q.x - D.x) < 16 * TILE && Math.abs(q.y - D.y) < 4 * TILE).sort((a, b) => Math.abs(a.x - D.x) - Math.abs(b.x - D.x))[0];
+      if (g) { g.search = { x: D.x, y: D.y, t: 22, sayT: 0.8, line: 'Supply drop is down. I will go and check it.' }; g.wt = 0; g.wx = null; } } return; }
+    if (D && D.landed && D.cid != null && R.caches[D.cid] && !R.caches[D.cid].open) return; // one at a time
+    if (R.sdropT > 0) return;
+    R.sdropT = 150 + Math.random() * 70;
+    const pts = [this.me && this.me.body ? [this.me.body.x, this.me.body.y] : null, ...[...this.players.values()].filter((p) => p.rm === 'round' && p.rx != null).map((p) => [p.rx, p.ry])].filter(Boolean);
+    if (!pts.length) return;
+    const ok = (w.nav ? w.nav.segs : []).filter((sg) => {
+      if (sg.x1 - sg.x0 < 3) return false;
+      const x = (sg.x0 + sg.x1) / 2 * TILE, y = sg.r * TILE, rm = w.roomAt(x, y - 20); if (!rm) return false;
+      if (!SKY_THEMES.has(rm.theme)) return false;
+      for (let k = 1; k < 10; k++) if (w.solidAt(Math.floor(x / TILE), sg.r - 1 - k)) return false; // open sky above
+      if ((R.camps || []).some((c) => Math.abs(c.x - x) < 10 * TILE && Math.abs(c.y - y) < 4 * TILE)) return false; // not on top of a prisoner camp
+      const d = Math.min(...pts.map(([px, py]) => Math.hypot(px - x, py - y)));
+      return d > 12 * TILE && d < 55 * TILE;
+    });
+    if (!ok.length) return;
+    const sg = ok[Math.floor(Math.random() * ok.length)], x = Math.round((sg.x0 + sg.x1) / 2 * TILE), y = sg.r * TILE, rm = w.roomAt(x, y - 20);
+    this.hostEvent({ k: 'sdrop', x, y, fall: 6, room: (rm.name || 'the city').replace(/^Metro: /, '').split(' (')[0] });
   }
   // v2.24: the first time you come across a shield soldier, Sarah (or a friend) says how to get past the shield
   shieldHint() {
@@ -4209,6 +4315,8 @@ export function boxKind(c) { if (c.body) return c.body === 'drone' ? 'wreck' : '
 // v2.12: drones are tougher, and tougher again in each later chapter (Free Roam is the toughest)
 // hiding spots big enough for you and a friend
 export const TWO_HIDE = new Set(['dumpster', 'shed']);
+// v2.26: places open to the sky, where a supply drop can come down
+export const SKY_THEMES = new Set(['highway', 'street', 'yard', 'roof', 'tower']);
 export const HIDE_CAP = { dumpster: 3, shed: 2 };
 
 // v2.13: what Bram charges for his next six stash slots

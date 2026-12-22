@@ -375,9 +375,93 @@ function buildRoom(world, room, scale = 1) {
     if (tt === T_ONEWAY) drawPlank(g, px, py, T, room.theme, t(x - 1, y) !== T_ONEWAY, t(x + 1, y) !== T_ONEWAY, x, y);
     else if (tt === T_SPIKE) drawSpikes(g, px, py, T);
   }
+  // 6b) v2.26: finer detail, baked into the room once so it costs nothing per frame
+  roomDetail(g, room, T, solid, seed);
   // 7) front deco as darker silhouettes
   decoPass(g, room.deco.filter((d) => !BACK.has(d.kind)), T, room, scale, cw, ch, 0.7);
   return c;
+}
+
+// v2.26: wet floors outside (puddles that catch the moonlight), dark drips under ledges, damp stains and
+// cables indoors, and soft shadow where walls meet the floor. All very low contrast, so rooms stay dark and moody.
+function roomDetail(g, room, T, solid, seed) {
+  const W = room.w, H = room.h, rim = (a) => rgba(T.rim, a);
+  g.save();
+  // floors: find each run of walkable surface
+  for (let y = 1; y < H; y++) {
+    let x = 0;
+    while (x < W) {
+      if (!(solid(x, y) && !solid(x, y - 1))) { x++; continue; }
+      let x1 = x; while (x1 < W && solid(x1, y) && !solid(x1, y - 1)) x1++;
+      const n = x1 - x, py = y * TILE;
+      // a soft shadow where a floor meets a wall at either end
+      for (const [ex, dir] of [[x, 1], [x1, -1]]) if (solid(ex - (dir > 0 ? 1 : 0), y - 1)) { const gx = ex * TILE, gr = g.createLinearGradient(gx, 0, gx + dir * 40, 0); gr.addColorStop(0, 'rgba(0,0,6,0.45)'); gr.addColorStop(1, 'rgba(0,0,6,0)'); g.fillStyle = gr; g.fillRect(Math.min(gx, gx + dir * 40), py - 40, 40, 40); }
+      if (T.out && room.theme !== 'tower') {
+        // puddles: a dark oval with a thin streak of reflected moonlight
+        for (let k = x; k < x1 - 1; k += 3) {
+          if (rnd(k, y, seed + 31) > 0.34) continue;
+          const cx = (k + 0.5 + rnd(k, y, seed + 32)) * TILE, w = 16 + rnd(k, y, seed + 33) * 30;
+          g.fillStyle = rgba(T.rim, 0.1); g.beginPath(); g.ellipse(cx, py - 0.6, w / 2 + 2, 3.2, 0, 0, 7); g.fill();
+          g.fillStyle = 'rgba(6,9,18,0.9)'; g.beginPath(); g.ellipse(cx, py - 0.4, w / 2, 2.4, 0, 0, 7); g.fill();
+          g.strokeStyle = rim(0.55); g.lineWidth = 1.2; g.beginPath(); g.moveTo(cx - w * 0.32, py - 0.8); g.lineTo(cx + w * 0.1, py - 0.8); g.stroke();
+          g.strokeStyle = rim(0.25); g.beginPath(); g.moveTo(cx + w * 0.16, py + 0.2); g.lineTo(cx + w * 0.36, py + 0.2); g.stroke();
+        }
+        // litter: bits of paper and cans caught at the edges
+        for (let k = x; k < x1; k++) if (rnd(k, y, seed + 41) > 0.86) { const lx = (k + rnd(k, y, seed + 42)) * TILE; g.fillStyle = rim(0.16); g.save(); g.translate(lx, py - 1.5); g.rotate((rnd(k, y, seed + 43) - 0.5) * 0.8); g.fillRect(-3, -1.5, 6, 2.2); g.restore(); }
+      } else {
+        // indoors: a faint skirting line just above the floor
+        g.fillStyle = rim(0.12); g.fillRect(x * TILE, py - 9, n * TILE, 1.5);
+        g.fillStyle = 'rgba(0,0,6,0.22)'; g.fillRect(x * TILE, py - 7.5, n * TILE, 7.5);
+      }
+      x = x1;
+    }
+  }
+  // drips and streaks under the underside of ledges and ceilings
+  for (let y = 0; y < H - 1; y++) for (let x = 0; x < W; x++) {
+    if (!solid(x, y) || solid(x, y + 1)) continue;
+    if (rnd(x, y, seed + 51) > 0.3) continue;
+    const px = (x + 0.2 + rnd(x, y, seed + 52) * 0.6) * TILE, py = (y + 1) * TILE, len = 10 + rnd(x, y, seed + 53) * 34;
+    const gr = g.createLinearGradient(0, py, 0, py + len); gr.addColorStop(0, rim(0.16)); gr.addColorStop(1, rim(0)); g.fillStyle = gr; g.fillRect(px - 1, py, 2, len);
+    if (rnd(x, y, seed + 54) > 0.6) { g.fillStyle = rim(0.55); g.beginPath(); g.arc(px, py + len * 0.55, 1.1, 0, 7); g.fill(); } // a drop catching the light
+  }
+  // light falling on the floor under each lamp, window and screen: a soft pool of its colour, with a bright
+  // wet line on the floor's edge (baked in, so it is there on low quality too and costs nothing to draw)
+  for (const L of roomLights(room)) {
+    const lx = L.x - room.gx * TILE, ly = L.y - room.gy * TILE, tx = Math.floor(lx / TILE);
+    let ty = Math.floor(ly / TILE) + 1; while (ty < H && !solid(tx, ty)) ty++;
+    if (ty >= H || ty - ly / TILE > 9) continue;
+    const fy = ty * TILE, rx = (L.cone ? 110 : 70) * Math.min(1.4, L.r / 160), a = Math.min(0.42, L.a * 0.6);
+    g.save(); g.translate(lx, fy); g.scale(1, 0.12);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, L.c + a + ')'); gr.addColorStop(0.5, L.c + (a * 0.4) + ')'); gr.addColorStop(1, L.c + '0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, 7); g.fill(); g.restore();
+    const lg = g.createLinearGradient(lx - rx * 0.7, 0, lx + rx * 0.7, 0); lg.addColorStop(0, L.c + '0)'); lg.addColorStop(0.5, L.c + (a * 1.3) + ')'); lg.addColorStop(1, L.c + '0)');
+    g.fillStyle = lg; g.fillRect(lx - rx * 0.7, fy - 1.2, rx * 1.4, 2);
+    // and a faint glow on the wall behind it, up from the floor
+    g.save(); g.translate(lx, fy); g.scale(1, 0.55);
+    const wg = g.createRadialGradient(0, 0, 0, 0, 0, rx * 0.8); wg.addColorStop(0, L.c + (a * 0.3) + ')'); wg.addColorStop(1, L.c + '0)');
+    g.fillStyle = wg; g.beginPath(); g.arc(0, 0, rx * 0.8, Math.PI, 0); g.fill(); g.restore();
+  }
+  if (!T.out) {
+    // damp stains on the back wall
+    const nS = Math.round(W * H / 90);
+    for (let i = 0; i < nS; i++) {
+      const sx = rnd(i, 1, seed + 61) * W * TILE, sy = rnd(i, 2, seed + 61) * H * TILE, r = 18 + rnd(i, 3, seed + 61) * 46;
+      if (solid(Math.floor(sx / TILE), Math.floor(sy / TILE))) continue;
+      const gr = g.createRadialGradient(sx, sy, 0, sx, sy, r); gr.addColorStop(0, 'rgba(0,0,6,0.3)'); gr.addColorStop(0.7, 'rgba(0,0,6,0.12)'); gr.addColorStop(1, 'rgba(0,0,6,0)'); g.fillStyle = gr; g.fillRect(sx - r, sy - r, r * 2, r * 2);
+      g.strokeStyle = rim(0.05); g.lineWidth = 1; g.beginPath(); g.arc(sx, sy, r * 0.62, 0, 7); g.stroke();
+    }
+    // a few cables slung between walls up near the ceiling
+    for (let y = 1; y < H - 2; y++) for (let x = 0; x < W - 6; x++) {
+      if (!(solid(x, y) && !solid(x + 1, y) && solid(x + 1, y - 1))) continue;
+      if (rnd(x, y, seed + 71) > 0.35) continue;
+      let x2 = x + 1; while (x2 < W && !solid(x2, y)) x2++;
+      if (x2 >= W || x2 - x < 4 || x2 - x > 26) continue;
+      const ax = (x + 1) * TILE, bx = x2 * TILE, ay = y * TILE + 6 + rnd(x, y, seed + 72) * 10, sag = 12 + (x2 - x) * 2.2;
+      g.strokeStyle = 'rgba(3,4,8,0.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, ay + sag * 2, bx, ay); g.stroke();
+      g.strokeStyle = rim(0.28); g.lineWidth = 0.9; g.beginPath(); g.moveTo(ax, ay - 1); g.quadraticCurveTo((ax + bx) / 2, ay + sag * 2 - 1, bx, ay - 1); g.stroke();
+    }
+  }
+  g.restore();
 }
 
 function drawWall(g, T, W, H, seed) {

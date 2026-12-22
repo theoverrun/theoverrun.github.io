@@ -1,9 +1,21 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.25.0';
-export const VERSION_LABEL = 'v2.25';
+export const VERSION = '2.26.0';
+export const VERSION_LABEL = 'v2.26';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.26.0', date: '2026-12-22', title: 'Drop Zone',
+    summary: 'Better teamwork online, supply drops in Free Roam, friendly sparring at the HQ, and the city looks a little wetter and warmer.',
+    items: [
+      'Map markers are shared with your team: yours are pink, theirs are blue, and everyone gets up to 6',
+      'Ping with V or N (or the Ping button): it points out the soldier, drone, container, part or exit ahead of you, and your team sees it for a few seconds',
+      'Six new callouts on B: Over here, Wait for me, Hide, Follow me, Need help and Thanks',
+      'Free Roam supply drops: every few minutes a Korp crate comes down on a parachute somewhere in the city. It always holds an item, it shows on the map, and a soldier goes to check it, so be quick',
+      'Spar with a friend in the HQ: walk up to them and press E, and they press E on you to accept. First to 3 hits wins. Nobody loses health or scrap',
+      'Lamps, windows and screens now light the floor and wall under them, and the city has puddles, drips, damp stains and cables. Rooms are drawn once, so it does not slow anything down',
+    ],
+  },
   {
     version: '2.25.0', date: '2026-12-22', title: 'Loose Lips',
     summary: 'Everyone has a lot more to say, fights feel snappier, and busy places like Free Roam run much more smoothly.',

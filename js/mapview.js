@@ -13,6 +13,8 @@ export function mapView(game) {
 
 // the markers belong to this raid; they show in the world too and clear when you reach them
 export function toggleMark(game, wx, wy, R) {
+  // v2.26: markers go through the host so your whole team sees them
+  if (!R && game.req) { game.req({ k: 'mark', x: wx, y: wy }); return; }
   R = R || game.R; if (!R) return;
   const M = R.marks || (R.marks = []);
   const hit = M.findIndex((q) => Math.abs(q.x - wx) < 40 && Math.abs(q.y - wy) < 40);
@@ -80,7 +82,7 @@ export function bindMapView(canvas, getGame) {
     else if (k === 'ArrowUp' || k === 'KeyW') V.tpy += step;
     else if (k === 'ArrowDown' || k === 'KeyS') V.tpy -= step;
     else if (k === 'Space' || k === 'Enter') { const T = g._mapT; place(g, { x: T.ax + T.aw / 2, y: T.ay + T.ah / 2 }); }
-    else if (k === 'Backspace' || k === 'Delete') { if (g.R) g.R.marks = []; }
+    else if (k === 'Backspace' || k === 'Delete') { if (g.req) g.req({ k: 'markclr' }); else if (g.R) g.R.marks = []; }
     else if (k === 'Digit0' || k === 'KeyR') resetView(g);
     else return;
     e.preventDefault();

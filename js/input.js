@@ -4,7 +4,7 @@ const KEYMAP = {
   // v2.12: number keys 1 to 5 use the hotbar slots (carried part, weapon, sidearm, gadget, scrap); emotes moved to B
   jump: ['Space', 'KeyW', 'ArrowUp', 'KeyZ'], attack: ['KeyJ', 'KeyX', 'Digit2'], dash: ['ShiftLeft', 'ShiftRight', 'KeyL', 'KeyC'],
   grapple: ['KeyF', 'KeyI'], grenade: ['KeyG', 'KeyK', 'Digit4'], use: ['KeyE', 'Enter'], drop: ['KeyQ', 'Digit1'], map: ['Tab'], inv: ['KeyM'],
-  pause: ['Escape', 'KeyP'], shoot: ['KeyH', 'KeyU', 'Digit3'], toss: ['KeyT', 'KeyO', 'Digit5'], emote: ['KeyB'],
+  pause: ['Escape', 'KeyP'], shoot: ['KeyH', 'KeyU', 'Digit3'], toss: ['KeyT', 'KeyO', 'Digit5'], emote: ['KeyB'], ping: ['KeyV', 'KeyN'],
   e1: [], e2: [], e3: [], e4: [], e5: [], e6: [],
 };
 const ACTIONS = Object.keys(KEYMAP);
@@ -117,6 +117,7 @@ export function buildTouchUI(root, input) {
       <button data-a="inv" class="tb small">Bag</button>
       <button data-a="pause" class="tb small">II</button>
       <button id="tb-emote" class="tb small">:)</button>
+      <button data-a="ping" class="tb small">Ping</button>
     </div>`;
   root.appendChild(wrap);
   for (const btn of wrap.querySelectorAll('button[data-a]')) {
