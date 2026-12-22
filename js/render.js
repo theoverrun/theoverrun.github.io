@@ -2199,7 +2199,7 @@ export class Renderer {
       g.fillText(game.net.online ? `${players} in the room${game.net.roomCode ? ' · code ' + game.net.roomCode : ''}` : `Solo · ${diffOf({ diff: game.lobby.diff }).name}`, 124, 36);
       g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(`Next: ${game.lobby.chapter === 5 ? 'Free Roam' : 'Chapter ' + game.lobby.chapter + ', ' + ((CHAPTERS[game.lobby.chapter - 1] || {}).title || '')}${game.lobby.mode === 'player' ? ' · a player is the Enforcer' : ''}`, 124, 56);
       }
-      g.restore(); g.save(); this.uiAt(g, VW, 0); this.scrapCount(g, VW - 150, 12); g.restore();
+      g.restore(); g.save(); if (this.touch) g.translate(0, 64); this.uiAt(g, VW, 0); this.scrapCount(g, VW - 150, 12); g.restore();
       // v2.15: a pointer to the mission door while it is off to the right, so new players know where raids start
       if (!game.tut && m.body.x < 47 * 32 && !game.convo) {
         const pulse = 0.75 + Math.sin(this.t * 4) * 0.25, txt = 'Mission door';
@@ -2238,7 +2238,8 @@ export class Renderer {
       g.restore();
       if (!m.isDiboy) { g.save(); this.uiAt(g, VW, VH); this.drawHotbar(g, game); g.restore(); }
       // objectives + the bearing strip
-      g.save(); this.uiAt(g, VW, 0); this.drawObjectives(g, game); g.restore();
+      // v2.35: on touch screens the goals sit under the top row of buttons instead of behind them
+      g.save(); if (this.touch) g.translate(0, 64); this.uiAt(g, VW, 0); this.drawObjectives(g, game); g.restore(); if (this.touch && this._objBox && !this._objBox.tm) this._objBox = { ...this._objBox, y: this._objBox.y + 64, tm: 1 };
       if (!(R.introT > 0)) this.drawCompass(g, game);
       // timers
       let msg = null, col = '#ffc83d';
@@ -3287,8 +3288,9 @@ export class Renderer {
         if (seenRoom(rb.id)) continue;
         const x = ox + RX(rb) * TILE * sc, y = oy + RY(rb) * TILE * scY, rw = rb.w * TILE * sc, rh = rb.h * TILE * scY;
         if (x > ax + aw || y > ay + ah || x + rw < ax || y + rh < ay) continue;
-        g.fillStyle = 'rgba(244,234,214,0.025)'; g.fillRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
-        g.strokeStyle = near.has(rb.id) ? 'rgba(244,234,214,0.2)' : 'rgba(244,234,214,0.1)'; g.strokeRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
+        // v2.35: easier to see (they were almost invisible)
+        g.fillStyle = 'rgba(244,234,214,0.05)'; g.fillRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
+        g.lineWidth = 1.5; g.strokeStyle = near.has(rb.id) ? 'rgba(244,234,214,0.42)' : 'rgba(244,234,214,0.26)'; g.strokeRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
       }
       g.restore();
     }
@@ -3398,7 +3400,7 @@ export class Renderer {
     // top strip
     g.textAlign = 'left'; g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.45)';
     g.fillText(this.touch ? 'Pinch to zoom · drag to move · tap to mark (up to ' + MAX_MARKS + ')' : 'Scroll or +/- to zoom · drag or arrows to move · click or Space to mark (up to ' + MAX_MARKS + ')', ax, 24);
-    g.textAlign = 'right'; g.fillText(this.touch ? (game.mapZoom ? 'MAP BUTTON: CLOSE' : 'MAP BUTTON: THIS AREA') : (game.mapZoom ? 'TAB  CLOSE' : 'TAB  THIS AREA'), VW - 24, 24);
+    g.textAlign = 'right'; g.fillText(this.touch ? (game.mapZoom ? 'Map button: close the map' : 'Map button: zoom in on your area') : (game.mapZoom ? 'Tab or Esc: close the map' : 'Tab: zoom in on your area · Esc: close'), VW - 24, 24);
     // the middle of the view, where Space drops a marker
     if (!this.touch) { const cx = ax + aw / 2, cy = ay + ah / 2; g.strokeStyle = 'rgba(255,111,181,0.4)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - 7, cy); g.lineTo(cx - 3, cy); g.moveTo(cx + 3, cy); g.lineTo(cx + 7, cy); g.moveTo(cx, cy - 7); g.lineTo(cx, cy - 3); g.moveTo(cx, cy + 3); g.lineTo(cx, cy + 7); g.stroke(); }
     // zoom level, bottom right of the map

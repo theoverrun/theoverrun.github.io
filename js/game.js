@@ -1273,38 +1273,41 @@ export class Game {
     const fin = !!r.fin && dir === 'side';
     const box = swingBox(pl, f, dir, big, fin);
     let hitAny = false;
+    // v2.35: a swing stops at walls and floors: it only lands on what you could reach in a straight line
+    const w = this.world, hx = pl.x + pl.w / 2, hy = pl.y + 16;
+    const reach = (o) => { const ox = o.x + (o.w || 0) / 2, oy = o.y + (o.h || 0) / 2; return w.los(hx, hy, ox, oy) || w.los(hx, hy, ox, o.y + 4) || w.los(hx, pl.y + pl.h - 6, ox, o.y + (o.h || 0) - 6); };
     // Enforcer player hit by a survivor
     if (!pl.dib) {
       for (const o of this.allPlayerViews()) {
-        if (o.dib && aabb(box, o)) { this.hostEvent({ k: 'stun', pid: o.pid, t: fin ? 2.2 : 1.6 }); this.hostEvent({ k: 'fx', text: 'BONK!', x: o.x + o.w / 2, y: o.y - 10, c: '#9b3fb5', s: 'hit', shake: 5 }); hitAny = true; }
+        if (o.dib && aabb(box, o) && reach(o)) { this.hostEvent({ k: 'stun', pid: o.pid, t: fin ? 2.2 : 1.6 }); this.hostEvent({ k: 'fx', text: 'BONK!', x: o.x + o.w / 2, y: o.y - 10, c: '#9b3fb5', s: 'hit', shake: 5 }); hitAny = true; }
       }
     }
     const en = r.noEnf ? null : E.enf;
-    if (en && !pl.dib && aabb(box, en) && en.immune <= 0 && en.st !== 'wait') {
+    if (en && !pl.dib && aabb(box, en) && reach(en) && en.immune <= 0 && en.st !== 'wait') {
       // hitting him mid-leap is a counter: a longer stun
       const counter = !!en.leap || en.lungeT > 0;
       en.stun = (fin ? 2.2 : 1.6) + ((tool.base === 'bat' || tool.base === 'sledge') ? 0.4 : 0) + (counter ? 1.2 : 0); en.immune = 4.5; en.st = 'stunned'; en.leap = null; en.kx = f * (fin ? 420 : 260);
       this.hostEvent({ k: 'fx', text: counter ? 'COUNTER!' : fin ? 'KA-BONK!' : 'BONK!', x: en.x + en.w / 2, y: en.y - 10, c: '#9b3fb5', s: 'hit', shake: 6 });
       this.hostEvent({ k: 'grade', pid, g: counter ? 'counter' : 'stun' });
       hitAny = true;
-    } else if (en && !pl.dib && aabb(box, en) && en.immune > 0) {
+    } else if (en && !pl.dib && aabb(box, en) && reach(en) && en.immune > 0) {
       this.hostEvent({ k: 'fx', text: 'NOPE', x: en.x + en.w / 2, y: en.y - 10, c: '#2b2b2b' });
     }
     for (const d of E.drones) {
       if (d.dead) continue;
-      if (aabb(box, d.baby ? { x: d.x - 12, y: d.y - 9, w: 24, h: 18 } : { x: d.x - 18, y: d.y - 14, w: 36, h: 28 })) { this.damageDrone(d, fin ? 2 : 1); d.x += f * 34; d.fl = 0.15; hitAny = true; }
+      if (aabb(box, d.baby ? { x: d.x - 12, y: d.y - 9, w: 24, h: 18 } : { x: d.x - 18, y: d.y - 14, w: 36, h: 28 }) && reach({ x: d.x, y: d.y })) { this.damageDrone(d, fin ? 2 : 1); d.x += f * 34; d.fl = 0.15; hitAny = true; }
     }
     for (const tu of E.turrets || []) {
       if (tu.off > 0) continue;
-      if (aabb(box, { x: tu.x - 14, y: tu.y - 6, w: 28, h: 26 })) { this.damageTurret(tu, fin ? 2 : 1); hitAny = true; }
+      if (aabb(box, { x: tu.x - 14, y: tu.y - 6, w: 28, h: 26 }) && reach({ x: tu.x, y: tu.y + 8 })) { this.damageTurret(tu, fin ? 2 : 1); hitAny = true; }
     }
     for (const tk of E.ticks || []) {
       if (tk.ko > 0) continue;
-      if (tk.on === pid || aabb(box, { x: tk.x - 4, y: tk.y - 4, w: tk.w + 8, h: tk.h + 8 })) { this.knockTick(tk, f); hitAny = true; }
+      if (tk.on === pid || (aabb(box, { x: tk.x - 4, y: tk.y - 4, w: tk.w + 8, h: tk.h + 8 }) && reach(tk))) { this.knockTick(tk, f); hitAny = true; }
     }
     for (const g of E.grunts) {
       if (g.ko > 0) continue;
-      if (aabb(box, g)) {
+      if (aabb(box, g) && reach(g)) {
         // shield troopers block hits from the front; hit them from behind, from above, or break the guard with a finisher
         const front = Math.sign((pl.x + pl.w / 2) - (g.x + 11)) === g.f;
         if (g.type === 'shield' && front && dir === 'side' && !(g.guardT > 0)) {
@@ -1375,7 +1378,8 @@ export class Game {
     // v2.15: Tab opens the map, a second Tab zooms in on where you are, a third closes it
     if (pressed.map && !this.env.ui.modalOpen()) { if (!this.mapOpen) { this.mapOpen = true; this.mapZoom = false; } else if (!this.mapZoom && this.scene === 'round') this.mapZoom = true; else { this.mapOpen = false; this.mapZoom = false; } }
     if (pressed.inv) { const ui = this.env.ui; if (ui.invOpen && ui.invOpen()) ui.close(); else if (!ui.modalOpen() && this.scene) { this.mapOpen = false; ui.inventory(); } }
-    if (pressed.pause) this.env.ui.togglePause();
+    // v2.35: Esc on the Tab map closes the map (it used to open the pause menu on top of it)
+    if (pressed.pause) { if (this.mapOpen && !this.env.ui.modalOpen()) { this.mapOpen = false; this.mapZoom = false; } else this.env.ui.togglePause(); }
     const blocked = this.env.ui.modalOpen() || this.paused;
     const inp = blocked ? { held: {}, pressed: {} } : { held, pressed };
     if (this.mapOpen && !blocked) { inp.held = {}; inp.pressed = { map: pressed.map }; }
@@ -1394,8 +1398,9 @@ export class Game {
     const frozen = this.hitStop > 0;
     if (frozen) this.hitStop -= dt;
     // a perfect parry in a solo raid slows the world for a breath
+    // v2.35: you move in the slow-down too (it used to freeze you for half a second)
     if (!frozen && this.slowT > 0) { this.slowT -= dt; dt *= 0.45; }
-    else this.updateMe(dt, inp);
+    this.updateMe(dt, inp);
     this.updateRemotes(dt);
     if (this.net.isHost && R && !R.ended && !frozen) this.hostUpdate(dt);
     else if (R) this.clientDead(dt);
@@ -1855,15 +1860,18 @@ export class Game {
     let p = null;
     if (d.by === m.pid) p = { x: m.body.x, y: m.body.y, w: m.body.w, h: m.body.h, f: m.body.facing, es: m.escaped, dn: m.downed };
     else { const q = this.players.get(d.by); if (q) p = { x: q.x, y: q.y, w: q.w || PLAYER_W, h: q.h || PLAYER_H, f: q.f || 1, es: q.es, dn: q.dn }; }
+    // v2.35: whoever cut them free left the game: they follow the host instead of standing there for good
+    if (!p && d.by !== m.pid) { const hp = [...this.players.values()].find((q) => q.pid === this.net.hostId); if (this.net.isHost || !hp) { d.by = m.pid; p = { x: m.body.x, y: m.body.y, w: m.body.w, h: m.body.h, f: m.body.facing, es: m.escaped, dn: m.downed }; } else { d.by = hp.pid; p = { x: hp.x, y: hp.y, w: hp.w || PLAYER_W, h: hp.h || PLAYER_H, f: hp.f || 1, es: hp.es, dn: hp.dn }; } if (d.wk) d.wk.key = null; }
     if (!p) return;
     if (p.es) { d.safe = Math.min(1, d.safe + dt * 2); return; }
     const tx = p.x + p.w / 2 - (p.f || 1) * 30, ty = p.y + p.h;
     const dx = tx - d.x, dy = ty - d.y;
-    if (Math.abs(dx) > 9 * TILE || Math.abs(dy) > 6 * TILE) { d.x = tx; d.y = ty; d.walk = 0; return; }
-    const sp = p.dn ? 0 : 250;
-    const mv = Math.sign(dx) * Math.min(Math.abs(dx), sp * dt);
-    if (Math.abs(dx) > 6) { d.x += mv; d.f = Math.sign(dx); d.walk += dt; } else d.walk = 0;
-    d.y += dy * Math.min(1, dt * 9);
+    // v2.35: they really walk after you, over the floors and through the doors you used, like the people you free.
+    // They used to glide through floors and jump straight to you when they fell behind.
+    // the end of their route moves with you, so they never walk to where you were a moment ago
+    { const W = d.wk, L = W && W.key === 'follow' && W.route && W.route[W.route.length - 1]; if (L && !L.door) { L.x = tx; L.y = ty; } }
+    if (!p.dn && (Math.abs(dx) > 40 || Math.abs(dy) > 24)) this.walkRoute(d, dt, 1.15, () => this.followRoute(d, d.by, tx, ty), 'follow');
+    else { this.walkRest(d, dt); d.walk = 0; }
     // v2.13: a rescued trader helps on the way out: carries scrap for you, points out things to search, and throws lures
     const R = this.R, E = this.enemies, dd = dealerById(d.id), mine = d.by === this.me.pid;
     d.sayT = Math.max(0, (d.sayT || 0) - dt); d.cd = Math.max(0, (d.cd ?? 6) - dt); d.spotT = (d.spotT ?? 5) - dt;
@@ -1968,7 +1976,10 @@ export class Game {
         }
         continue;
       }
-      const pl = this.followerOf(p.by); if (!pl) continue;
+      let pl = this.followerOf(p.by);
+      // v2.35: the player who freed them left the game: they go on with the nearest player still here instead of freezing
+      if (!pl && host) { let best = this.me.pid, bd = Infinity; for (const v of this.allPlayerViews()) { if (v.dib) continue; const d = Math.abs(v.x - p.x) + Math.abs(v.y - p.y); if (d < bd) { bd = d; best = v.pid; } } p.by = best; if (p.wk) p.wk.key = null; pl = this.followerOf(p.by); }
+      if (!pl) continue;
       if (pl.es) { p.safe = Math.min(1, (p.safe || 0) + dt * 2); continue; }
       if (p.wait) {
         // v2.19: at the exit they crouch down out of the way. With the scrap you gave them they build a camouflage cover
@@ -2068,7 +2079,7 @@ export class Game {
   navPoints(fx, fy, tx, ty) {
     const w = this.world; if (!w.nav) return null;
     const a = w.segUnder(fx, fy - 20), b = w.segUnder(tx, ty - 20); if (!a || !b) return null;
-    const path = a === b ? [] : w.findPath(a, b, 3000); if (!path) return null;
+    const path = a === b ? [] : w.findPath(a, b, 3000, null, true); if (!path) return null;
     const pts = [];
     for (const e of path) { pts.push({ x: (e.ax + 0.5) * TILE, y: w.nav.segs[e.from].r * TILE }); pts.push({ x: (e.bx + 0.5) * TILE, y: w.nav.segs[e.to].r * TILE, door: e.portal ? 1 : 0 }); }
     pts.push({ x: tx, y: ty });
@@ -2112,7 +2123,9 @@ export class Game {
   walkRoute(p, dt, sp, plan, key) {
     const w = this.world, b = this.walkBody(p), W = p.wk;
     W.age = (W.age || 0) + dt;
-    if (W.key !== key || !W.route || (key === 'follow' && W.age > 1)) { W.key = key; W.route = plan() || []; W.i = 0; W.age = 0; W.best = Infinity; W.stuck = 0; W.fail = 0; }
+    // v2.35: a follow route is worked out again every second, but never in mid-air (a new plan halfway over a gap
+    // used to steer them down into it)
+    if (W.key !== key || !W.route || (key === 'follow' && W.age > 1 && b.onGround)) { W.key = key; W.route = plan() || []; W.i = 0; W.age = 0; W.best = Infinity; W.stuck = 0; W.fail = 0; }
     const R2 = W.route;
     // v2.31: a landing spot only counts once they stand on it (passing up through a thin floor is not landing)
     const landed = (q) => q.door == null || (b.onGround && Math.abs(q.y - (b.y + b.h)) < 6);
@@ -2150,6 +2163,8 @@ export class Game {
     // v2.31: a gap ahead and the point is across it (not down in it): jump at the edge instead of walking off
     if (b.onGround && !W.out && (inp.left || inp.right) && dy < 1.5 * TILE && Math.abs(dx) > TILE) { const cx = Math.floor((fx + dir * 16) / TILE), r0 = Math.floor((fy + 4) / TILE); let floor = false; for (let r = r0; r <= r0 + 1; r++) { const t = w.tile(cx, r); if (w.solidAt(cx, r) || t === 2) floor = true; } if (!floor) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; W.gapJ = 1; } }
     if (W.gapJ && !b.onGround && b.vy < 0) inp.jump = inp.jumpHeld = true;
+    // v2.35: still over the gap at the top of the jump: the second jump carries them across (Stan fell into the hole in House 1)
+    if (W.gapJ && !b.onGround && b.vy > -40 && !W.dj) { inp.jumpPressed = true; inp.jump = inp.jumpHeld = true; W.dj = 1; }
     if (b.onGround) W.gapJ = 0;
     // v2.31: keep holding jump while the point is still above your feet, and use the second jump at the top of the
     // first whenever you are still short of it, even by a little
@@ -2879,14 +2894,14 @@ export class Game {
           // v2.32: a drop can also be a hop off the edge: he gets clear of the ledge first, then falls (lets him off
           // a block whose side is right next to the floor he lands on)
           const arcClear = (hgt, drop, X0 = x0, X1 = x1) => { for (let i = 1; i < 32; i++) { const k = i / 32, cx = X0 + (X1 - X0) * (drop ? Math.min(1, k / 0.4) : k), fy = drop ? y0 + (y1 - y0) * k * k - hgt * 4 * k * (1 - k) : y0 + (y1 - y0) * k - hgt * 4 * k * (1 - k); const bx0 = Math.floor((cx - en.w / 2 + 3) / TILE), bx1 = Math.floor((cx + en.w / 2 - 3) / TILE), by0 = Math.floor((fy - en.h + 3) / TILE), by1 = Math.floor((fy - 3) / TILE); for (let ty = by0; ty <= by1; ty++) for (let tx = bx0; tx <= bx1; tx++) if (w.solidAt(tx, ty)) return false; } return true; }; // one-way ledges can be jumped up through
-          let drop = false, hgt = [up + 1.4, up + 0.7, up + 2.2, up + 0.25, up + 3].map((h) => h * TILE).find((h) => arcClear(h, false));
+          let drop = false, hgt = [up + 1.4, up + 0.7, up + 2.2, up + 0.25, up + 3, 1.2, 0.8, 0.5].map((h) => h * TILE).find((h) => arcClear(h, false)); // v2.35: flat hops too, for a floor right overhead (the mall escalators)
           if (hgt == null && y1 > y0 + TILE) { hgt = [0.6, 0.3, 1.2].map((h) => h * TILE).find((h) => arcClear(h, true)); drop = hgt != null; }
           // v2.32: no clear arc from this spot: try other take-off and landing spots along the two floors before giving up on the jump
           if (hgt == null) {
             const from = w.nav.segs[e.from]; let alt = null;
             const tks = []; for (let x = from.x0; x <= from.x1; x++) tks.push(x); tks.sort((a, b) => Math.abs(a - e.ax) - Math.abs(b - e.ax));
             for (const ax of tks.slice(0, 10)) { const lds = []; for (let x = to.x0; x <= to.x1; x++) if (Math.abs(x - ax) <= 8) lds.push(x); lds.sort((a, b) => Math.abs(a - ax) - Math.abs(b - ax));
-              for (const bx of lds.slice(0, 6)) { const X0 = (ax + 0.5) * TILE, X1 = (bx + 0.5) * TILE; if ([up + 1.4, up + 0.7, up + 2.2, up + 0.25, up + 3].some((h) => arcClear(h * TILE, false, X0, X1)) || (y1 > y0 + TILE && [0.6, 0.3, 1.2].some((h) => arcClear(h * TILE, true, X0, X1)))) { alt = { ax, bx }; break; } }
+              for (const bx of lds.slice(0, 6)) { const X0 = (ax + 0.5) * TILE, X1 = (bx + 0.5) * TILE; if ([up + 1.4, up + 0.7, up + 2.2, up + 0.25, up + 3, 1.2, 0.8, 0.5].some((h) => arcClear(h * TILE, false, X0, X1)) || (y1 > y0 + TILE && [0.6, 0.3, 1.2].some((h) => arcClear(h * TILE, true, X0, X1)))) { alt = { ax, bx }; break; } }
               if (alt) break; }
             if (alt && (alt.ax !== e.ax || alt.bx !== e.bx || !e.tight)) { en.path[0] = { ...e, ax: alt.ax, bx: alt.bx, tight: 1 }; return; } // walk to that exact spot first
           }
@@ -3661,16 +3676,18 @@ export class Game {
 
   explode(p) {
     p.dead = true;
-    const E = this.enemies;
+    const E = this.enemies, w = this.world;
+    // v2.35: a blast stops at walls and floors: only what it can reach in a straight line is hit
+    const sees = (x, y) => w.los(p.x, p.y - 6, x, y) || w.los(p.x, p.y - 14, x, y);
     if (p.k === 'smoke') { this.hostEvent({ k: 'smoke', x: Math.round(p.x), y: Math.round(p.y), pw: p.pw || 1 }); return; }
     if (p.k === 'flash') {
       this.hostEvent({ k: 'flash', x: Math.round(p.x), y: Math.round(p.y), pw: p.pw || 1 });
       const pw = p.pw || 1, R3 = 130 * Math.sqrt(pw), en = E.enf, dz = 2.5 * (0.6 + 0.4 * pw);
-      if (en && en.st !== 'wait' && dist(p.x, p.y, en.x + en.w / 2, en.y + en.h / 2) < R3 + 20) { en.stun = Math.max(en.stun, dz); en.st = 'stunned'; en.leap = null; }
-      for (const g of E.grunts) if (g.ko <= 0 && dist(p.x, p.y, g.x + 11, g.y + 22) < R3) { g.daze = dz; g.aim = 0; g.fireT = Math.max(g.fireT, dz); }
-      for (const d of E.drones) if (!d.dead && dist(p.x, p.y, d.x, d.y) < R3 + 20) { if (pw >= 2) this.damageDrone(d, 2); d.daze = dz; d.alert = 0; if (d.call > 0) this.cutCall(d); }
-      for (const tu of E.turrets || []) if (dist(p.x, p.y, tu.x, tu.y) < R3 + 20) { tu.daze = 3; tu.st = 'scan'; }
-      for (const v of this.allPlayerViews()) if (v.dib && dist(p.x, p.y, v.x + v.w / 2, v.y + v.h / 2) < R3 + 20) this.hostEvent({ k: 'stun', pid: v.pid, t: dz });
+      if (en && en.st !== 'wait' && dist(p.x, p.y, en.x + en.w / 2, en.y + en.h / 2) < R3 + 20 && sees(en.x + en.w / 2, en.y + en.h / 2)) { en.stun = Math.max(en.stun, dz); en.st = 'stunned'; en.leap = null; }
+      for (const g of E.grunts) if (g.ko <= 0 && dist(p.x, p.y, g.x + 11, g.y + 22) < R3 && sees(g.x + 11, g.y + 22)) { g.daze = dz; g.aim = 0; g.fireT = Math.max(g.fireT, dz); }
+      for (const d of E.drones) if (!d.dead && dist(p.x, p.y, d.x, d.y) < R3 + 20 && sees(d.x, d.y)) { if (pw >= 2) this.damageDrone(d, 2); d.daze = dz; d.alert = 0; if (d.call > 0) this.cutCall(d); }
+      for (const tu of E.turrets || []) if (dist(p.x, p.y, tu.x, tu.y) < R3 + 20 && sees(tu.x, tu.y + 6)) { tu.daze = 3; tu.st = 'scan'; }
+      for (const v of this.allPlayerViews()) if (v.dib && dist(p.x, p.y, v.x + v.w / 2, v.y + v.h / 2) < R3 + 20 && sees(v.x + v.w / 2, v.y + v.h / 2)) this.hostEvent({ k: 'stun', pid: v.pid, t: dz });
       return;
     }
     this.hostEvent({ k: 'fx', text: 'BOOM!', x: p.x, y: p.y - 20, c: '#ee8a2c', s: 'boom', shake: Math.round(10 * Math.min(1.6, p.pw || 1)), r: Math.round(90 * Math.sqrt(p.pw || 1)) });
@@ -3678,23 +3695,23 @@ export class Game {
     const R2 = (p.o === 'e' ? 90 : 140) * Math.sqrt(p.pw || 1);
     if (p.o !== 'e') this.hostEvent({ k: 'boom2', x: Math.round(p.x), y: Math.round(p.y), s: Math.min(1.8, 1.1 * Math.sqrt(p.pw || 1)) });
     if (p.o === 'e') {
-      for (const s of this.allPlayerViews()) if (!s.dib && !s.dn && !s.es && (s.hd === null || s.hd === undefined) && dist(p.x, p.y, s.x + s.w / 2, s.y + s.h / 2) < R2) this.damagePlayer(s.pid, 1);
+      for (const s of this.allPlayerViews()) if (!s.dib && !s.dn && !s.es && (s.hd === null || s.hd === undefined) && dist(p.x, p.y, s.x + s.w / 2, s.y + s.h / 2) < R2 && sees(s.x + s.w / 2, s.y + s.h / 2)) this.damagePlayer(s.pid, 1);
       return;
     }
     const en = E.enf;
-    if (en && dist(p.x, p.y, en.x + en.w / 2, en.y + en.h / 2) < R2 + 20 && en.st !== 'wait') { en.stun = 4; en.immune = 6; en.st = 'stunned'; en.leap = null; }
-    for (const d of E.drones) if (!d.dead && dist(p.x, p.y, d.x, d.y) < R2 + 20) this.damageDrone(d, 2);
-    for (const tu of E.turrets || []) if (tu.off <= 0 && dist(p.x, p.y, tu.x, tu.y) < R2 + 20) this.damageTurret(tu, 2);
+    if (en && dist(p.x, p.y, en.x + en.w / 2, en.y + en.h / 2) < R2 + 20 && en.st !== 'wait' && sees(en.x + en.w / 2, en.y + en.h / 2)) { en.stun = 4; en.immune = 6; en.st = 'stunned'; en.leap = null; }
+    for (const d of E.drones) if (!d.dead && dist(p.x, p.y, d.x, d.y) < R2 + 20 && sees(d.x, d.y)) this.damageDrone(d, 2);
+    for (const tu of E.turrets || []) if (tu.off <= 0 && dist(p.x, p.y, tu.x, tu.y) < R2 + 20 && sees(tu.x, tu.y + 6)) this.damageTurret(tu, 2);
     for (const g of E.grunts) {
       if (g.ko > 0) continue;
-      const dd = dist(p.x, p.y, g.x + 11, g.y + 22); if (dd > R2 + 10) continue;
+      const dd = dist(p.x, p.y, g.x + 11, g.y + 22); if (dd > R2 + 10 || !(sees(g.x + 11, g.y + 22) || sees(g.x + 11, g.y + 6))) continue;
       const k = 1 - dd / (R2 + 10), side = Math.sign(g.x + 11 - p.x) || 1;
       // inner 55%: knocked out. outer ring: 2 damage, thrown back and dazed
       if (k > 0.45 || (g.hp ?? 3) <= 2) { this.koGrunt(g); this.R.kos = (this.R.kos || 0) + 1; this.koLoot(g); }
       else { g.hp = (g.hp ?? 3) - 2; g.kx = side * 420 * k + side * 120; g.daze = Math.max(g.daze || 0, 1.5); g.aim = 0; g.fireT = Math.max(g.fireT, 1.5); g.fl = 0.15; g.hunt = Math.max(g.hunt || 0, 5); g.lastSeenX = p.x; }
     }
-    for (const tk of E.ticks || []) if (tk.ko <= 0 && dist(p.x, p.y, tk.x + 9, tk.y + 6) < R2 + 10) this.knockTick(tk, Math.sign(tk.x - p.x) || 1);
-    for (const v of this.allPlayerViews()) if (v.dib && dist(p.x, p.y, v.x + v.w / 2, v.y + v.h / 2) < R2 + 20) this.hostEvent({ k: 'stun', pid: v.pid, t: 3.5 });
+    for (const tk of E.ticks || []) if (tk.ko <= 0 && dist(p.x, p.y, tk.x + 9, tk.y + 6) < R2 + 10 && sees(tk.x + 9, tk.y + 4)) this.knockTick(tk, Math.sign(tk.x - p.x) || 1);
+    for (const v of this.allPlayerViews()) if (v.dib && dist(p.x, p.y, v.x + v.w / 2, v.y + v.h / 2) < R2 + 20 && sees(v.x + v.w / 2, v.y + v.h / 2)) this.hostEvent({ k: 'stun', pid: v.pid, t: 3.5 });
     for (const c of this.R.crates) if (!c.broken && dist(p.x, p.y, (c.gx + 0.5) * TILE, (c.gy + 0.5) * TILE) < R2) this.hostEvent({ k: 'crate', id: c.id });
   }
 

@@ -274,7 +274,7 @@ export function playCutscene(root, name, onDone) {
   const cap = document.createElement('p'); cap.className = 'cscap';
   const ttl = document.createElement('div'); ttl.className = 'csttl';
   const skip = document.createElement('button'); skip.className = 'btn small csskip'; skip.textContent = 'Skip'; skip.setAttribute('aria-label', 'Skip cutscene');
-  const hint = document.createElement('span'); hint.className = 'cshint'; hint.textContent = 'Space: next';
+  const hint = document.createElement('span'); hint.className = 'cshint'; hint.textContent = (document.getElementById('touch') || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) ? 'Tap: next' : 'Space: next'; // v2.35: touch wording on touch screens
   wrap.append(cv, cap, ttl, skip, hint);
   root.appendChild(wrap);
   const g = cv.getContext('2d');
@@ -282,13 +282,14 @@ export function playCutscene(root, name, onDone) {
   const total = shots.reduce((a, s) => a + s.d, 0);
   const finish = () => {
     if (done) return; done = true;
-    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('keydown', onKey, true);
     wrap.classList.add('out');
     setTimeout(() => { wrap.remove(); onDone && onDone(); }, 420);
   };
   const next = () => { i++; st = 0; if (i >= shots.length) finish(); };
-  const onKey = (e) => { if (['Space', 'Enter', 'ArrowRight'].includes(e.code)) { e.preventDefault(); next(); } else if (e.code === 'Escape') finish(); };
-  window.addEventListener('keydown', onKey);
+  // v2.35: the cutscene keeps its keys to itself, so Esc skips it without also opening the pause menu
+  const onKey = (e) => { if (done) return; if (['Space', 'Enter', 'ArrowRight'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); next(); } else if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); e.stopImmediatePropagation(); finish(); } };
+  window.addEventListener('keydown', onKey, true);
   // v2.17: Skip works on the first press, also on touch screens (the press no longer reaches the scene)
   for (const ev of ['pointerdown', 'touchstart', 'mousedown']) skip.addEventListener(ev, (e) => { e.stopPropagation(); if (e.cancelable) e.preventDefault(); finish(); }, { passive: false });
   skip.addEventListener('click', (e) => { e.stopPropagation(); finish(); });

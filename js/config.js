@@ -1,9 +1,29 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.34.2';
-export const VERSION_LABEL = 'v2.34.2';
+export const VERSION = '2.35.0';
+export const VERSION_LABEL = 'v2.35';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.35.0', date: '2026-12-22', title: 'Fix List',
+    summary: 'A big round of fixes: the Enforcer reaches every area, nothing hits through walls, touch screens fit, and saves are safer.',
+    items: [
+      'The Enforcer can now reach the Rooftops (Chapter 3 and Free Roam) and the Ruined Mall',
+      'Grenades, Korp bombs and swings no longer hit through walls',
+      'A parry no longer freezes you for a moment',
+      'Stan and Chloe no longer fall into the basement of House 1 in Free Roam',
+      'Freed people and rescued traders keep going if the player who freed them leaves, and the trader walks to you instead of jumping',
+      'Freed people never try a jump that nobody could fit through',
+      'Esc skips a cutscene and closes the Tab map',
+      'A press on the title screen while it loads is kept',
+      'On touch screens the buttons no longer cover the goals, the hotbar, cutscenes or the pause menu, keyboard hints are gone, and Dash, Rope and Shoot only show once you have them',
+      'The top bar and Settings fit smaller screens',
+      'Two open tabs no longer save over each other: the older one pauses',
+      'Music and sound stop while the game is in a hidden tab',
+      'Clearer wording on difficulties, the lure tip, the map hints and the chapter count, and No Sidearm is no longer counted as an item',
+      'Areas you haven\'t visited are easier to see on the Tab map',
+    ],
+  },
   {
     version: '2.34.2', date: '2026-12-22', title: 'Safe Count',
     summary: 'This version never connects to old copies of the game that still link browsers directly.',
@@ -845,7 +865,7 @@ export const MAX_PLAYERS = 8;
 // v2.19: difficulty, picked before a raid. The host's pick counts for everyone in the room.
 export const DIFFS = [
   { id: 0, name: 'Scout', desc: '+1 heart, softer soldiers, scrap x0.75. Keep your loot even if caught', hearts: 1, sight: 0.75, hp: -1, hpMul: 0.6, scrap: 0.75, rare: 1, fire: 1.25, babies: 1, babyCap: 1, hitCall: 0.25 },
-  { id: 1, name: 'Raider', desc: 'The normal game. No extract, no loot', hearts: 0, sight: 1, hp: 0, hpMul: 0.8, scrap: 1, rare: 1, fire: 1, babies: 2, babyCap: 3, hitCall: 0.4 },
-  { id: 2, name: 'Overrun', desc: '-1 heart, sharper soldiers, scrap x1.5, more rare crates. No extract, no loot', hearts: -1, sight: 1.25, hp: 1, hpMul: 1.1, scrap: 1.5, rare: 2, fire: 0.75, babies: 3, babyCap: 4, hitCall: 0.6 },
+  { id: 1, name: 'Raider', desc: 'The normal game. Loot only counts if you extract', hearts: 0, sight: 1, hp: 0, hpMul: 0.8, scrap: 1, rare: 1, fire: 1, babies: 2, babyCap: 3, hitCall: 0.4 },
+  { id: 2, name: 'Overrun', desc: '-1 heart, sharper soldiers, scrap x1.5, more rare crates. Loot only counts if you extract', hearts: -1, sight: 1.25, hp: 1, hpMul: 1.1, scrap: 1.5, rare: 2, fire: 0.75, babies: 3, babyCap: 4, hitCall: 0.6 },
 ];
 export const diffOf = (cfg) => DIFFS[Math.max(0, Math.min(2, (cfg && cfg.diff) ?? 1))];

@@ -150,7 +150,7 @@ export class UI {
     ]);
     this.root.appendChild(s);
     const rg = run.getContext('2d');
-    let rt = 0, lastT = null, ready = false, fadeAt = -1, readyAt = -1;
+    let rt = 0, lastT = null, ready = false, fadeAt = -1, readyAt = -1, wantGo = false;
     const MIN = 2.6;
     const fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready.catch(() => {}) : Promise.resolve();
     let fontsOk = false; fontsReady.then(() => { fontsOk = true; });
@@ -167,16 +167,17 @@ export class UI {
       if (!ready) {
         const k = Math.min(1, rt / MIN) * (fontsOk || rt > 6 ? 1 : 0.9);
         bar.firstChild.style.width = Math.round(k * 100) + '%';
-        ltxt.textContent = LINES[Math.min(LINES.length - 1, Math.floor(k * LINES.length))];
-        if (k >= 1) { ready = true; readyAt = rt; s.classList.remove('loading'); s.classList.add('ready'); }
+        ltxt.textContent = wantGo ? 'Starting...' : LINES[Math.min(LINES.length - 1, Math.floor(k * LINES.length))];
+        if (k >= 1) { ready = true; readyAt = rt; s.classList.remove('loading'); s.classList.add('ready'); if (wantGo) go(); }
       }
       if (fadeAt >= 0 && rt - fadeAt > 0.5) { fadeAt = -2; if (this.sv.seenVersion !== VERSION) { this.sv.seenVersionPrev = this.sv.seenVersion || ''; this.showMenu(true); } else this.showMenu(false); return; }
       requestAnimationFrame(runTick);
     };
     requestAnimationFrame(runTick);
+    // v2.35: a press while it is still loading is kept and used the moment it is ready (it used to be ignored)
     const go = (e) => {
       if (e && e.target && e.target.tagName === 'INPUT') return;
-      if (!ready) return;
+      if (!ready) { wantGo = true; ltxt.textContent = 'Starting...'; try { this.app.unlockAudio(); } catch (er) { /* later */ } return; }
       window.removeEventListener('keydown', go); s.removeEventListener('pointerup', go);
       this.app.unlockAudio();
       sfx('click');
@@ -255,7 +256,7 @@ export class UI {
     const newsCard = el('button', { class: 'newscard', 'aria-label': "What's New", onclick: () => this.whatsNew() }, [
       el('span', { class: 'nbadge', text: 'NEW' }), el('div', {}, [el('b', { text: top.title }), el('small', { text: `${VERSION_LABEL} update · see what changed` })]),
     ]);
-    const TIPS = ['Red laser tripwires set off an alarm. Jump over the low ones and crouch under the high ones.', 'Hit the Enforcer mid-leap to stun him for longer.', 'Soldiers aim along a red line before they fire. Step out of it or get behind cover.', 'Hide in a wardrobe, dumpster or shed when nobody is watching you go in.', 'A down swing on a drone or spikes bounces you up.', 'Smoke Pucks hide you from every soldier inside the cloud.', 'Comic pages are hidden in the chapters. Find all 8.', 'Dash through an attack to dodge it completely.', 'Soldiers shout for help when they spot you. Break their line of sight fast.', 'Throw scrap with T to pull soldiers and the Enforcer away. Each throw costs 10 scrap.', 'Hold E on crates, lockers and bags to search them. Most hold scrap, a few hold gear.', 'Ghost Suits and Night Cloaks make drones slow to spot you.', 'Pierce sidearms shoot straight through a line of soldiers.', 'In Free Roam, any metro cart takes you home with your loot.', 'Korp camps hold prisoners. One guard carries the cage key.', 'A dumpster fits three. Hide there with Stan and Chloe.', 'Parts you have seen show on the map, even before you pick them up.', 'Hiding? Press A or D to pick a side and T to throw a lure out of your hiding spot. E gets you out.'];
+    const TIPS = ['Red laser tripwires set off an alarm. Jump over the low ones and crouch under the high ones.', 'Hit the Enforcer mid-leap to stun him for longer.', 'Soldiers aim along a red line before they fire. Step out of it or get behind cover.', 'Hide in a wardrobe, dumpster or shed when nobody is watching you go in.', 'A down swing on a drone or spikes bounces you up.', 'Smoke Pucks hide you from every soldier inside the cloud.', 'Comic pages are hidden in the chapters. Find all 8.', 'Dash through an attack to dodge it completely.', 'Soldiers shout for help when they spot you. Break their line of sight fast.', 'Throw scrap with T to pull soldiers and the Enforcer away. Hold T to throw it further. Each throw costs 10 scrap.', 'Hold E on crates, lockers and bags to search them. Most hold scrap, a few hold gear.', 'Ghost Suits and Night Cloaks make drones slow to spot you.', 'Pierce sidearms shoot straight through a line of soldiers.', 'In Free Roam, any metro cart takes you home with your loot.', 'Korp camps hold prisoners. One guard carries the cage key.', 'A dumpster fits three. Hide there with Stan and Chloe.', 'Parts you have seen show on the map, even before you pick them up.', 'Hiding? Press A or D to pick a side and T to throw a lure out of your hiding spot. E gets you out.'];
     let tipI = Math.floor(Math.random() * TIPS.length);
     const tipTxt = el('span', { text: TIPS[tipI] });
     const tipCard = el('div', { class: 'tipcard' }, [el('b', { text: 'TIP' }), tipTxt]);
@@ -303,7 +304,7 @@ export class UI {
           // v2.15: how many people have the game open right now, like Hoop Havoc's pill
           el('div', { class: 'honline' + (onlineCount() ? '' : ' hidden'), id: 'honline', title: 'Players with The Overrun open right now' }, [el('i', { class: 'hodot' }), el('b', { id: 'honline-n', text: onlineCount() ? String(onlineCount()) : '' }), el('span', { text: 'online' })]),
           counter('scrap', String(sv.scraps), 'Scrap', 'py'),
-          counter('flag', `${sv.chapters}/4`, 'Chapters', 'pg'),
+          counter('flag', `${Math.max(0, Math.min(4, sv.campaignDone ? 4 : (sv.chapters | 0) - 1))}/4`, 'Chapters', 'pg'), // v2.35: chapters you have escaped, not the one you are on
           counter('page', `${sv.pages.length}/${PAGES.length}`, 'Pages', 'po'),
           free ? counter('star', `LV ${sv.level || 1}`, 'Free Roam', 'pp') : null,
           el('button', { class: 'hgear', type: 'button', 'aria-label': 'Settings', onclick: (e) => { e.preventDefault(); sfx('click'); this.settings(); } }, [icon('gear')]),
@@ -358,7 +359,7 @@ export class UI {
     requestAnimationFrame(heroTick);
     this._pills = () => {
       const ps = s.querySelectorAll('.pill b');
-      if (ps.length >= 3) { ps[0].textContent = String(sv.scraps); ps[1].textContent = `${sv.chapters}/4`; ps[2].textContent = `${sv.pages.length}/${PAGES.length}`; }
+      if (ps.length >= 3) { ps[0].textContent = String(sv.scraps); ps[1].textContent = `${Math.max(0, Math.min(4, sv.campaignDone ? 4 : (sv.chapters | 0) - 1))}/4`; ps[2].textContent = `${sv.pages.length}/${PAGES.length}`; }
     };
     this.root.appendChild(s);
     if (news) this.whatsNew();
@@ -859,7 +860,7 @@ export class UI {
     const drawTabs = () => {
       tabs.innerHTML = '';
       for (const k of ['all', 'tool', 'gun', 'gadget', 'armor']) {
-        const n = k === 'all' ? all().filter(([sl, it]) => kitOwned(sv, sl, it.id) && !(sl === 'gun' && it.id === 'none')).length : KIT[k].filter((it) => kitOwned(sv, k, it.id)).length;
+        const n = k === 'all' ? all().filter(([sl, it]) => kitOwned(sv, sl, it.id) && !(sl === 'gun' && it.id === 'none')).length : KIT[k].filter((it) => kitOwned(sv, k, it.id) && !(k === 'gun' && it.id === 'none')).length; // v2.35: No Sidearm is not an item you own
         const b = el('button', { type: 'button', class: 'invtab' + (tab === k ? ' on' : ''), title: k === 'all' ? 'All items' : SLOTN[k] }, [icon(ICN[k]), el('span', { text: k === 'all' ? 'All' : SLOTN[k] }), el('em', { text: String(n) })]);
         b.addEventListener('click', () => { sfx('click'); tab = k; sel = null; draw(); });
         tabs.appendChild(b);

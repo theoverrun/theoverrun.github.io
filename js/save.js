@@ -121,8 +121,30 @@ export function load() {
   return mem;
 }
 
+// v2.35: with the game open in two tabs, each tab used to save over the other, so progress made in one could vanish.
+// Now the newest tab takes over: the older tab saves one last time, stops saving and says so, and the new tab
+// picks up that save.
+let readOnly = false;
+export function saveLocked() { return readOnly; }
 export function save() {
+  if (readOnly) return;
   try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* ignore */ }
+}
+export function startTabGuard(onYielded, onTakenOver) {
+  if (typeof BroadcastChannel !== 'function') return;
+  let ch; try { ch = new BroadcastChannel('overrun-tabs'); } catch (e) { return; }
+  const me = Math.random().toString(36).slice(2);
+  ch.onmessage = (ev) => {
+    const m = ev.data || {};
+    if (m.id === me) return;
+    if (m.t === 'hello' && !readOnly) { save(); readOnly = true; try { ch.postMessage({ t: 'yield', id: me, to: m.id }); } catch (e) { /* closed */ } if (onYielded) onYielded(); }
+    else if (m.t === 'yield' && m.to === me) {
+      // the other tab just saved its latest: use that
+      try { const raw = localStorage.getItem(KEY); if (raw && mem) { const keep = mem; mem = null; const fresh = load(); mem = keep; for (const k of Object.keys(keep)) delete keep[k]; Object.assign(keep, fresh); } } catch (e) { /* keep ours */ }
+      if (onTakenOver) onTakenOver();
+    }
+  };
+  try { ch.postMessage({ t: 'hello', id: me }); } catch (e) { /* closed */ }
 }
 
 export function resetSave() {

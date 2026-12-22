@@ -1,7 +1,7 @@
 // The Overrun — boot, screen fitting, the game loop and switching between solo and online play.
 import './textcase.js';
 import { VIEW_W, VIEW_H, VERSION } from './config.js';
-import { load, save } from './save.js';
+import { load, save, startTabGuard } from './save.js';
 import { Input, buildTouchUI } from './input.js';
 import { startPresence, onOnline } from './presence.js';
 import { Game, EMOTES } from './game.js';
@@ -22,6 +22,7 @@ input.attach(window);
 input.bindCanvas(canvas);
 bindMapView(canvas, () => game);
 let touchWrap = null;
+const COARSE = !!(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
 let game = null;
 let net = null;
@@ -141,6 +142,8 @@ function frame(now) {
     while (acc >= STEP && n < 4) { game.update(STEP); acc -= STEP; n++; }
     if (n === 4) acc = 0;
     renderer.menuUp = ui.screen !== null;
+    // v2.35: the HUD switches to its touch layout whenever the touch buttons are on (this was never set before)
+    renderer.touch = sv.settings.touch === 'on' || (sv.settings.touch === 'auto' && (input.usingTouch || COARSE));
     // v2.30: a cutscene covers the whole game, so the game behind it is only redrawn now and then
     // (it still is, so the picture is fresh when the cutscene fades out)
     csSkip = ui.csOn ? (csSkip + 1) % 6 : 0;
@@ -148,7 +151,13 @@ function frame(now) {
   } catch (e) {
     console.error(e);
   }
-  if (touchWrap) touchWrap.classList.toggle('hidden', ui.screen !== null || !(sv.settings.touch === 'on' || (sv.settings.touch === 'auto' && input.usingTouch)));
+  // v2.35: the touch buttons step aside for cutscenes, the pause menu and other panels, and only show what you can use
+  if (touchWrap) {
+    touchWrap.classList.toggle('hidden', ui.modalOpen() || !(sv.settings.touch === 'on' || (sv.settings.touch === 'auto' && input.usingTouch)));
+    const m = game && game.me, ab = (m && m.abil) || {}, gun = m && m.look && m.look.gun;
+    const want = { 'tb-dash': !!ab.dash, 'tb-rope': !!ab.grapple, 'tb-shoot': !!gun && gun !== 'none' && !(m && m.isDiboy) };
+    for (const id in want) { const b = touchWrap._b || (touchWrap._b = {}); const el = b[id] || (b[id] = touchWrap.querySelector('#' + id)); if (el && el.classList.contains('hidden') === want[id]) el.classList.toggle('hidden', !want[id]); }
+  }
   if (ui.screen === null) ui.refreshChipThrottled && ui.refreshChipThrottled(now);
   // touch: the USE button says what it will do right now
   if (touchWrap && game) {
@@ -165,6 +174,14 @@ window.addEventListener('beforeunload', () => { save(); if (net) net.close(); })
 
 start(new SoloNet(), true);
 ui.showTitle();
+// v2.35: only one tab saves at a time (the newest); an older tab says so instead of saving over your progress
+startTabGuard(() => {
+  try { if (game && game.isSolo() && ui.screen === null && !ui.stack.length) ui.pause(); } catch (e) { /* menu */ }
+  const n = document.createElement('div'); n.className = 'tabnote';
+  n.innerHTML = '<b>The Overrun is open in another tab</b><span>This tab has stopped saving, so nothing you did gets mixed up. Play in the other tab, or reload this one to play here.</span>';
+  const r = document.createElement('button'); r.type = 'button'; r.textContent = 'Reload here'; r.onclick = () => location.reload(); n.appendChild(r);
+  document.body.appendChild(n);
+}, () => { try { if (ui.screen === 'menu') ui.showMenu(false); } catch (e) { /* title */ } });
 applyTouch();
 requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
 window.__overrun = { version: VERSION, get game() { return game; }, ui, input, renderer };

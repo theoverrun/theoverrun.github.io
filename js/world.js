@@ -214,6 +214,8 @@ const ROOMS = [
     id: 'Y1', name: 'Scrapyard Gate', zone: 3, cx: 8, cy: 2, cw: 1, ch: 1, theme: 'yard', open: ['L0', 'R0', 'T0'],
     build(b) {
       b.block(11, 1, 2, 11); b.block(17, 1, 2, 11); b.d('shaftmark', 13, 2, 4, 9);
+      // v2.35: rungs up the shaft, so the Enforcer (and anyone without a rope) can climb to the Rooftops
+      b.plat(13, 11, 4); b.plat(13, 7, 4); b.plat(13, 3, 4);
       b.block(3, 12, 4, 3); b.d('junk', 3, 12, 4, 3);
       b.block(22, 11, 4, 4); b.d('junk', 22, 11, 4, 4);
       b.crate(8, 14); b.crate(9, 14); b.crate(27, 14);
@@ -689,8 +691,8 @@ export class World {
     }
     const byRow = new Map();
     for (const s of segs) { if (!byRow.has(s.r)) byRow.set(s.r, []); byRow.get(s.r).push(s); }
-    const clearPath = (ax, ar, bx, br) => clearArc(ax, ar, bx, br, 1.6) || clearArc(ax, ar, bx, br, 1.1); // v2.31: a lower arc too, for low ceilings
-    const clearArc = (ax, ar, bx, br, lift) => {
+    const clearPath = (ax, ar, bx, br, body = false) => clearArc(ax, ar, bx, br, 1.6, body) || clearArc(ax, ar, bx, br, 1.1, body) || clearArc(ax, ar, bx, br, 0.55, body) || clearArc(ax, ar, bx, br, 0.3, body); // v2.31: a lower arc too, for low ceilings. v2.35: and flatter ones still (escalators under a floor, roof edges), which his leap can already do
+    const clearArc = (ax, ar, bx, br, lift, body) => {
       // parabola from feet (ax+0.5, ar) to (bx+0.5, br); apex above the higher point
       const top = Math.min(ar, br) - lift;
       for (let i = 1; i < 14; i++) {
@@ -701,6 +703,18 @@ export class World {
         const y = Math.min(base, base + (top - base) * k); // feet row
         for (const dy of [0.5, 1.5]) {
           if (sol(Math.floor(x), Math.floor(y - dy))) return false;
+        }
+      }
+      if (!body) return true;
+      // v2.35: for people walking it, the body's own corners too, finer: a line can slip between a block's corner and a low ceiling where a body can't
+      for (let i = 1; i < 28; i++) {
+        const t = i / 28;
+        const x = ax + 0.5 + (bx - ax) * t;
+        const base = ar + (br - ar) * t;
+        const k = 4 * t * (1 - t);
+        const y = Math.min(base, base + (top - base) * k);
+        for (const ox of [-0.27, 0.27]) for (const dy of [0.12, 1.25]) {
+          if (sol(Math.floor(x + ox), Math.floor(y - dy))) return false;
         }
       }
       return true;
@@ -729,7 +743,8 @@ export class World {
             if (!ok) continue;
             if (!clearPath(ax, a.r, bx, b.r)) continue;
             const cost = Math.hypot(bx - ax, up) + 1.5;
-            if (!best || cost < best.cost) best = { to: b.id, ax, bx, cost };
+            const tight = !clearPath(ax, a.r, bx, b.r, true); // v2.35: his leap gets through, a walking body doesn't
+            if (!best || (best.tight && !tight) || (!!best.tight === tight && cost < best.cost)) best = { to: b.id, ax, bx, cost, ...(tight ? { tight: 1 } : {}) };
           }
           if (best) a.edges.push(best);
         }
@@ -765,7 +780,7 @@ export class World {
     return null;
   }
 
-  findPath(fromSeg, toSeg, maxNodes = 2500, bad = null) {
+  findPath(fromSeg, toSeg, maxNodes = 2500, bad = null, walker = false) {
     if (!fromSeg || !toSeg) return null;
     if (fromSeg === toSeg) return [];
     const segs = this.nav.segs;
@@ -787,6 +802,7 @@ export class World {
       const s = segs[cur.id];
       for (const e of s.edges) {
         if (bad && bad.has(cur.id + '>' + e.to)) continue;
+        if (walker && e.tight) continue; // v2.35: people on foot skip jumps only the Enforcer's leap can make
         const g = cur.g + e.cost;
         if (g < (gScore.get(e.to) ?? Infinity)) {
           gScore.set(e.to, g);

@@ -18,6 +18,9 @@ export function initAudio() {
   } catch (e) { ctx = null; }
 }
 
+// v2.35: no sound while the game is in a hidden tab (music kept playing, and stuttered, when you switched tabs)
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { try { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); } catch (e) { /* no audio */ } });
+
 export function setVolumes(sfx, music) {
   vol.sfx = sfx; vol.music = music;
   if (sfxGain) sfxGain.gain.value = sfx;
