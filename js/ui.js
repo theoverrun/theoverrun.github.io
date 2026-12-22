@@ -113,12 +113,36 @@ export class UI {
         box.appendChild(x);
       }
     }
-    const wrap = el('div', { class: 'modal' + (page ? ' pagemode' : '') }, [box]);
+    // v2.36: pages opened from the home screen keep the rail of tabs on their left
+    const tabOf = { traders: 'Traders', inv: 'Inventory', wardrobe: 'Wardrobe', pages: 'Comics', story: 'Story' };
+    const tabK = Object.keys(tabOf).find((k) => new RegExp('\\b' + k + '\\b').test(cls));
+    const withRail = page && this.screen === 'menu' && !(this.game && this.game.scene === 'round');
+    const wrap = el('div', { class: 'modal' + (page ? ' pagemode' : '') + (withRail ? ' withrail' : '') }, withRail ? [this.rail(tabK ? tabOf[tabK] : ''), box] : [box]);
     wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap && box.dataset.soft) this.close(); });
     this.root.appendChild(wrap);
     this.stack.push(wrap);
     sfx('uiOpen');
     return box;
+  }
+  // v2.36 Signal: the rail of tabs down the left of the home screen and its pages
+  rail(active) {
+    const sv = this.sv;
+    const go = (fn) => (e) => { e.preventDefault(); sfx('click'); this.closeAll(); fn(); };
+    const tabs = [['home', 'Home', () => {}], ['bag', 'Inventory', () => this.inventory()], ['trade', 'Traders', () => this.traders()], ['shirt', 'Wardrobe', () => this.wardrobe()], ['book', 'Comics', () => this.pages()], ['page', 'Story', () => this.story()]];
+    const r = el('nav', { class: 'sgrail', 'aria-label': 'Menu' }, [
+      el('div', { class: 'sglogo', role: 'img', 'aria-label': 'The Overrun' }, [el('img', { src: 'assets/logo.webp', alt: '', draggable: 'false' })]),
+      ...tabs.map(([ic, label, fn]) => {
+        const b = el('button', { class: 'sgtab' + (label === active ? ' on' : ''), type: 'button', 'aria-label': label, onclick: go(fn) }, [icon(ic), el('span', { text: label })]);
+        if (label === 'Inventory') { const nn = (sv.unseen || []).length; if (nn) b.appendChild(el('i', { class: 'hbadge', text: String(Math.min(99, nn)) })); }
+        b.addEventListener('pointerenter', () => sfx('uiHover'));
+        return b;
+      }),
+      el('div', { class: 'sgrfill' }),
+      el('button', { class: 'sgtab sgsmall', type: 'button', 'aria-label': 'Controls', onclick: (e) => { e.preventDefault(); sfx('click'); this.controls(); } }, [icon('pad'), el('span', { text: 'Controls' })]),
+      el('button', { class: 'sgtab sgsmall hgear', type: 'button', 'aria-label': 'Settings', onclick: (e) => { e.preventDefault(); sfx('click'); this.settings(); } }, [icon('gear'), el('span', { text: 'Settings' })]),
+      el('button', { class: 'sgver ver verbtn', type: 'button', 'aria-label': "What's New", text: VERSION_LABEL, onclick: () => { sfx('uiOpen'); this.allUpdates(); } }),
+    ]);
+    return r;
   }
   close() {
     const w = this.stack.pop();
@@ -261,83 +285,85 @@ export class UI {
     const tipTxt = el('span', { text: TIPS[tipI] });
     const tipCard = el('div', { class: 'tipcard' }, [el('b', { text: 'TIP' }), tipTxt]);
     const tipIv = setInterval(() => { if (!tipTxt.isConnected) { clearInterval(tipIv); return; } tipI = (tipI + 1) % TIPS.length; tipTxt.classList.remove('in'); void tipTxt.offsetWidth; tipTxt.textContent = TIPS[tipI]; tipTxt.classList.add('in'); }, 7000);
-    // v2.6 home: a tactical layout. Top bar (wordmark, tabs, counters), operations list on the left,
-    // your survivor in the middle, the next raid on the right.
+    // v2.36 Signal home, laid out like ARC Raiders' menus: a rail of tabs on the left, counters along the top,
+    // your survivor in the middle, the ways to play as four cards along the bottom and the next raid on the right
     const free = !!sv.campaignDone;
-    const op = (label, sub, fn, cls = '', ic = null) => {
-      const b = el('button', { class: 'hop ' + cls, type: 'button', 'aria-label': label, onclick: (e) => { e.preventDefault(); sfx('click'); fn(); } }, [
-        el('span', { class: 'hopbar' }), ic ? icon(ic) : null,
-        el('span', { class: 'hopt' }, [el('b', { text: label }), sub ? el('small', { text: sub }) : null]),
-        el('span', { class: 'hoparrow', text: '›' }),
-      ]);
-      b.addEventListener('pointerenter', () => sfx('uiHover'));
-      return b;
-    };
-    const tab = (label, fn, on = false) => { const b = el('button', { class: 'htab' + (on ? ' on' : ''), type: 'button', 'aria-label': label, onclick: (e) => { e.preventDefault(); sfx('click'); fn(); } }, [el('span', { text: label })]); b.addEventListener('pointerenter', () => sfx('uiHover')); return b; };
-    const counter = (ic, val, label, cls) => el('div', { class: 'pill hcount ' + cls, title: label }, [icon(ic), el('b', { text: val }), el('span', { text: label })]);
-    const raidN = free ? 5 : nextN;
-    const raidBtn = el('button', { class: 'hdeploy', type: 'button', 'aria-label': free ? 'Free Roam' : 'Deploy', onclick: (e) => { e.preventDefault(); sfx('uiOpen'); need(); if (free) this.app.startFree(); else this.firstPlay(() => (this.app.deploy || this.app.startSolo)()); } }, [el('span', { text: free ? 'Enter Free Roam' : 'Deploy' }), el('i', { text: '›' })]);
-    // v2.19: difficulty, picked before the raid
-    const diffDesc = el('small', { class: 'hddesc', text: DIFFS[sv.diff ?? 1].desc });
-    const diffBtns = DIFFS.map((d) => el('button', { class: 'hdbtn' + ((sv.diff ?? 1) === d.id ? ' on' : ''), type: 'button', 'aria-label': 'Difficulty ' + d.name, onclick: (e) => { e.preventDefault(); sfx('click'); sv.diff = d.id; save(); if (this.game && this.game.net && this.game.net.isHost && !this.game.net.online) this.game.setLobby({ diff: d.id }); diffBtns.forEach((b, i) => b.classList.toggle('on', i === d.id)); diffDesc.textContent = d.desc; } }, [el('span', { text: d.name })]));
-    const diffPick = el('div', { class: 'hdiff' }, [el('div', { class: 'hdrow' }, diffBtns), diffDesc]);
-    const raid = el('div', { class: 'hraid' }, [
-      el('div', { class: 'hrhead' }, [el('span', { text: 'Next raid' }), el('span', { class: 'hrn', text: free ? 'FREE ROAM' : `CH 0${nextN}` })]),
-      el('div', { class: 'ncart' }, [ncv]),
-      el('div', { class: 'hrinfo' }, [
+    const counter = (ic, val, label, cls) => el('div', { class: 'sgchip sgcount ' + cls, title: label }, [icon(ic), el('b', { text: val })]);
+    const goDeploy = () => { sfx('uiOpen'); need(); if (free) this.app.startFree(); else this.firstPlay(() => (this.app.deploy || this.app.startSolo)()); };
+    const raidBtn = el('button', { class: 'sgdeploy', type: 'button', 'aria-label': free ? 'Free Roam' : 'Deploy', onclick: (e) => { e.preventDefault(); goDeploy(); } }, [el('b', { text: free ? 'Free Roam' : 'Deploy' }), el('span', { class: 'sgkey hidekeys', text: 'Space' })]);
+    // difficulty, picked before the raid: three cards with each one's rule written on it
+    const diffBtns = DIFFS.map((d) => el('button', { class: 'sgdiff' + ((sv.diff ?? 1) === d.id ? ' on' : ''), type: 'button', 'aria-label': 'Difficulty ' + d.name, onclick: (e) => { e.preventDefault(); sfx('click'); sv.diff = d.id; save(); if (this.game && this.game.net && this.game.net.isHost && !this.game.net.online) this.game.setLobby({ diff: d.id }); diffBtns.forEach((b, i) => b.classList.toggle('on', i === d.id)); } }, [
+      el('i', { class: 'sgradio' }), el('span', {}, [el('b', { text: d.name }), el('small', { text: d.short || d.desc })]),
+    ]));
+    const raid = el('div', { class: 'sgpanel sgraid' }, [
+      el('div', { class: 'sghead' }, [el('b', { text: 'Next raid' }), el('span', { text: free ? 'Free Roam' : `Chapter ${nextN}` })]),
+      el('div', { class: 'sgart' }, [ncv]),
+      el('div', { class: 'sgrinfo' }, [
         el('b', { text: free ? 'Enlinement City' : nch.title }),
-        el('small', { text: free ? `Level ${sv.level || 1} · ${kitCount(sv)} of ${kitTotal()} items owned` : nch.place }),
+        el('small', { text: free ? `Level ${sv.level || 1} · ${kitCount(sv)} of ${kitTotal()} items` : nch.place }),
         free ? null : el('div', { class: 'ncstars' }, [0, 1, 2].map((i) => icon('star', i < starsOf(nextN) ? 'on' : ''))),
-        pips,
       ]),
-      diffPick,
+      el('div', { class: 'sgdiffs' }, diffBtns),
       raidBtn,
     ]);
-    void raidN; void nextCard; void tile;
-    const s = el('div', { id: 'screen', class: 'menu home' }, [
-      el('div', { class: 'htop' }, [
-        el('div', { class: 'wm wmimg', role: 'img', 'aria-label': 'The Overrun' }, [el('img', { class: 'logoimg', src: 'assets/logo.webp', alt: '', draggable: 'false' })]),
-        el('nav', { class: 'htabs' }, [
-          tab('Home', () => {}, true), (() => { const kb = tab('Inventory', () => this.inventory()); const nn = (sv.unseen || []).length; if (nn) kb.appendChild(el('i', { class: 'hbadge', text: String(Math.min(99, nn)) })); return kb; })(), tab('Traders', () => this.traders()), tab('Wardrobe', () => this.wardrobe()), tab('Comics', () => this.pages()), tab('Story', () => this.story()),
-        ]),
+    // the ways to play: four numbered cards
+    const modes = [];
+    const mode = (n, label, sub, fn, cls = '') => {
+      const b = el('button', { class: 'sgmode ' + cls, type: 'button', 'aria-label': label, onclick: (e) => { e.preventDefault(); sfx('click'); fn(); } }, [
+        el('div', { class: 'sgmtop' }, [el('span', { class: 'sgkey', text: String(n) }), cls.includes('locked') ? icon('lock') : null]),
+        el('b', { text: label }), el('small', { text: sub }),
+      ]);
+      b.addEventListener('pointerenter', () => sfx('uiHover'));
+      modes.push(b); return b;
+    };
+    const room = () => {
+      const box = this.panel('Private room', 'sgroom', () => this.close());
+      box.dataset.soft = '1';
+      box.appendChild(el('p', { class: 'sgsub', text: 'Make a room and share its code, or type a friend\'s code to join them.' }));
+      box.appendChild(el('div', { class: 'joinrow' }, [btn('Create a room', () => { this.close(); need(); this.app.createRoom(busy); }, 'online'), code, btn('Join', () => { this.close(); join(); }, 'online')]));
+      setTimeout(() => code.focus(), 30);
+    };
+    const tabsDef = [['home', 'Home', () => {}], ['bag', 'Inventory', () => this.inventory()], ['trade', 'Traders', () => this.traders()], ['shirt', 'Wardrobe', () => this.wardrobe()], ['book', 'Comics', () => this.pages()], ['page', 'Story', () => this.story()]];
+    const s = el('div', { id: 'screen', class: 'menu home sg' }, [
+      this.rail('Home'),
+      el('div', { class: 'sgtop htop' }, [
+        el('h1', { text: 'Home' }),
         el('div', { class: 'hcounts' }, [
           // v2.15: how many people have the game open right now, like Hoop Havoc's pill
-          el('div', { class: 'honline' + (onlineCount() ? '' : ' hidden'), id: 'honline', title: 'Players with The Overrun open right now' }, [el('i', { class: 'hodot' }), el('b', { id: 'honline-n', text: onlineCount() ? String(onlineCount()) : '' }), el('span', { text: 'online' })]),
+          el('div', { class: 'sgchip honline' + (onlineCount() ? '' : ' hidden'), id: 'honline', title: 'Players with The Overrun open right now' }, [el('i', { class: 'hodot' }), el('b', { id: 'honline-n', text: onlineCount() ? String(onlineCount()) : '' }), el('span', { text: 'online' })]),
           counter('scrap', String(sv.scraps), 'Scrap', 'py'),
           counter('flag', `${Math.max(0, Math.min(4, sv.campaignDone ? 4 : (sv.chapters | 0) - 1))}/4`, 'Chapters', 'pg'), // v2.35: chapters you have escaped, not the one you are on
           counter('page', `${sv.pages.length}/${PAGES.length}`, 'Pages', 'po'),
-          free ? counter('star', `LV ${sv.level || 1}`, 'Free Roam', 'pp') : null,
-          el('button', { class: 'hgear', type: 'button', 'aria-label': 'Settings', onclick: (e) => { e.preventDefault(); sfx('click'); this.settings(); } }, [icon('gear')]),
         ]),
       ]),
-      el('div', { class: 'hbody' }, [
-        el('div', { class: 'hmenu' }, [
-          el('div', { class: 'hlabel', text: 'Operations' }),
-          op('Play Solo', 'You against the Korp', () => { need(); this.firstPlay(() => this.app.startSolo()); }, 'primary', 'play'),
-          op('Quick Play', 'Jump into an open lobby', () => { need(); this.app.quickPlay(busy); }, '', 'crowd'),
-          op('Free Roam', freeOpen(sv) ? `The whole city · Level ${sv.level || 1}` : 'Escape Chapter 1 to unlock', () => { if (!freeOpen(sv)) { sfx('deny'); busy('Escape Chapter 1 to unlock Free Roam.'); return; } need(); this.app.startFree(); }, freeOpen(sv) ? '' : 'locked', freeOpen(sv) ? 'flag' : 'lock'),
-          el('div', { class: 'hroom' }, [
-            el('div', { class: 'hrt' }, [icon('door'), el('b', { text: 'Private Room' }), el('small', { text: 'Play with friends by code' })]),
-            el('div', { class: 'joinrow' }, [btn('Create', () => { need(); this.app.createRoom(busy); }, 'online'), code, btn('Join', join, 'online')]),
-          ]),
-          status,
-        ]),
-        el('div', { class: 'hstage' }, [
-          el('div', { class: 'rank' }, [icon('star'), el('span', { text: rankOf(sv) })]),
-          el('div', { class: 'pedestal' }, [hero]),
-          el('div', { class: 'nameplate' }, [icon('user'), name]),
-          progressCard(sv),
-        ]),
-        el('div', { class: 'hside' }, [raid, newsCard, tipCard]),
+      el('button', { class: 'sgnews', type: 'button', 'aria-label': "What's New", onclick: () => { sfx('uiOpen'); this.whatsNew(); } }, [el('b', { text: `What's new in ${VERSION_LABEL}` }), el('small', { text: top.title })]),
+      el('div', { class: 'sgstage' }, [
+        el('div', { class: 'pedestal' }, [hero]),
+        el('div', { class: 'sgname' }, [name]),
+        el('small', { class: 'sglevel', text: `Level ${sv.level || 1} · ${rankOf(sv)}` }),
       ]),
-      el('div', { class: 'hfoot' }, [
-        el('div', { class: 'hlinks' }, [
-          el('button', { class: 'hlink', type: 'button', 'aria-label': 'Controls', onclick: () => { sfx('click'); this.controls(); } }, [icon('pad'), el('span', { text: 'Controls' })]),
+      el('div', { class: 'sgmodes' }, [
+        el('div', { class: 'sglabel', text: 'Mode' }),
+        el('div', { class: 'sgmrow' }, [
+          mode(1, 'Play Solo', 'You against the Korp', () => { need(); this.firstPlay(() => this.app.startSolo()); }, 'primary'),
+          mode(2, 'Quick Play', 'Open lobby', () => { need(); this.app.quickPlay(busy); }),
+          mode(3, 'Free Roam', freeOpen(sv) ? `The whole city` : 'Escape Chapter 1', () => { if (!freeOpen(sv)) { sfx('deny'); busy('Escape Chapter 1 to unlock Free Roam.'); return; } need(); this.app.startFree(); }, freeOpen(sv) ? '' : 'locked'),
+          mode(4, 'Private Room', 'Friends by code', room),
         ]),
-        el('div', { class: 'hcorp' }),
-        el('button', { class: 'ver verbtn', type: 'button', 'aria-label': "What's New", text: `${VERSION_LABEL}: What's new`, onclick: () => { sfx('uiOpen'); this.allUpdates(); } }),
+        status,
       ]),
+      raid,
     ]);
+    void tabsDef; void nextCard; void tile; void newsCard; void tipCard; void pill;
+    // keys on the home screen: 1 to 4 pick a way to play, Space deploys
+    const hk = (e) => {
+      if (!s.isConnected) { window.removeEventListener('keydown', hk); return; }
+      if (this.screen !== 'menu' || this.stack.length || this.typing || this.csOn) return;
+      const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+      if (i >= 0) { e.preventDefault(); modes[i].click(); return; }
+      if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); goDeploy(); }
+    };
+    setTimeout(() => window.addEventListener('keydown', hk), 200);
     // the player's survivor stands on a lit pedestal and does a little idle
     const hg = hero.getContext('2d');
     let ht = 0;
@@ -358,7 +384,7 @@ export class UI {
     };
     requestAnimationFrame(heroTick);
     this._pills = () => {
-      const ps = s.querySelectorAll('.pill b');
+      const ps = s.querySelectorAll('.sgcount b');
       if (ps.length >= 3) { ps[0].textContent = String(sv.scraps); ps[1].textContent = `${Math.max(0, Math.min(4, sv.campaignDone ? 4 : (sv.chapters | 0) - 1))}/4`; ps[2].textContent = `${sv.pages.length}/${PAGES.length}`; }
     };
     this.root.appendChild(s);
@@ -793,26 +819,37 @@ export class UI {
     let sel = null, query = '', sortBy = 'rar';
     // left: who you are, your level and scrap, you and your equipped slots
     const L0 = sv.level || 1, xp = sv.xp || 0;
-    const left = el('div', { class: 'invl' });
-    left.appendChild(el('div', { class: 'invwho' }, [
-      el('b', { class: 'invname', text: sv.name || 'Survivor' }),
-      el('div', { class: 'invlv' }, [el('span', { class: 'lvn', text: String(L0) }), el('div', { class: 'lvbar' }, [el('i', { style: `width:${Math.min(100, Math.round((xp / need(L0)) * 100))}%` }), el('em', { text: `${fmt(xp)} / ${fmt(need(L0))} XP` })])]),
-      el('div', { class: 'invcash' }, [icon('scrap'), el('b', { text: fmt(sv.scraps) })]),
-    ]));
+    // v2.36 Signal: three panels. You, your slots and your backpack | the stash | the picked item's details
+    const left = el('div', { class: 'invl sgpanel' });
+    left.appendChild(el('div', { class: 'sghead' }, [el('b', { class: 'invname', text: sv.name || 'Survivor' }), el('span', { text: `Level ${L0}` })]));
     const cv = el('canvas', { width: '220', height: '270', class: 'invfig' });
     const slotCol = el('div', { class: 'invslots' });
     left.appendChild(el('div', { class: 'invstage' }, [cv, slotCol]));
-    const note = el('p', { class: 'invnote', text: inRaid ? 'Armour changes at your HQ. Weapons, sidearms and gadgets swap now.' : 'Search crates, lockers and bags in raids for gear, or trade with dealers you rescue.' });
+    left.appendChild(el('div', { class: 'invwho' }, [
+      el('div', { class: 'invlv' }, [el('div', { class: 'lvbar' }, [el('i', { style: `width:${Math.min(100, Math.round((xp / need(L0)) * 100))}%` })]), el('em', { text: `${fmt(xp)} / ${fmt(need(L0))} xp` })]),
+      el('div', { class: 'invcash' }, [icon('scrap'), el('b', { text: fmt(sv.scraps) })]),
+    ]));
+    // the backpack: what you carry out of a raid. At the HQ it is empty, because loot goes into the stash once you extract
+    const bagN = bagSize(sv.look), bagKeys = inRaid && g.R ? (g.R.newLoot || []) : [];
+    const bagRow = el('div', { class: 'invbag' });
+    left.appendChild(el('div', { class: 'invbaghead' }, [el('b', { text: 'Backpack' }), el('span', { text: `${Math.min(bagKeys.length, bagN)} / ${bagN}` })]));
+    left.appendChild(bagRow);
+    const note = el('p', { class: 'invnote', text: inRaid ? 'Armour changes at your HQ. Weapons, sidearms and gadgets swap now.' : 'Raid loot lands in your backpack, and moves to your stash when you extract.' });
     left.appendChild(note);
-    // right: tabs, search, grid, detail
-    const right = el('div', { class: 'invr' });
+    // the stash in the middle: filters, search, the grid
+    const right = el('div', { class: 'invr sgpanel' });
     const tabs = el('div', { class: 'invtabs' });
-    const head = el('div', { class: 'invhead' });
+    const head = el('div', { class: 'invhead sghead' });
     const search = el('input', { class: 'invsearch', type: 'text', placeholder: 'Search', 'aria-label': 'Search items' });
     const grid = el('div', { class: 'invgrid' });
+    right.appendChild(head); right.appendChild(tabs); right.appendChild(search); right.appendChild(grid);
+    // the item's details on the right
+    const side = el('div', { class: 'invside sgpanel' });
+    const sideHead = el('div', { class: 'sghead' }, [el('b', { text: 'Item' })]);
     const detail = el('div', { class: 'invdet' });
-    right.appendChild(tabs); right.appendChild(head); right.appendChild(search); right.appendChild(grid); right.appendChild(detail);
-    box.appendChild(el('div', { class: 'invwrap' }, [left, right]));
+    const sideRow = el('div', { class: 'invsrow' });
+    side.appendChild(sideHead); side.appendChild(detail); side.appendChild(sideRow);
+    box.appendChild(el('div', { class: 'invwrap sgthree' }, [left, right, side]));
     search.addEventListener('input', () => { query = search.value.trim().toLowerCase(); drawGrid(); });
     search.addEventListener('keydown', (e) => e.stopPropagation());
     // the figure turns slowly and swings now and then
@@ -857,6 +894,15 @@ export class UI {
         slotCol.appendChild(b);
       }
     };
+    const drawBag = () => {
+      bagRow.innerHTML = '';
+      for (let i = 0; i < bagN; i++) {
+        const k = bagKeys[i]; const [sl, id] = k ? k.split(':') : [];
+        const it = k ? KIT[sl] && KIT[sl].find((q) => q.id === id) : null;
+        if (it) { const b = tile(sl, it, true); b.classList.add('bagslot'); b.addEventListener('click', () => { sfx('click'); sel = [sl, it]; drawGrid(); drawDetail(); }); bagRow.appendChild(b); }
+        else bagRow.appendChild(el('span', { class: 'invempt' }));
+      }
+    };
     const drawTabs = () => {
       tabs.innerHTML = '';
       for (const k of ['all', 'tool', 'gun', 'gadget', 'armor']) {
@@ -866,7 +912,7 @@ export class UI {
         tabs.appendChild(b);
       }
       head.innerHTML = '';
-      head.appendChild(el('b', { class: 'invtitle', text: tab === 'all' ? 'Items' : SLOTN[tab] + 's' }));
+      head.appendChild(el('b', { class: 'invtitle', text: inRaid ? 'Your gear' : 'Stash' }));
       if (inRaid && g.R) { const bn = (g.R.newLoot || []).length, bs = bagSize(sv.look); head.appendChild(el('span', { class: 'invstash' + (bn >= bs ? ' full' : ''), title: 'What you can carry out of this raid. Roomier gear carries more.', text: `Backpack ${bn} / ${bs}` })); { const su = stashUsed(sv), sc = stashCap(sv); head.appendChild(el('span', { class: 'invstash' + (su >= sc ? ' full' : ''), title: 'Your stash at camp, counting what is in your backpack. Backpack gear moves there when you extract.', text: `Camp ${su} / ${sc}` })); } const ds = btn('Drop 10 scrap', () => { if (g.dropScrap(10)) { this.refreshCash && this.refreshCash(box); ds.textContent = 'Dropped 10 scrap'; } else sfx('deny'); }, 'small'); ds.classList.add('invdrop'); head.appendChild(ds); }
       else { const su = stashUsed(sv), sc = stashCap(sv); head.appendChild(el('span', { class: 'invstash' + (su >= sc ? ' full' : ''), title: (sv.packs | 0) < STASH_PACKS_MAX ? 'Find Bram the Packer in a raid for more slots' : 'Bram has given you every slot he can', text: `Stash ${su} / ${sc}` })); }
       const sb = el('button', { type: 'button', class: 'invsort', text: sortBy === 'rar' ? 'Sort: Rarest first' : 'Sort: A to Z' });
@@ -892,7 +938,9 @@ export class UI {
     };
     const drawDetail = () => {
       detail.innerHTML = '';
+      sideHead.firstChild.textContent = sel ? sel[1].name : 'Item';
       if (!sel) { detail.appendChild(el('p', { class: 'invhint', text: 'Pick an item to see its stats and equip it.' })); return; }
+      { const big = el('canvas', { width: '256', height: '140', class: 'invbig' }); try { paintKit(big, sel[0], sel[1].id, look); } catch (e) { /* decoration */ } detail.appendChild(el('div', { class: 'invbigw', style: `--rc:${rarityOf(sel[1]).col}` }, [big])); }
       const [sl, it] = sel, rar = rarityOf(it), owned = kitOwned(sv, sl, it.id), cur = kitItem(sl, look[sl]), on = cur.id === it.id;
       detail.style.setProperty('--rc', rar.col);
       const stats = el('div', { class: 'invstats' }, Object.entries(it.stats || {}).map(([k, v]) => {
@@ -911,7 +959,7 @@ export class UI {
         sv.scraps -= it.cost; sv.owned.push(sl + ':' + it.id); if (!(inRaid && sl === 'armor')) look[sl] = it.id; apply(); sfx('buy'); note.textContent = `Bought the ${it.name}.`; draw(); this.refreshCash(box);
       }, 'primary');
       else act = el('span', { class: 'invstate lock', text: 'Find it in chests or trade for it' });
-      detail.appendChild(el('div', { class: 'invdh' }, [el('em', { text: `${rar.name} ${SLOTN[sl]}` }), el('b', { text: it.name }), el('p', { text: it.desc })]));
+      detail.appendChild(el('div', { class: 'invdh' }, [el('em', { text: `${rar.name} ${SLOTN[sl].toLowerCase()}` }), on ? el('span', { class: 'invdon', text: 'Equipped' }) : null, el('p', { text: it.desc })]));
       detail.appendChild(stats);
       // v2.11: break down anything you own (not your starter kit or what you have on) to free a stash slot
       let scrapB = null;
@@ -932,7 +980,7 @@ export class UI {
       detail.appendChild(el('div', { class: 'invact' }, [dropB, scrapB, act]));
     };
     const draw = () => {
-      drawSlots(); drawTabs(); drawGrid(); drawDetail();
+      drawSlots(); drawBag(); drawTabs(); drawGrid(); drawDetail();
       if (sv.unseen && sv.unseen.length) { const keep = sv.unseen.filter((k) => !(tab === 'all' || k.startsWith(tab + ':'))); if (keep.length !== sv.unseen.length) { setTimeout(() => { sv.unseen = keep; save(); }, 50); } }
     };
     draw();
@@ -947,7 +995,7 @@ export class UI {
       if (n) { apply(); sfx('buy'); note.textContent = `Equipped your rarest gear in ${n} slot${n === 1 ? '' : 's'}.`; } else { sfx('deny'); note.textContent = 'You already have your rarest gear on.'; }
       draw();
     });
-    box.appendChild(el('div', { class: 'row' }, [el('span', { class: 'invkeys', text: '1 to 5 switch tabs' }), best, btn('Done', () => { alive = false; sfx('uiClose'); this.close(); }, 'primary')]));
+    sideRow.appendChild(el('span', { class: 'invkeys hidekeys', text: '1 to 5: filters' })); sideRow.appendChild(el('div', { class: 'row' }, [best, btn('Done', () => { alive = false; sfx('uiClose'); this.close(); }, 'primary')]));
     const keys = (e) => {
       if (!alive || !box.isConnected) { window.removeEventListener('keydown', keys); return; }
       if (document.activeElement === search) return;

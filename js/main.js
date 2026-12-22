@@ -144,6 +144,7 @@ function frame(now) {
     renderer.menuUp = ui.screen !== null;
     // v2.35: the HUD switches to its touch layout whenever the touch buttons are on (this was never set before)
     renderer.touch = sv.settings.touch === 'on' || (sv.settings.touch === 'auto' && (input.usingTouch || COARSE));
+    { const tc = !!renderer.touch; if (tc !== document.body.classList.contains('tdev')) document.body.classList.toggle('tdev', tc); } // v2.36: menus hide key hints on touch screens
     // v2.30: a cutscene covers the whole game, so the game behind it is only redrawn now and then
     // (it still is, so the picture is fresh when the cutscene fades out)
     csSkip = ui.csOn ? (csSkip + 1) % 6 : 0;

@@ -1,9 +1,20 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.35.0';
-export const VERSION_LABEL = 'v2.35';
+export const VERSION = '2.36.0';
+export const VERSION_LABEL = 'v2.36';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.36.0', date: '2026-12-22', title: 'Signal',
+    summary: 'A new look for every screen, laid out like ARC Raiders, in our own colours and art.',
+    items: [
+      'Home: tabs in a rail on the left, the ways to play as four cards (keys 1 to 4), and the next raid on the right with each difficulty\'s rule written in. Space deploys',
+      'Inventory in three panels: you and your backpack, your stash, and the item you picked',
+      'Pages keep the tab rail, and every pop-up and page uses the same flat panels',
+      'In a raid: your health as one bar with scrap beside it, the goals top left, the weapon you swing as a big card and the other slots above it',
+      'Key hints stay off touch screens',
+    ],
+  },
   {
     version: '2.35.0', date: '2026-12-22', title: 'Fix List',
     summary: 'A big round of fixes: the Enforcer reaches every area, nothing hits through walls, touch screens fit, and saves are safer.',
@@ -864,8 +875,8 @@ export const MAX_PLAYERS = 8;
 
 // v2.19: difficulty, picked before a raid. The host's pick counts for everyone in the room.
 export const DIFFS = [
-  { id: 0, name: 'Scout', desc: '+1 heart, softer soldiers, scrap x0.75. Keep your loot even if caught', hearts: 1, sight: 0.75, hp: -1, hpMul: 0.6, scrap: 0.75, rare: 1, fire: 1.25, babies: 1, babyCap: 1, hitCall: 0.25 },
-  { id: 1, name: 'Raider', desc: 'The normal game. Loot only counts if you extract', hearts: 0, sight: 1, hp: 0, hpMul: 0.8, scrap: 1, rare: 1, fire: 1, babies: 2, babyCap: 3, hitCall: 0.4 },
-  { id: 2, name: 'Overrun', desc: '-1 heart, sharper soldiers, scrap x1.5, more rare crates. Loot only counts if you extract', hearts: -1, sight: 1.25, hp: 1, hpMul: 1.1, scrap: 1.5, rare: 2, fire: 0.75, babies: 3, babyCap: 4, hitCall: 0.6 },
+  { id: 0, name: 'Scout', short: 'Keep your loot even if caught', desc: '+1 heart, softer soldiers, scrap x0.75. Keep your loot even if caught', hearts: 1, sight: 0.75, hp: -1, hpMul: 0.6, scrap: 0.75, rare: 1, fire: 1.25, babies: 1, babyCap: 1, hitCall: 0.25 },
+  { id: 1, name: 'Raider', short: 'Loot counts if you extract', desc: 'The normal game. Loot only counts if you extract', hearts: 0, sight: 1, hp: 0, hpMul: 0.8, scrap: 1, rare: 1, fire: 1, babies: 2, babyCap: 3, hitCall: 0.4 },
+  { id: 2, name: 'Overrun', short: 'Harder, more Korp, more scrap', desc: '-1 heart, sharper soldiers, scrap x1.5, more rare crates. Loot only counts if you extract', hearts: -1, sight: 1.25, hp: 1, hpMul: 1.1, scrap: 1.5, rare: 2, fire: 0.75, babies: 3, babyCap: 4, hitCall: 0.6 },
 ];
 export const diffOf = (cfg) => DIFFS[Math.max(0, Math.min(2, (cfg && cfg.diff) ?? 1))];

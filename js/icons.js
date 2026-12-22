@@ -27,6 +27,9 @@ export const ICONS = {
   bolt: S('<path d="M27 5L11 27h11l-3 16 18-24H26Z" fill="currentColor"/>'),
   shield: S('<path d="M24 5l15 6v11c0 10-7 17-15 21C16 39 9 32 9 22V11Z" fill="currentColor" fill-opacity=".3"/>'),
   boot: S('<path d="M14 6h12v18l14 7v8H10V24Z" fill="currentColor" fill-opacity=".3"/><path d="M10 33h30"/>'),
+  home: S('<path d="M7 23L24 9l17 14"/><path d="M12 20v20h24V20"/><path d="M20 40V29h8v11"/>'),
+  bag: S('<path d="M15 16V12a9 9 0 0 1 18 0v4"/><rect x="9" y="16" width="30" height="26" rx="4"/><path d="M9 26h30"/>'),
+  trade: S('<path d="M8 17h28l-6-6M40 31H12l6 6"/>'),
   user: S('<circle cx="24" cy="16" r="8" fill="currentColor"/><path d="M8 42c0-9 7-15 16-15s16 6 16 15" fill="currentColor"/>'),
 };
 

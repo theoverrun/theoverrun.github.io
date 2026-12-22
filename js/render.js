@@ -199,7 +199,7 @@ export class Renderer {
     slab(-1); slab(1);
     if (u < hold + 0.1) {
       g.globalAlpha = 1 - Math.max(0, (u - hold) / 0.1);
-      g.font = 'italic 40px Pop'; g.textAlign = 'center'; g.fillStyle = '#f4ead6';
+      g.font = '700 33px Cond'; g.textAlign = 'center'; g.fillStyle = '#f4ead6';
       g.fillText(game.scene === 'hq' ? 'MY HQ' : game.R ? (game.R.free ? 'FREE ROAM' : 'CHAPTER ' + game.R.ch.n) : '', VW / 2, VH / 2 + 14);
     }
     g.restore();
@@ -560,7 +560,7 @@ export class Renderer {
           this.box(g, x - 6, top, w + 12, 16, '#6b4c2e', 6);
           g.fillStyle = '#8c949c'; for (const sx of [x - 2, x + w - 4]) g.fillRect(sx, top, 6, 50);
           g.fillStyle = '#c9a24a'; g.fillRect(cx - 6, top + 10, 12, 12); g.fillStyle = '#2a1e12'; g.fillRect(cx - 2, top + 14, 4, 5);
-          this.after(g, (gg) => { gg.font = 'italic 14px Pop'; gg.textAlign = 'center'; gg.fillStyle = '#ffc83d'; gg.fillText('STASH', cx, top - 10); gg.textAlign = 'left'; });
+          this.after(g, (gg) => { gg.font = '700 11px Cond'; gg.textAlign = 'center'; gg.fillStyle = '#ffc83d'; gg.fillText('STASH', cx, top - 10); gg.textAlign = 'left'; });
           break;
         }
         case 'board': {
@@ -590,7 +590,7 @@ export class Renderer {
           if (!s.dealer) break;
           const dd = dealerById(s.dealer); if (!dd) break;
           const have = (this.sv.dealers || []).includes(dd.id);
-          if (s.id === 'trader-weapons') this.after(g, (gg) => { gg.font = 'italic 16px Pop'; gg.textAlign = 'center'; gg.fillStyle = 'rgba(244,234,214,0.75)'; gg.fillText('TRADER ROW', x + 4.5 * TILE, fy - 150); gg.fillStyle = 'rgba(244,234,214,0.25)'; gg.fillRect(x + 6, fy - 144, 9 * TILE - 12, 2); gg.textAlign = 'left'; });
+          if (s.id === 'trader-weapons') this.after(g, (gg) => { gg.font = '700 13px Cond'; gg.textAlign = 'center'; gg.fillStyle = 'rgba(244,234,214,0.75)'; gg.fillText('TRADER ROW', x + 4.5 * TILE, fy - 150); gg.fillStyle = 'rgba(244,234,214,0.25)'; gg.fillRect(x + 6, fy - 144, 9 * TILE - 12, 2); gg.textAlign = 'left'; });
           // back poles and awning
           g.fillStyle = '#2b2f36'; g.fillRect(x + 4, fy - 120, 4, 120); g.fillRect(x + w - 8, fy - 120, 4, 120);
           if (have) {
@@ -1824,11 +1824,11 @@ export class Renderer {
     g.fillStyle = '#ffc83d'; g.fillRect(x, y, 4, h);
     g.textAlign = 'left';
     g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(`TUTORIAL ${T.i + 1} / ${TUTORIAL.length}`, x + pad, y + 22);
-    g.font = 'italic 24px Pop'; g.fillStyle = '#ffc83d'; g.fillText(st.title.toUpperCase(), x + pad, y + 48);
+    g.font = '700 20px Cond'; g.fillStyle = '#ffc83d'; g.fillText(st.title.toUpperCase(), x + pad, y + 48);
     let yy = y + 70;
     g.font = '600 15px PopT'; g.fillStyle = '#f4ead6'; for (const ln of main) { g.fillText(ln, x + pad, yy); yy += 19; }
     g.font = '600 12.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.62)'; for (const ln of why) { g.fillText(ln, x + pad, yy); yy += 16; }
-    if (st.k === 'read') { const p = 0.6 + 0.4 * Math.sin(this.t * 5); g.font = 'italic 12px Pop'; g.textAlign = 'right'; g.fillStyle = `rgba(255,200,61,${p})`; g.fillText(this.touch ? 'TAP USE OR JUMP' : 'PRESS E OR SPACE', x + w - 20, y + 22); g.textAlign = 'left'; }
+    if (st.k === 'read') { const p = 0.6 + 0.4 * Math.sin(this.t * 5); g.font = '700 10px Cond'; g.textAlign = 'right'; g.fillStyle = `rgba(255,200,61,${p})`; g.fillText(this.touch ? 'TAP USE OR JUMP' : 'PRESS E OR SPACE', x + w - 20, y + 22); g.textAlign = 'left'; }
     if (st.k === 'crouch' && T.cr > 0) { g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x + pad, y + h - 8, w - pad * 2, 3); g.fillStyle = '#5dff7a'; g.fillRect(x + pad, y + h - 8, (w - pad * 2) * Math.min(1, T.cr / 0.8), 3); }
     for (let i = 0; i < TUTORIAL.length; i++) { g.fillStyle = i < T.i ? '#5dff7a' : i === T.i ? '#ffc83d' : 'rgba(255,255,255,0.15)'; g.fillRect(x + w - 22 - (TUTORIAL.length - 1 - i) * 11, y + 36, 7, 3); }
     g.restore();
@@ -1991,7 +1991,7 @@ export class Renderer {
       const acc = ok ? '#ffc83d' : '#ff6a5e';
       g.font = '600 11px PopT';
       const tw = g.measureText(txt).width;
-      g.font = 'italic 11px Pop';
+      g.font = '700 9px Cond';
       const cw = cap ? g.measureText(cap).width + 12 : 0;
       const W = tw + cw + (cap ? 30 : 24), cx0 = (game.cam && game.cam.x) || 0, x0 = Math.max(cx0 + 6, Math.min(x - W / 2, cx0 + WVW - W - 6));
       this._hintBox = { x: x0 + W / 2, y: y - 5.5, w: W, h: 23 };
@@ -2001,7 +2001,7 @@ export class Renderer {
       let cx = x0 + 11;
       if (cap) {
         g.fillStyle = acc; this.rr(g, cx, y - 13, cw, 15, 4); g.fill();
-        g.fillStyle = '#0e0916'; g.textAlign = 'center'; g.font = 'italic 11px Pop'; g.fillText(cap, cx + cw / 2, y - 1.5);
+        g.fillStyle = '#0e0916'; g.textAlign = 'center'; g.font = '700 9px Cond'; g.fillText(cap, cx + cw / 2, y - 1.5);
         cx += cw + 7;
       }
       g.font = '600 11px PopT'; g.textAlign = 'left'; g.fillStyle = ok ? '#f4ead6' : '#ffd0c8'; g.fillText(txt, cx, y - 1.5);
@@ -2077,11 +2077,10 @@ export class Renderer {
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + w - c, y); g.lineTo(x + w, y + c); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath();
   }
   card(g, x, y, w, h, acc = '#9aa0b8', o = {}) {
+    // v2.36 Signal: flat, square, a thin line, a coloured edge on the left
     g.save();
-    const c = Math.min(10, h / 3);
-    g.fillStyle = 'rgba(0,0,0,0.3)'; this.cutPath(g, x, y + 3, w, h, c); g.fill();
-    g.fillStyle = o.bg0 || 'rgba(12,14,19,0.9)'; this.cutPath(g, x, y, w, h, c); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,0.1)'; g.lineWidth = 1; this.cutPath(g, x + 0.5, y + 0.5, w - 1, h - 1, c); g.stroke();
+    g.fillStyle = o.bg0 || 'rgba(8,9,12,0.66)'; g.fillRect(x, y, w, h);
+    g.strokeStyle = 'rgba(241,236,224,0.12)'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     if (acc && !o.noLine) { g.fillStyle = acc; g.fillRect(x, y, 3, h); }
     g.restore();
   }
@@ -2193,7 +2192,7 @@ export class Renderer {
       g.save(); this.uiAt(g, 0, 0);
       if (!game.net.online) this.card(g, 14, 12, 316, 58, '#7fe3ff');
       if (!game.net.online) {
-      g.font = 'italic 24px Pop'; g.fillStyle = '#f4ead6'; g.fillText('MY HQ', 26, 47);
+      g.font = '700 20px Cond'; g.fillStyle = '#f4ead6'; g.fillText('MY HQ', 26, 47);
       g.font = '600 13.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)';
       const players = game.roster.size;
       g.fillText(game.net.online ? `${players} in the room${game.net.roomCode ? ' · code ' + game.net.roomCode : ''}` : `Solo · ${diffOf({ diff: game.lobby.diff }).name}`, 124, 36);
@@ -2215,31 +2214,46 @@ export class Renderer {
       }
     } else if (R) {
       if (m.hidden !== null && m.hidden !== undefined && !m.isDiboy) this.drawHiding(g, game);
-      // left: hearts + chapter
+      // v2.36 Signal: health as one bar of segments with your name over it, scrap beside it. Bottom left,
+      // or top left on touch screens where the stick sits bottom left
       const low = m.hp === 1 && !m.isDiboy;
-      g.save(); this.uiAt(g, 0, 0);
-      this.card(g, 14, 12, m.isDiboy ? 296 : Math.max(110, 44 + m.maxHp * 26), 58, m.isDiboy ? '#ff6a5e' : low ? '#ff6a5e' : '#5dff7a');
+      const tl = this.touch, PW = m.isDiboy ? 250 : Math.max(204, 26 + m.maxHp * 45 + 66), PH = 39, px0 = 14, py0 = tl ? 12 : VH - 14 - PH;
+      g.save(); this.uiAt(g, 0, tl ? 0 : VH);
+      this.card(g, px0, py0, PW, PH, m.isDiboy || low ? '#ff6a5e' : null, { noLine: !(m.isDiboy || low) });
       if (m.isDiboy) {
-        g.font = 'italic 21px Pop'; g.fillStyle = '#ff6a5e'; g.fillText('YOU ARE THE ENFORCER', 26, 40);
-        g.font = '600 13px PopT'; g.fillStyle = 'rgba(244,234,214,0.72)'; g.fillText('Catch them all before they escape', 26, 58);
+        g.font = '700 14px Cond'; g.fillStyle = '#ff6a5e'; g.fillText('You are the Enforcer', px0 + 12, py0 + 17);
+        g.font = '500 10px PopT'; g.fillStyle = 'rgba(241,236,224,0.65)'; g.fillText('Catch them all before they escape', px0 + 12, py0 + 31);
       } else {
+        g.font = '700 9px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.fillText(R.free ? `${charDef(m.look.char).name} · Level ${this.sv.level || 1}` : charDef(m.look.char).name, px0 + 10, py0 + 14);
         const sh = H.shake > 0 ? Math.sin(t * 95) * H.shake * 12 : 0;
+        const SW = 42, SG = 3, sx0 = px0 + 10, sy0 = py0 + 21;
+        this._segAt = (i) => ({ x: sx0 + i * (SW + SG) + SW / 2, y: sy0 + 4 });
         for (let i = 0; i < m.maxHp; i++) {
-          const gn = H.gain[i] != null && H.gain[i] < 0.4 ? 1 + (1 - H.gain[i] / 0.4) * 0.6 : 1;
-          const beat = i < m.hp && low ? 1 + Math.max(0, Math.sin(t * 7.5)) ** 6 * 0.28 : 0.92;
-          this.heart(g, 36 + i * 26 + sh, 41, i < m.hp, beat * gn);
+          const x = sx0 + i * (SW + SG) + sh, full = i < m.hp;
+          const gn = H.gain[i] != null && H.gain[i] < 0.4 ? 1 - H.gain[i] / 0.4 : 0;
+          const beat = full && low ? 0.75 + Math.max(0, Math.sin(t * 4)) * 0.25 : 1;
+          g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x, sy0, SW, 8.5);
+          if (full) { g.globalAlpha = beat; g.fillStyle = '#ff5a6a'; g.fillRect(x, sy0, SW, 8.5); g.fillStyle = 'rgba(255,255,255,0.3)'; g.fillRect(x, sy0, SW, 3); g.globalAlpha = 1; }
+          if (gn > 0) { g.fillStyle = `rgba(255,255,255,${gn * 0.7})`; g.fillRect(x, sy0, SW, 8.5); }
         }
         this.drawShards(g, H);
-        // v2.12.1: no chapter label here any more; Free Roam still shows your level
-        // v2.30: the level shows once, on the purple badge by your scrap (it was shown three times)
+        // scrap, at the right end of the panel
+        const n = Math.round(H.scr ?? this.sv.scraps), pu = H.scrPulse > 0 ? H.scrPulse / 0.3 : 0, sxs = px0 + PW - 56;
+        this.scrap(g, sxs + 8, py0 + PH / 2 + 1, this.t * (1 + pu * 6));
+        g.font = '700 13px PopT'; g.fillStyle = pu > 0 ? '#fff1b8' : '#f1ece0'; g.textBaseline = 'middle'; g.fillText(n.toLocaleString('en-US'), sxs + 20, py0 + PH / 2 + 2); g.textBaseline = 'alphabetic';
+        for (const pl of H.plus || []) {
+          const u = pl.t / 1.1; if (u >= 1) continue;
+          g.save(); g.globalAlpha = u < 0.1 ? u / 0.1 : 1 - Math.max(0, u - 0.6) / 0.4;
+          g.font = '700 13px PopT'; g.fillStyle = '#d9b860'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 6;
+          g.fillText('+' + pl.n, sxs + 20, py0 - 6 - u * 16); g.restore();
+        }
       }
-      // v2.9: currency under the hearts, and the hotbar in the bottom right
-      if (!m.isDiboy) this.cashPill(g, 14, 78, R.free);
       g.restore();
       if (!m.isDiboy) { g.save(); this.uiAt(g, VW, VH); this.drawHotbar(g, game); g.restore(); }
       // objectives + the bearing strip
       // v2.35: on touch screens the goals sit under the top row of buttons instead of behind them
-      g.save(); if (this.touch) g.translate(0, 64); this.uiAt(g, VW, 0); this.drawObjectives(g, game); g.restore(); if (this.touch && this._objBox && !this._objBox.tm) this._objBox = { ...this._objBox, y: this._objBox.y + 64, tm: 1 };
+      // v2.36 Signal: the goals sit top left (top right under the buttons on touch screens)
+      g.save(); if (this.touch) g.translate(0, 64); this.uiAt(g, this.touch ? VW : 0, 0); this.drawObjectives(g, game); g.restore(); if (this._objBox) this._objBox.ax = this.touch ? VW : 0; if (this.touch && this._objBox && !this._objBox.tm) this._objBox = { ...this._objBox, y: this._objBox.y + 64, tm: 1 };
       if (!(R.introT > 0)) this.drawCompass(g, game);
       // timers
       let msg = null, col = '#ffc83d';
@@ -2256,7 +2270,7 @@ export class Renderer {
         col = m.escaped ? '#5dff7a' : '#ff6a5e';
       }
       if (msg) {
-        g.font = 'italic 21px Pop'; g.textAlign = 'center';
+        g.font = '700 17px Cond'; g.textAlign = 'center';
         const tw = g.measureText(msg).width + 48;
         // v2.9: sits left of the hotbar so it never covers your slots
         const wx = Math.min(VW / 2, (VW - 330 * this.uiS()) / 2 + 4);
@@ -2292,7 +2306,7 @@ export class Renderer {
         const sc = bt < 0.12 ? 1.2 - bt * 1.6 : 1;
         g.save(); g.globalAlpha = a; g.translate(VW / 2, 112); g.scale(sc, sc);
         g.font = '700 11px PopT'; g.textAlign = 'center'; g.fillStyle = `rgba(${this.rimC},0.9)`; g.fillText('NEW AREA', 0, -26);
-        g.font = 'italic 30px Pop'; g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = 12;
+        g.font = '700 25px Cond'; g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = 12;
         g.fillStyle = '#f4ead6'; g.fillText(this.banner.name, 0, 6);
         g.shadowBlur = 0;
         const lg2 = g.createLinearGradient(-110, 0, 110, 0); lg2.addColorStop(0, `rgba(${this.rimC},0)`); lg2.addColorStop(0.5, `rgba(${this.rimC},0.9)`); lg2.addColorStop(1, `rgba(${this.rimC},0)`);
@@ -2341,7 +2355,7 @@ export class Renderer {
       const c = pops[i], u = c.t / c.life;
       const a = c.t < 0.08 ? c.t / 0.08 : c.t > c.life - 0.3 ? (c.life - c.t) / 0.3 : 1;
       const sc = u < 0.1 ? 1.25 - 2.5 * u : 1;
-      const tf = c.big ? 'italic 24px Pop' : 'italic 17px Pop';
+      const tf = c.big ? '700 20px Cond' : '700 14px Cond';
       g.font = tf; const tw = g.measureText(c.title).width;
       g.font = '600 11.5px PopT'; const sw = c.sub ? g.measureText(c.sub).width : 0;
       const w = Math.max(tw, sw, c.bar ? 120 : 0) + 34;
@@ -2482,8 +2496,8 @@ export class Renderer {
     // the E prompt over you
     { const hb = this._hintBox; if (hb && cam) add((hb.x - hb.w / 2 - cam.x) * Z - 6, (hb.y - hb.h / 2 - 2 - cam.y) * Z - 6, hb.w * Z + 12, hb.h * Z + 12); }
     // HUD on the right: the goals panel, the hotbar (or, on touch, the buttons)
-    const ob = this._objBox; if (ob) add(VW - (VW - ob.x) * u - 6, ob.y * u - 6, ob.w * u + 12, ob.h * u + 12); else add(VW - 300, 0, 300, 140);
-    if (!this.touch) add(VW - 360, VH - 96, 360, 96);
+    const ob = this._objBox; if (ob) { const ax = ob.ax || 0; add(ax + (ob.x - ax) * u - 6, ob.y * u - 6, ob.w * u + 12, ob.h * u + 12); } else add(VW - 300, 0, 300, 140);
+    if (!this.touch) add(VW - 230, VH - 110, 230, 110);
     else for (const r of this.touchRects()) add(r.x - 8, r.y - 8, r.w + 16, r.h + 16);
     const x = VW - 12 - PW, top = 70, bot = VH - 12 - PH, over = (y) => keep.reduce((a, r) => a + Math.max(0, Math.min(x + PW, r.x + r.w) - Math.max(x, r.x)) * Math.max(0, Math.min(y + PH, r.y + r.h) - Math.max(y, r.y)), 0);
     let best = null;
@@ -2563,40 +2577,53 @@ export class Renderer {
       { key: '4', label: 'GADGET', kit: ['gadget', kit.gadget], n: m.grenades, cd: (m.throwCd || 0) / Math.max(0.1, m.throwCdMax || 0.8), off: !(m.grenades > 0) },
       { key: '5', label: 'SCRAP', scrap: true, n: this.sv.scraps, cd: (m.tossCd || 0) / 0.5, off: !(this.sv.scraps > 0) },
     ];
-    const W = slots.length * S + (slots.length - 1) * GAP;
-    const x0 = this.touch ? 14 : VW - 14 - W, y0 = this.touch ? 118 : VH - 14 - S;
     H.hotUse = H.hotUse || {};
-    slots.forEach((sl, i) => {
-      const x = x0 + i * (S + GAP), y = y0;
-      const rc = sl.kit ? rarityOf(sl.kit[1]).col : sl.col || '#ffc83d';
-      // a slot flashes when its cooldown starts
-      const prev = H.hotUse['c' + i] || 0; if (sl.cd > prev + 0.3) H.hotUse['f' + i] = 0.25; H.hotUse['c' + i] = sl.cd || 0;
-      const fl = H.hotUse['f' + i] || 0; if (fl > 0) H.hotUse['f' + i] = Math.max(0, fl - 1 / 60);
+    // v2.36 Signal: the weapon you swing is a big card, the other slots sit small above it.
+    // On touch screens they stay one row at the top left, clear of the buttons.
+    const flash = (i, sl) => { const prev = H.hotUse['c' + i] || 0; if (sl.cd > prev + 0.3) H.hotUse['f' + i] = 0.25; H.hotUse['c' + i] = sl.cd || 0; const fl = H.hotUse['f' + i] || 0; if (fl > 0) H.hotUse['f' + i] = Math.max(0, fl - 1 / 60); return fl; };
+    const drawIcon = (sl, cx, cy, sz) => {
+      if (sl.kit) g.drawImage(this.kitIcon(sl.kit[0], sl.kit[1].id), cx - sz / 2, cy - sz / 2, sz, sz);
+      else if (sl.scrap) this.scrap(g, cx, cy, this.t);
+      else if (sl.item) A.drawItemIcon(g, sl.item, cx, cy, sz / 50, ITEMS[sl.item].color);
+    };
+    const small = (sl, i, x, y, w, h) => {
+      const fl = flash(i, sl), carry = sl.item && sl.key === '1';
       g.save();
-      g.fillStyle = 'rgba(0,0,0,0.35)'; this.cutPath(g, x, y + 3, S, S, 8); g.fill();
-      const gr = g.createLinearGradient(0, y, 0, y + S); gr.addColorStop(0, `rgba(${hexRGB(rc)},0.22)`); gr.addColorStop(1, 'rgba(12,14,19,0.92)');
-      g.fillStyle = 'rgba(12,14,19,0.9)'; this.cutPath(g, x, y, S, S, 8); g.fill();
-      g.fillStyle = gr; this.cutPath(g, x, y, S, S, 8); g.fill();
-      g.strokeStyle = fl > 0 ? '#fff' : `rgba(${hexRGB(rc)},0.55)`; g.lineWidth = fl > 0 ? 2 : 1; this.cutPath(g, x + 0.5, y + 0.5, S - 1, S - 1, 8); g.stroke();
-      g.fillStyle = rc; g.fillRect(x, y + S - 3, S, 3);
+      g.fillStyle = 'rgba(8,9,12,0.6)'; g.fillRect(x, y, w, h);
+      g.strokeStyle = fl > 0 ? '#fff' : carry ? '#d9b860' : 'rgba(241,236,224,0.16)'; g.lineWidth = fl > 0 || carry ? 1.5 : 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      if (sl.kit) { g.fillStyle = rarityOf(sl.kit[1]).col; g.fillRect(x + 1, y + h - 2, w - 2, 1.5); }
       if (sl.off) g.globalAlpha = 0.4;
-      const cx = x + S / 2, cy = y + S / 2 - 2;
-      if (sl.kit) g.drawImage(this.kitIcon(sl.kit[0], sl.kit[1].id), cx - S * 0.4, cy - S * 0.4, S * 0.8, S * 0.8);
-      else if (sl.scrap) { this.scrap(g, cx, cy, this.t); }
-      else if (sl.item) A.drawItemIcon(g, sl.item, cx, cy, S / 62, ITEMS[sl.item].color);
-      else { g.font = `700 ${S > 50 ? 10 : 9}px PopT`; g.fillStyle = 'rgba(244,234,214,0.35)'; g.textAlign = 'center'; g.fillText('EMPTY', cx, cy + 4); }
+      if (sl.item || sl.kit || sl.scrap) drawIcon(sl, x + w / 2 + 3, y + h / 2, Math.min(w, h) * 0.78);
+      else { g.font = '600 8.5px PopT'; g.fillStyle = 'rgba(241,236,224,0.32)'; g.textAlign = 'center'; g.fillText('Empty', x + w / 2 + 3, y + h / 2 + 3); }
       g.globalAlpha = 1;
-      // cooldown sweep
-      if (sl.cd > 0.02) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.moveTo(cx, cy + 2); g.arc(cx, cy + 2, S * 0.75, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, sl.cd)); g.closePath(); g.save(); this.cutPath(g, x, y, S, S, 8); g.clip(); g.fill(); g.restore(); }
-      // v2.13: a cooldown ring in the item's rarity colour, faster for rarer gear
-      if (sl.cd > 0.02 && sl.kit) { const rc = rarityOf(sl.kit[1]).col; g.save(); g.lineWidth = 3; g.lineCap = 'round'; g.strokeStyle = 'rgba(0,0,0,0.5)'; g.beginPath(); g.arc(cx, cy + 2, S * 0.36, 0, 7); g.stroke(); g.strokeStyle = rc; g.beginPath(); g.arc(cx, cy + 2, S * 0.36, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - Math.min(1, sl.cd))); g.stroke(); g.restore(); }
-      // key and count
-      if (!this.touch) { g.fillStyle = 'rgba(242,237,226,0.92)'; g.fillRect(x + 3, y + 3, 14, 14); g.font = '800 10px PopT'; g.fillStyle = '#0c0e13'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(sl.key, x + 10, y + 10.5); }
-      if (sl.n != null) { g.font = `800 ${S > 50 ? 15 : 13}px Pop`; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillStyle = sl.n > 0 ? '#f6f1e6' : '#ff6a5e'; g.shadowColor = '#000'; g.shadowOffsetX = 1; g.shadowOffsetY = 1; g.fillText(sl.n > 9999 ? Math.floor(sl.n / 1000) + 'K' : sl.n > 999 ? (sl.n / 1000).toFixed(1).replace('.0', '') + 'K' : String(sl.n), x + S - 4, y + S - 6); g.shadowOffsetX = 0; g.shadowOffsetY = 0; }
+      if (sl.cd > 0.02) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x + 1, y + 1, (w - 2) * Math.min(1, sl.cd), h - 2); }
+      if (!this.touch) { g.font = '700 8px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.textAlign = 'left'; g.fillText(sl.key, x + 4, y + 10); }
+      if (sl.n != null) { g.font = '700 9.5px PopT'; g.textAlign = 'right'; g.fillStyle = sl.n > 0 ? '#f1ece0' : '#ff6a5e'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(sl.n > 9999 ? Math.floor(sl.n / 1000) + 'k' : String(sl.n), x + w - 4, y + h - 5); }
       g.restore();
-    });
-    if (!this.touch) { g.save(); g.font = '700 9.5px PopT'; g.fillStyle = 'rgba(242,237,226,0.32)'; g.textAlign = 'left'; g.fillText(VERSION_LABEL, x0, y0 - 7); g.restore(); }
-    if (!this.touch) { g.save(); g.font = '700 9.5px PopT'; g.fillStyle = 'rgba(242,237,226,0.45)'; g.textAlign = 'right'; g.fillText('E  USE     M  BAG     TAB  MAP     ESC  PAUSE', VW - 16, y0 - 7); g.restore(); }
+    };
+    if (this.touch) {
+      const S2 = 40, x0 = 14, y0 = 60;
+      slots.forEach((sl, i) => small(sl, i, x0 + i * (S2 + 4), y0, S2, S2));
+      return;
+    }
+    const BW = 197, BH = 53, x0 = VW - 14 - BW, y0 = VH - 14 - BH;
+    // the weapon card
+    { const sl = slots[1], fl = flash(1, sl), it = sl.kit[1], rc = rarityOf(it).col;
+      g.save();
+      g.fillStyle = 'rgba(8,9,12,0.66)'; g.fillRect(x0, y0, BW, BH);
+      g.strokeStyle = fl > 0 ? '#fff' : 'rgba(241,236,224,0.14)'; g.lineWidth = fl > 0 ? 1.5 : 1; g.strokeRect(x0 + 0.5, y0 + 0.5, BW - 1, BH - 1);
+      g.fillStyle = `rgba(${hexRGB(rc)},0.1)`; g.fillRect(x0 + 3, y0 + 3, 49, 47);
+      drawIcon(sl, x0 + 27, y0 + 26, 44);
+      g.font = '700 13px Cond'; g.fillStyle = '#f1ece0'; g.textAlign = 'left'; g.fillText(it.name, x0 + 60, y0 + 22);
+      g.font = '700 8px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.fillText('2', x0 + 60, y0 + 38);
+      g.font = '500 8.5px PopT'; g.fillText(sl.cd > 0.02 ? 'Swinging' : 'Hold to charge', x0 + 70, y0 + 38);
+      g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x0 + 60, y0 + 44, BW - 72, 2.5);
+      g.fillStyle = rc; g.fillRect(x0 + 60, y0 + 44, (BW - 72) * (sl.cd > 0.02 ? 1 - Math.min(1, sl.cd) : 1), 2.5);
+      g.restore(); }
+    // the small slots above it: carried part, sidearm, gadget, scrap
+    const sw = 45, sh = 27, sy = y0 - 4 - sh;
+    [0, 2, 3, 4].forEach((k, j) => small(slots[k], k, x0 + j * (sw + 5.7), sy, sw, sh));
+    g.save(); g.font = '600 8.5px PopT'; g.fillStyle = 'rgba(241,236,224,0.32)'; g.textAlign = 'right'; g.fillText(VERSION_LABEL, VW - 14, 16); g.restore();
   }
 
   scrapCount(g, x, y) {
@@ -2606,12 +2633,12 @@ export class Renderer {
     if (pu > 0) { g.translate(x + 68, y + 20); g.scale(1 + pu * 0.12, 1 + pu * 0.12); g.translate(-x - 68, -y - 20); }
     this.card(g, x, y, 136, 40, '#ffc83d', pu > 0 ? { bg0: `rgba(${60 + pu * 40},${44 + pu * 30},12,0.9)` } : {});
     this.scrap(g, x + 28, y + 20, this.t * (1 + pu * 6));
-    g.font = 'italic 19px Pop'; g.fillStyle = pu > 0 ? '#fff1b8' : '#ffc83d'; g.fillText(String(Math.round(H.scr ?? this.sv.scraps)), x + 46, y + 27);
+    g.font = '700 16px Cond'; g.fillStyle = pu > 0 ? '#fff1b8' : '#ffc83d'; g.fillText(String(Math.round(H.scr ?? this.sv.scraps)), x + 46, y + 27);
     g.restore();
     for (const p of H.plus || []) {
       const u = p.t / 1.1; if (u >= 1) continue;
       g.save(); g.globalAlpha = u < 0.1 ? u / 0.1 : 1 - Math.max(0, u - 0.6) / 0.4;
-      g.font = 'italic 17px Pop'; g.textAlign = 'right'; g.fillStyle = '#ffc83d'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 6;
+      g.font = '700 14px Cond'; g.textAlign = 'right'; g.fillStyle = '#ffc83d'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 6;
       g.fillText('+' + p.n, x - 8, y + 26 - u * 22); g.restore();
     }
   }
@@ -2626,7 +2653,7 @@ export class Renderer {
       if (H.hp != null && m.hp < H.hp) {
         for (let i = Math.max(0, m.hp); i < H.hp; i++) for (let k = 0; k < 7; k++) {
           const a = (k / 7) * Math.PI * 2 + Math.random() * 0.5;
-          H.shards.push({ x: 36 + i * 26, y: 41, vx: Math.cos(a) * (90 + Math.random() * 90), vy: Math.sin(a) * (90 + Math.random() * 60) - 80, r: Math.random() * 6, t: 0 });
+          H.shards.push({ ...(this._segAt ? this._segAt(i) : { x: 36 + i * 26, y: 41 }), vx: Math.cos(a) * (90 + Math.random() * 90), vy: Math.sin(a) * (90 + Math.random() * 60) - 80, r: Math.random() * 6, t: 0 });
         }
         H.shake = 0.38;
       }
@@ -2673,9 +2700,9 @@ export class Renderer {
     g.save(); g.translate(14 + 70, 134 + 24); g.scale(sc, sc); g.translate(-70, -24);
     g.globalAlpha = Math.min(1, left * 4);
     this.card(g, 0, 0, 140, 48, col);
-    g.font = 'italic 30px Pop'; g.fillStyle = col; g.fillText(String(m.chain), 18, 36);
+    g.font = '700 25px Cond'; g.fillStyle = col; g.fillText(String(m.chain), 18, 36);
     const nw = g.measureText(String(m.chain)).width;
-    g.font = 'italic 15px Pop'; g.fillStyle = '#f4ead6'; g.fillText('HIT COMBO', 24 + nw, 26);
+    g.font = '700 12px Cond'; g.fillStyle = '#f4ead6'; g.fillText('HIT COMBO', 24 + nw, 26);
     g.fillStyle = 'rgba(255,240,207,0.12)'; this.rr(g, 24 + nw, 32, 104 - nw, 5, 2.5); g.fill();
     g.fillStyle = col; this.rr(g, 24 + nw, 32, (104 - nw) * left, 5, 2.5); g.fill();
     g.restore();
@@ -2716,7 +2743,7 @@ export class Renderer {
       g.fillStyle = '#ff6a5e'; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill();
       g.beginPath(); g.moveTo(-4, 8); g.lineTo(0, 15); g.lineTo(4, 8); g.fill();
       g.strokeStyle = '#0e0916'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.stroke();
-      g.fillStyle = '#fff'; g.font = 'italic 15px Pop'; g.textAlign = 'center'; g.fillText('!', 0.5, 5.5);
+      g.fillStyle = '#fff'; g.font = '700 12px Cond'; g.textAlign = 'center'; g.fillText('!', 0.5, 5.5);
       g.restore();
     };
     for (const d of E.drones) if (!d.dead) one('d' + d.id, d.alert, d.rx, d.ry - 30);
@@ -2729,7 +2756,7 @@ export class Renderer {
       g.fillStyle = '#ffc83d'; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill();
       g.beginPath(); g.moveTo(-4, 8); g.lineTo(0, 15); g.lineTo(4, 8); g.fill();
       g.strokeStyle = '#0e0916'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.stroke();
-      g.fillStyle = '#0e0916'; g.font = 'italic 15px Pop'; g.textAlign = 'center'; g.fillText('?', 0.5, 5.5);
+      g.fillStyle = '#0e0916'; g.font = '700 12px Cond'; g.textAlign = 'center'; g.fillText('?', 0.5, 5.5);
       g.restore();
     }
     const en = E.enf;
@@ -2790,7 +2817,7 @@ export class Renderer {
     if (done) {
       g.strokeStyle = 'rgba(255,74,106,0.92)'; g.lineWidth = 4; g.lineCap = 'round';
       g.beginPath(); g.moveTo(-19, -18); g.lineTo(19, 20); g.moveTo(19, -18); g.lineTo(-19, 20); g.stroke();
-      g.fillStyle = '#ff4a6a'; g.font = 'italic 13px Pop'; g.fillText('STILL HERE', 0, 38); g.lineCap = 'butt';
+      g.fillStyle = '#ff4a6a'; g.font = '700 11px Cond'; g.fillText('STILL HERE', 0, 38); g.lineCap = 'butt';
       for (let k = 0; k < 5; k++) { g.fillRect(-14 + k * 7, 40, 1.5, 3 + ((k * 13) % 7)); }
     } else {
       g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.1 + Math.sin(t * 2.4 + T.id) * 0.05; g.fillStyle = '#ff4a6a'; g.fillRect(-20, -26, 40, 52); g.restore();
@@ -2800,7 +2827,7 @@ export class Renderer {
 
   drawFreePanel(g, game) {
     const sv = this.sv, L = sv.level || 1, need = xpNeed(L), xp = sv.xp || 0, R = game.R;
-    const jobs = R.jobs || [], w = 272, hFull = 112 + (jobs.length ? 22 + jobs.length * 17 : 0) + (R.tags ? 17 : 0) + (R.bountyId != null ? 17 : 0) + (R.vault ? 17 : 0), x0 = VW - w - 14;
+    const jobs = R.jobs || [], w = 272, hFull = 112 + (jobs.length ? 22 + jobs.length * 17 : 0) + (R.tags ? 17 : 0) + (R.bountyId != null ? 17 : 0) + (R.vault ? 17 : 0), x0 = this.touch ? VW - w - 14 : 14; // v2.36: top left, like the chapter goals
     // v2.30: the full list shows for the first seconds of a raid and for a few seconds after anything on it changes,
     // then folds to one summary line so it covers less of the street (the Tab map always has the full list)
     const H = this.hud || (this.hud = {}), nTag = ((sv && sv.tags) || []).length;
@@ -2811,7 +2838,7 @@ export class Renderer {
     H.frH += ((full ? hFull : hSmall) - H.frH) * 0.18; if (Math.abs(H.frH - (full ? hFull : hSmall)) < 0.5) H.frH = full ? hFull : hSmall;
     const h = Math.round(H.frH);
     this.card(g, x0, 12, w, h, '#c79bff'); this._objBox = { x: x0, y: 12, w, h };
-    g.font = 'italic 16px Pop'; g.fillStyle = '#c79bff'; g.fillText('FREE ROAM', x0 + 18, 35);
+    g.font = '700 13px Cond'; g.fillStyle = '#c79bff'; g.fillText('Free Roam', x0 + 18, 33);
     g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.textAlign = 'right'; g.fillText(`LEVEL ${L}`, x0 + w - 14, 34); g.textAlign = 'left';
     const bx = x0 + 18, by = 46, bw = w - 36;
     g.fillStyle = 'rgba(255,240,207,0.1)'; A.roundRect(g, bx, by, bw, 9, 4); g.fill();
@@ -2872,8 +2899,8 @@ export class Renderer {
     const totalN = allMain.length;
     lines.length = 0; lines.push(...show);
     if (extra) lines.push({ t: extraMain ? `+${extra} more goals (Tab for the map)` : `+${extra} optional goal${extra === 1 ? '' : 's'} (Tab for the map)`, ok: false, small: true, more: true });
-    const w = 244, h = 34 + lines.length * 19;
-    const x0 = VW - w - 12;
+    const w = 236, h = 30 + lines.length * 17;
+    const x0 = this.touch ? VW - w - 12 : 14;
     const cam = game.cam;
     let behind = false;
     const E = game.enemies;
@@ -2883,36 +2910,36 @@ export class Renderer {
     }
     this._objA = (this._objA == null ? 1 : this._objA) + ((behind ? 0.3 : 1) - (this._objA == null ? 1 : this._objA)) * 0.15;
     g.save(); g.globalAlpha = this._objA;
-    this.card(g, x0, 12, w, h, acc); this._objBox = { x: x0, y: 12, w, h };
-    g.font = 'italic 15px Pop'; g.fillStyle = acc;
-    g.fillText(m.isDiboy ? 'HUNT' : R.exitOpen ? 'EXTRACT NOW' : 'TO EXTRACT', x0 + 16, 33);
+    this.card(g, x0, 12, w, h, m.isDiboy || R.exitOpen ? acc : '#e8233a'); this._objBox = { x: x0, y: 12, w, h };
+    g.font = '700 12.5px Cond'; g.fillStyle = m.isDiboy || R.exitOpen ? acc : '#d9b860';
+    g.fillText(m.isDiboy ? 'Hunt' : R.exitOpen ? 'Extract now' : 'To extract', x0 + 13, 29);
     if (!m.isDiboy && !R.exitOpen) {
-      g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.textAlign = 'right'; g.fillText(`${doneN} / ${totalN}`, x0 + w - 14, 32); g.textAlign = 'left';
+      g.font = '700 9px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.textAlign = 'right'; g.fillText(`${doneN} / ${totalN}`, x0 + w - 11, 28); g.textAlign = 'left';
     }
     const H = this.hud || { obj: {}, objT: {} };
     lines.forEach((l, i) => {
-      const y = 53 + i * 19, cx = x0 + 23;
-      if (l.more) { g.font = '600 11.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.5)'; g.fillText(l.t, x0 + 36, y); return; }
+      const y = 47 + i * 17, cx = x0 + 18;
+      if (l.more) { g.font = '500 9.5px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.fillText(l.t, x0 + 28, y); return; }
       if (l.ok && H.obj[l.t] === false) H.objT[l.t] = 0;
       H.obj[l.t] = !!l.ok;
       const ot = H.objT[l.t];
       if (ot != null && ot < 0.9) {
         const u = ot / 0.9;
-        g.fillStyle = `rgba(93,255,122,${(1 - u) * 0.28})`; this.rr(g, x0 + 12, y - 15, w - 24, 20, 5); g.fill();
+        g.fillStyle = `rgba(93,255,122,${(1 - u) * 0.28})`; g.fillRect(x0 + 8, y - 13, w - 16, 17);
       }
       if (l.ok && ot != null && ot < 0.3) { g.save(); g.translate(cx, y - 4); g.scale(2 - ot / 0.3, 2 - ot / 0.3); g.translate(-cx, -(y - 4)); }
       if (l.ok) { g.fillStyle = '#5dff7a'; g.beginPath(); g.arc(cx, y - 4, 5.5, 0, 7); g.fill(); g.strokeStyle = '#0e0916'; g.lineWidth = 1.8; g.beginPath(); g.moveTo(cx - 2.6, y - 4); g.lineTo(cx - 0.6, y - 2); g.lineTo(cx + 2.8, y - 6.2); g.stroke(); }
       else if (l.carry || l.hot) { g.fillStyle = l.hot ? '#5dff7a' : '#ffc83d'; g.beginPath(); g.moveTo(cx - 4, y - 9); g.lineTo(cx + 5, y - 4); g.lineTo(cx - 4, y + 1); g.closePath(); g.fill(); }
-      else { g.strokeStyle = 'rgba(244,234,214,0.35)'; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, y - 4, 5, 0, 7); g.stroke(); }
+      else { g.strokeStyle = 'rgba(241,236,224,0.7)'; g.lineWidth = 1.3; g.strokeRect(cx - 3.5, y - 7.5, 7, 7); }
       if (l.ok && ot != null && ot < 0.3) g.restore();
-      g.font = (l.small ? '600 12px' : '600 13.5px') + ' PopT';
+      g.font = (l.small ? '500 10px' : '600 10.5px') + ' PopT';
       g.fillStyle = l.ok ? 'rgba(244,234,214,0.42)' : l.hot ? '#5dff7a' : l.carry ? '#ffc83d' : 'rgba(244,234,214,0.86)';
       // v2.15: a goal never runs past the edge of the panel
-      let lt = l.t; const room = w - 50; if (g.measureText(lt).width > room) { while (lt.length > 4 && g.measureText(lt + '…').width > room) lt = lt.slice(0, -1); lt = lt.trimEnd() + '…'; }
-      g.fillText(lt, x0 + 36, y);
+      let lt = l.t; const room = w - 40; if (g.measureText(lt).width > room) { while (lt.length > 4 && g.measureText(lt + '…').width > room) lt = lt.slice(0, -1); lt = lt.trimEnd() + '…'; }
+      g.fillText(lt, x0 + 28, y);
       if (l.ok) {
         const tw = g.measureText(l.t).width, k = ot != null ? Math.min(1, ot / 0.3) : 1;
-        g.fillStyle = 'rgba(93,255,122,0.55)'; g.fillRect(x0 + 36, y - 5, tw * k, 1.5);
+        g.fillStyle = 'rgba(93,255,122,0.55)'; g.fillRect(x0 + 28, y - 4, tw * k, 1.2);
       }
     });
     g.restore();
@@ -3416,7 +3443,7 @@ export class Renderer {
     g.fillStyle = '#0b0712'; g.fillRect(0, 0, VW, VH);
     // header card
     this.card(g, 24, 16, VW - 48, 44, '#ff9d3d');
-    g.font = 'italic 24px Pop'; g.fillStyle = '#ff9d3d'; g.fillText('MAP', 40, 46);
+    g.font = '700 20px Cond'; g.fillStyle = '#ff9d3d'; g.fillText('MAP', 40, 46);
     const mapTitle = game.scene === 'hq' ? 'MY HQ' : R ? R.ch.place : 'ENLINEMENT CITY';
     g.fillStyle = '#f4ead6'; g.fillText(mapTitle, 98, 46);
     if (game.scene === 'round' && R) {
@@ -3429,12 +3456,12 @@ export class Renderer {
       g.fillText(`${seenN} / ${w.rooms.length} AREAS FOUND`, VW - 40, 43); g.textAlign = 'left';
     }
     {
-      g.font = 'italic 16px Pop'; g.fillStyle = '#ff9d3d'; g.fillText('STATIONS', 60, 104);
+      g.font = '700 13px Cond'; g.fillStyle = '#ff9d3d'; g.fillText('STATIONS', 60, 104);
       const lines = [['MISSION DOOR', 'Start the round', '#5dff7a'], ['MAP TABLE', 'Pick the chapter', '#ffc83d'], ['RADIO', 'Bot or player Enforcer', '#7fe3ff'], ['WARDROBE', 'Change your look', '#c79bff'], ['STASH CHEST', 'All your gear', '#ff9d3d'], ['COMIC WALL', 'Pages you found', '#ff9d3d'], ['TRADER ROW', 'Rescued dealers trade here', '#e6b8ff']];
       lines.forEach(([a, d, c], i) => {
         const y = 112 + i * 40;
         this.card(g, 60, y, 470, 36, c);
-        g.font = 'italic 17px Pop'; g.fillStyle = c; g.fillText(a, 78, y + 24);
+        g.font = '700 14px Cond'; g.fillStyle = c; g.fillText(a, 78, y + 24);
         g.font = '600 14px PopT'; g.fillStyle = 'rgba(244,234,214,0.72)'; g.fillText(d, 250, y + 23);
       });
       g.font = '600 14px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.fillText('Walk up to a station and press E (or tap USE).', 60, 446);
@@ -3460,20 +3487,20 @@ export class Renderer {
     g.textBaseline = 'alphabetic';
     // chapter number column
     g.font = '700 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(R.free ? 'MODE' : 'CHAPTER', x + 30, y + 46);
-    g.font = 'italic 104px Pop'; g.fillStyle = acc; g.shadowColor = acc; g.shadowBlur = 24;
+    g.font = '700 85px Cond'; g.fillStyle = acc; g.shadowColor = acc; g.shadowBlur = 24;
     g.fillText(R.free ? 'FR' : String(R.ch.n).padStart(2, '0'), x + 22, y + 150); g.shadowBlur = 0;
     g.font = '700 11.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.5)';
     g.fillText(R.ch.place.slice(0, 24), x + 30, y + h - 28);
     g.fillStyle = 'rgba(255,240,207,0.08)'; g.fillRect(x + 176, y + 26, 1, h - 52);
     // title and briefing
-    g.font = 'italic 38px Pop'; g.fillStyle = '#f4ead6';
+    g.font = '700 31px Cond'; g.fillStyle = '#f4ead6';
     let ttl = R.ch.title; while (ttl.length > 4 && g.measureText(ttl).width > w - 230) ttl = ttl.slice(0, -2) + '…';
     g.fillText(ttl, x + 200, y + 64);
     this.tag(g, 'Briefing', x + 200, y + 78, acc);
     g.font = '600 16.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.8)';
     R.ch.intro.forEach((l, i) => g.fillText(l, x + 200, y + 132 + i * 28));
     const who = game.me.isDiboy ? 'YOU ARE THE ENFORCER THIS ROUND' : (game.me.out ? 'YOU JOINED MID-ROUND: WATCH AND GET READY' : R.free ? 'LOOT. LEVEL UP. EXTRACT.' : 'FIND THE PARTS. EXTRACT.');
-    g.font = 'italic 14px Pop'; const ww = g.measureText(who).width + 28;
+    g.font = '700 11px Cond'; const ww = g.measureText(who).width + 28;
     g.fillStyle = acc; this.rr(g, x + w - ww - 22, y + h - 46, ww, 28, 14); g.fill();
     g.fillStyle = '#0e0916'; g.fillText(who, x + w - ww - 8, y + h - 27);
     g.restore();
