@@ -6,6 +6,7 @@ import { Input, buildTouchUI } from './input.js';
 import { startPresence, onOnline } from './presence.js';
 import { Game, EMOTES } from './game.js';
 import { Renderer } from './render.js';
+import { bindMapView } from './mapview.js';
 import { UI } from './ui.js';
 import { SoloNet, PeerNet, quickPlay } from './net.js';
 import { initAudio, setVolumes, startMusic, sfx } from './audio.js';
@@ -19,6 +20,7 @@ canvas.width = VIEW_W; canvas.height = VIEW_H;
 const input = new Input();
 input.attach(window);
 input.bindCanvas(canvas);
+bindMapView(canvas, () => game);
 let touchWrap = null;
 
 let game = null;
@@ -161,7 +163,7 @@ start(new SoloNet(), true);
 ui.showTitle();
 applyTouch();
 requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
-window.__overrun = { version: VERSION, get game() { return game; }, ui, input };
+window.__overrun = { version: VERSION, get game() { return game; }, ui, input, renderer };
 // v2.15: join the players-online count once the page has loaded (PeerJS loads with defer)
 onOnline((n) => { const e = document.getElementById('honline-n'); if (e) e.textContent = String(n); });
 { const go = () => setTimeout(() => { try { startPresence(); } catch (e) { /* offline */ } }, 1500); if (document.readyState === 'complete') go(); else window.addEventListener('load', go); }

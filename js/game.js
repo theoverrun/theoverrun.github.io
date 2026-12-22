@@ -436,7 +436,7 @@ export class Game {
       const isBS = (q) => (w.roomAt((q.gx + 0.5) * TILE, q.gy * TILE - 20) || {}).id === 'BS';
       let inBase = who === 'stan' ? ok.filter(isBS) : [];
       if (who === 'stan' && !inBase.length) inBase = R._spots.filter(isBS);
-      const pool = inBase.length ? inBase : ok;
+      const pool = inBase.length ? inBase : ok.length ? ok : R._spots; // v2.24: she is always somewhere to find
       const q = pool[Math.floor(frng() * pool.length) % Math.max(1, pool.length)];
       if (q) R.friend = { who, x: (q.gx + 0.5) * TILE, y: q.gy * TILE, found: false };
     }
@@ -923,7 +923,7 @@ export class Game {
   downMe(caught) {
     const m = this.me;
     if (m.downed || m.escaped) return;
-    m.hp = 0; m.downed = true; m.downT = this.isSoloRound() ? 2.5 : 25; m.hidden = null;
+    m.hp = 0; m.downed = true; m.caughtDown = !!caught; m.downT = this.isSoloRound() ? 2.5 : 25; m.hidden = null;
     if (m.carry) this.dropCarry();
     // v2.16: no pop-up: whoever got you says so
     this.victoryLine(caught);
@@ -1250,6 +1250,7 @@ export class Game {
     }
     this.updateFx(dt);
     this.updateFight(dt);
+    if (this.scene === 'round' && ((this.hintT = (this.hintT || 0) + dt) > 0.5)) { this.hintT = 0; this.shieldHint(); }
     // v2.15: parts you have seen are remembered, so the map and the bearing strip can show them
     if (R && this.scene === 'round' && !this.me.isDiboy) {
       const b = this.me.body, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
@@ -1261,6 +1262,8 @@ export class Game {
     }
     if (R && R.dealer && R.dealer.freed) this.updateDealer(dt);
     if (R && this.scene === 'round') this.recordTrails();
+    // v2.24: a map marker clears once you get there
+    if (R && R.marks && R.marks.length && this.me && !this.mapOpen) { const b = this.me.body, cx = b.x + b.w / 2, cy = b.y + b.h / 2; R.marks = R.marks.filter((q) => Math.abs(q.x - cx) > 1.5 * TILE || Math.abs(q.y - cy) > 2 * TILE); }
     if (R && R.camps && R.camps.length) { this.updatePrisoners(dt); if (this.net.isHost && this.enemies) this.updateRecapture(dt); }
     if (R && R.dealer && this.net.isHost && this.enemies) this.updateDealerRecapture(dt);
     if (R && R.heli && this.net.isHost) this.updateHeli(dt);
@@ -2786,6 +2789,8 @@ export class Game {
   // when he comes to: say something, alert the others, or call the Enforcer in by helicopter if it keeps happening
   gruntRadio(g) {
     const E = this.enemies, R = this.R;
+    // v2.24: Stan or Chloe hid his radio while he was out: he can't call anyone
+    if (g.radioGone) { this.say(['Where is my radio?!', 'My radio... someone took my radio!'][g.id % 2], g.x + 11, g.y - 18, 'korp', 2.2); return; }
     if (g.kos >= 2 && !R.heli && E.enf && !(this.me.isDiboy)) {
       this.say('Base, I need the Enforcer down here. Now.', g.x + 11, g.y - 18, 'korp', 2.6);
       R.heli = { x: g.x + 11, gy: g.y + g.h, t: 0, gid: g.id, said: 0 };
@@ -3141,7 +3146,7 @@ export class Game {
           if (g.hunt <= 0) {
             this.say(LOST_LINES[(g.id + Math.floor(this.time)) % LOST_LINES.length], g.x + 11, g.y - 18, 'korp', 2);
             // v2.15: he radios two others to come and sweep where you were last seen
-            if (g.lastSeenX != null && !g.lostCalled && !g.radioAt) { g.lostCalled = 1; this.callSearch(g, g.lastSeenX, g.lastSeenY ?? g.y + g.h); }
+            if (g.lastSeenX != null && !g.lostCalled && !g.radioAt && !g.radioGone) { g.lostCalled = 1; this.callSearch(g, g.lastSeenX, g.lastSeenY ?? g.y + g.h); }
           }
           const dx = (g.lastSeenX ?? gx) - gx;
           // v2.19: right under where he saw you on a ledge: he still tries to jump up after you
@@ -3424,6 +3429,8 @@ export class Game {
       // v2.13: prisoners you got out with you move into your HQ
       var savedP = 0;
       if (R && R.camps) for (const c of R.camps) for (const p of c.pris) if (p.freed && p.by === m.pid && !p.dead && p.tied == null) { sv.prisoners = sv.prisoners || []; if (sv.prisoners.length < 24) { sv.prisoners.push({ n: p.n, at: Date.now() }); savedP++; } }
+      // v2.24: Stan or Chloe you found this raid join your team now that you got out with them
+      if (R && R.joinPending) { const S = R[R.joinPending]; const withYou = !this.isSoloRound() || (S && (S.outWith || (!S.gone && !S.flee))); if (withYou) { sv.friends = sv.friends || []; if (!sv.friends.includes(R.joinPending)) { sv.friends.push(R.joinPending); var joined = R.joinPending; } } }
       if (R && R.dealer && R.dealer.freed) { sv.dealers = sv.dealers || []; if (!sv.dealers.includes(R.dealer.id)) { sv.dealers.push(R.dealer.id); var dealerNew = R.dealer.id; } }
       if (res.chapter === 1 && !sv.gun) { sv.gun = true; reward = reward || 'gun'; if (!sv.look.gun || sv.look.gun === 'none') sv.look.gun = 'popgun'; }
       // v2.20: escaping Chapter 1 the first time opens Free Roam
@@ -3443,7 +3450,7 @@ export class Game {
     } else sv.scraps += scraps - m.scrapsRound; // round scraps were added as you picked them up
     save();
     if (won) sfx('escape'); else sfx('lose');
-    this.env.ui.results({ res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null, lost, diffName: diffOf(R ? R.cfg : null).name });
+    this.env.ui.results({ res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, joined: typeof joined !== 'undefined' ? joined : null, friendLost: R && R.joinPending && !(sv.friends || []).includes(R.joinPending) ? R.joinPending : null, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null, lost, diffName: diffOf(R ? R.cfg : null).name });
   }
 
   hostBackToHQ() {
@@ -3538,16 +3545,17 @@ export class Game {
   meetFriend() {
     const R = this.R, F = R && R.friend, sv = this.sv;
     if (!F || F.found) return;
-    F.found = true; sv.friends = sv.friends || []; if (!sv.friends.includes(F.who)) sv.friends.push(F.who); save();
+    // v2.24: finding them is not enough: they join your team only if you get out of this raid together
+    F.found = true; R.joinPending = F.who;
     sfx('ability'); this.burst(F.x, F.y - 24, F.who === 'stan' ? '#9a6a3a' : '#9b3fb5', 16);
     if (F.who === 'stan') {
-      this.grade('STAN JOINS YOU', 'He sticks with you from now on, and you can play as him', 'y', { big: 1, life: 3 });
+      this.grade('STAN FOUND', 'Get out of here with him and he joins your team', 'y', { big: 1, life: 3 });
       if (!F.talking) this.addTalk("Don't move! ...oh. You're not Korp. I'm coming with you.", F.x, F.y - 50, 'stan', 3.4);
-      if (this.isSoloRound()) this.spawnStan(F.x, F.y);
     } else {
-      this.grade('CHLOE FOUND', 'You can play as Chloe now (Wardrobe)', 'y', { big: 1, life: 3 });
-      this.addTalk('About time! I was running out of things to hit.', F.x, F.y - 50, 'chloe', 3.4);
+      this.grade('CHLOE FOUND', 'Get out of here with her and she joins your team', 'y', { big: 1, life: 3 });
+      this.addTalk('About time! I was running out of things to hit. Lead the way out.', F.x, F.y - 50, 'chloe', 3.4);
     }
+    if (this.isSoloRound()) this.spawnStan(F.x, F.y, F.who);
   }
 
   // v2.12: Stan, your helper. He follows you, knocks soldiers down, grabs scrap and points out things worth searching.
@@ -3643,7 +3651,7 @@ export class Game {
     S.warnT = Math.max(0, (S.warnT || 0) - dt); S.lureT = Math.max(0, (S.lureT || 0) - dt);
     const b = S.body, me = m.body, w = this.world;
     S.sayT = Math.max(0, S.sayT - dt); S.swingCd = Math.max(0, S.swingCd - dt); S.swingT = Math.max(0, S.swingT - dt);
-    if (m.escaped || m.out) { S.gone = true; return; }
+    if (m.escaped || m.out) { if (!S.gone && m.escaped && S.body && Math.abs(S.body.x - m.body.x) < 20 * TILE && Math.abs(S.body.y - m.body.y) < 8 * TILE && !S.flee && !S.rival) S.outWith = 1; S.gone = true; return; }
     const mx = me.x + me.w / 2, my = me.y + me.h, sx = b.x + b.w / 2, sy = b.y + b.h;
     // v2.12: when you hide, he hides too. A big spot (a dumpster or a shed) fits you both;
     // anywhere smaller he runs off to find cover of his own, and you have to go and find him again.
@@ -3701,9 +3709,35 @@ export class Game {
     // something to hit nearby?
     const E = this.enemies;
     let foe = null;
-    if (E && !isChloe) for (const gr of E.grunts) { if (gr.ko > 0 || gr.dead) continue; const gx = gr.x + 11; if (Math.abs(gx - sx) < 4 * TILE && Math.abs(gr.y + 22 - (sy - 22)) < 2 * TILE && w.los(sx, sy - 24, gx, gr.y + 20)) { if (!foe || Math.abs(gx - sx) < Math.abs(foe.x + 11 - sx)) foe = gr; } }
+    // v2.24: both of them fight now, but never start one while you are hiding or sneaking
+    const sneaky = (m.hidden !== null && m.hidden !== undefined) || m.crouch;
+    if (E) for (const gr of E.grunts) { if (gr.ko > 0 || gr.dead) continue; if (sneaky && !(gr.hunt > 0) && !(gr.aim > 0)) continue; if (isChloe && !(gr.hunt > 0) && !(gr.aim > 0)) continue; const gx = gr.x + 11, onto = (gr.hunt > 0 || gr.aim > 0) && Math.abs(gx - mx) < 5 * TILE && Math.abs(gr.y + gr.h - my) < 2 * TILE; if ((onto || Math.abs(gx - sx) < 4 * TILE) && Math.abs(gr.y + 22 - (sy - 22)) < 2 * TILE && w.los(sx, sy - 24, gx, gr.y + 20)) { if (!foe || Math.abs(gx - sx) < Math.abs(foe.x + 11 - sx)) foe = gr; } }
     let goal = mx - (me.facing || 1) * (isChloe ? 66 : 40);
     if (foe) goal = foe.x + 11 - Math.sign(foe.x + 11 - sx) * 22;
+    // v2.24: now and then they search a container or a knocked-out soldier for you, or hide a knocked-out soldier's radio
+    S.lootT = (S.lootT ?? (isChloe ? 30 : 22)) - dt;
+    if (S.task && (foe || m.downed || this.fightT > 0)) S.task = null;
+    if (!S.task && !foe && !m.downed && !sneaky && this.fightT <= 0 && E) {
+      const near = (x, y) => Math.abs(x - sx) < 7 * TILE && Math.abs(y - sy) < 1.5 * TILE && Math.abs(x - mx) < 10 * TILE;
+      const radioG = E.grunts.find((gr) => gr.ko > 4 && gr.radioAt && !gr.radioGone && !gr.radioTry && near(gr.radioAt.x, gr.radioAt.y));
+      if (radioG) { radioG.radioTry = 1; if (Math.random() < 0.6) S.task = { kind: 'radio', g: radioG, x: radioG.radioAt.x, t: 0 }; }
+      else if (S.lootT <= 0) {
+        S.lootT = (isChloe ? 40 : 32) + Math.random() * 20;
+        const c = (R.caches || []).filter((q) => !q.open && q.kind === 'chest' && !q.rare && near(q.x, q.y) && (!q.body || (q.body === 'soldier' && E.grunts[q.gid] && E.grunts[q.gid].ko > 0.5) || (q.body === 'drone' && E.drones[q.did] && E.drones[q.did].dead > 0)))
+          .sort((a, b2) => Math.abs(a.x - sx) - Math.abs(b2.x - sx))[0];
+        if (c) S.task = { kind: 'loot', c, x: c.x, t: 0 }; else S.lootT = 3; // nothing close yet: look again soon
+      }
+    }
+    if (S.task && !foe) goal = S.task.x;
+    // v2.24: you are down and they are close: they run over and help you up (once each per raid)
+    if (m.downed && !m.caughtDown && !S.revived && Math.abs(mx - sx) < 7 * TILE && Math.abs(my - sy) < 3 * TILE) {
+      goal = mx; m.downT = Math.max(m.downT, 1.5);
+      if (Math.abs(mx - sx) < 30 && b.onGround) {
+        S.reviveT = (S.reviveT || 0) + dt; S.anim = 'revive';
+        const en0 = E && E.enf; if (en0 && R.released && Math.abs(en0.x + en0.w / 2 - sx) < 3 * TILE) S.reviveT = 0; // the Enforcer is right there: no time
+        if (S.reviveT >= 1.6) { S.revived = 1; S.reviveT = 0; m.downed = false; m.hp = Math.min(m.maxHp, 2); m.invuln = 2; sfx('revive'); this.burst(mx, my - 20, '#a8ff8f', 10); if (this.fightT > 0) this.caption(isChloe ? 'Up you get. Move!' : 'Gotcha. On your feet!', S.who); else { S.say = isChloe ? 'Up you get. Move!' : 'Gotcha. On your feet!'; S.sayT = 2; } }
+      }
+    } else S.reviveT = 0;
     // v2.13: the Enforcer has you: Stan runs in and clobbers him, Chloe throws something at his head (once each per raid)
     const en = E && E.enf;
     if (m.lifted && m.lifted.kind === 'caught' && en && !S.saved && m.lifted.t < 1.3) {
@@ -3724,12 +3758,20 @@ export class Game {
     const ahead = Math.floor((sx + Math.sign(dx) * 16) / TILE), feetRow = Math.floor((sy - 4) / TILE);
     if (b.onGround && (inp.left || inp.right) && w.solidAt(ahead, feetRow)) { inp.jumpPressed = true; inp.jump = true; }
     if (b.onGround && my < sy - 1.5 * TILE && Math.abs(mx - sx) < 4 * TILE) { inp.jumpPressed = true; inp.jump = true; }
-    stepBody(b, inp, w, dt, { dash: false, walljump: true, grapple: false, double: true }, [], 0.95);
+    // v2.24: when you crouch, they crouch too (and creep along slower)
+    S.crouch = Math.max(0, Math.min(1, (S.crouch || 0) + (m.crouch && !foe && !S.task ? 1 : -1) * dt * 6));
+    stepBody(b, inp, w, dt, { dash: false, walljump: true, grapple: false, double: true }, [], S.crouch > 0.5 ? 0.55 : 0.95);
     S.stuck = (inp.left || inp.right) && Math.abs(b.x - S.lastX) < 0.5 ? S.stuck + dt : Math.max(0, S.stuck - dt * 2);
     S.lastX = b.x;
     if (b.y > w.H * TILE) S.stuck = 9;
     S.anim = !b.onGround ? (b.vy < 0 ? 'jump' : 'fall') : Math.abs(b.vx) > 30 ? 'run' : 'idle';
-    if (foe) { b.facing = Math.sign(foe.x + 11 - sx) || 1; if (Math.abs(foe.x + 11 - sx) < 46 && S.swingCd <= 0) { S.swingCd = 0.9; S.swingT = 0.22; sfx('swing', 0.6); this.hostMelee(m.pid, { x: b.x, y: b.y, w: b.w, h: b.h }, { f: b.facing, dir: 'side', noEnf: 1 }); } }
+    if ((S.reviveT > 0 || (S.task && S.task.t > 0)) && b.onGround) S.anim = 'search';
+    if (S.task && !foe && Math.abs(S.task.x - (b.x + b.w / 2)) < 22 && b.onGround) {
+      const T = S.task; T.t += dt; S.anim = 'search';
+      if (T.kind === 'radio' && T.t > 0.6) { const gr = T.g; if (gr.radioAt) { gr.radioAt = null; gr.radioGone = 1; S.say = isChloe ? 'Took his radio. He is not calling anyone.' : 'Pocketed his radio. Nobody is calling for help.'; S.sayT = 2.4; sfx('pickup', 0.5); } S.task = null; }
+      else if (T.kind === 'loot' && T.t > 1.4) { const c = T.c; if (!c.open) { c.open = true; this.lootCache(c); S.say = isChloe ? 'Found you something!' : 'Here, this was in there for you.'; S.sayT = 2.2; } S.task = null; }
+    }
+    if (foe) { b.facing = Math.sign(foe.x + 11 - sx) || 1; if (Math.abs(foe.x + 11 - sx) < 46 && S.swingCd <= 0) { S.swingCd = isChloe ? 1.2 : 0.9; S.swingT = 0.22; sfx('swing', 0.6); this.hostMelee(m.pid, { x: b.x, y: b.y, w: b.w, h: b.h }, { f: b.facing, dir: 'side', noEnf: 1 }); } }
     // scrap he walks over goes in your pocket
     for (const sc of R.scraps) if (!sc.got && Math.abs(sc.x - (b.x + b.w / 2)) < 22 && Math.abs(sc.y - (b.y + b.h / 2)) < 32) { sc.got = true; m.scrapsRound += 1; this.sv.scraps += 1; m.bits = Math.min(5, (m.bits || 0) + 1); sfx('scrap', 0.6); this.burst(sc.x, sc.y, '#e8c227', 3); }
     // now and then he points out a container you have not searched
@@ -3931,6 +3973,17 @@ export class Game {
       if (S.imp && !S.rival) this.caption(S.say, S.who || 'stan');
       S.imp = 0; S.sayT = 0;
     }
+  }
+  // v2.24: the first time you come across a shield soldier, Sarah (or a friend) says how to get past the shield
+  shieldHint() {
+    const sv = this.sv, E = this.enemies, m = this.me; if (!E || !m.body || m.isDiboy || (sv.hints && sv.hints.shield)) return;
+    const b = m.body, mx = b.x + b.w / 2, my = b.y + b.h / 2;
+    const g = E.grunts.find((q) => q.type === 'shield' && !(q.ko > 0) && Math.abs((q.rx ?? q.x) + 11 - mx) < 13 * TILE && Math.abs((q.ry ?? q.y) + 22 - my) < 4 * TILE && this.world.los(mx, my - 10, (q.rx ?? q.x) + 11, (q.ry ?? q.y) + 10));
+    if (!g) return;
+    (sv.hints = sv.hints || {}).shield = 1; save();
+    const touch = this.env.input && this.env.input.usingTouch;
+    const sw = touch ? 'the swing button' : 'J';
+    this.voice(`A shield soldier. The shield stops hits from the front, so get behind him, jump and swing down on him, or hit ${sw} three times in a row to knock the shield aside.`, 7);
   }
   updateFight(dt) {
     const R = this.R, E = this.enemies, m = this.me;

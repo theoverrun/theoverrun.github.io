@@ -1,9 +1,25 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.23.0';
-export const VERSION_LABEL = 'v2.23';
+export const VERSION = '2.24.0';
+export const VERSION_LABEL = 'v2.24';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.24.0', date: '2026-12-22', title: 'Found You Something',
+    summary: 'Stan and Chloe pull their weight now, you have to get them out to keep them, damaged robots spark and smoke, and the Tab map is all new.',
+    items: [
+      'Stan and Chloe now and then search a chest or a knocked-out soldier for you, and hide a knocked-out soldier\'s radio so he cannot call for help when he wakes. They leave rare crates for you',
+      'Both of them fight now. Chloe only goes for soldiers who are onto you, and neither starts a fight while you are hiding or crouching',
+      'If you go down near Stan or Chloe, they run over and help you up, once each per raid. The Enforcer standing over you stops them',
+      'Stan and Chloe crouch when you crouch, each in their own way, and creep along with you',
+      'You find Stan or Chloe in a raid, but they only join your team once you extract with them. Friends you already have stay with you',
+      'Damaged drones and turrets spark and smoke, and it gets worse with every plate they lose',
+      'New Tab map: scroll or pinch to zoom, drag to move, and click or tap to drop up to 6 numbered markers. Markers stand in the world, point the way from the screen edge, and clear when you get there',
+      'Each area on the map has its own colour, extracts have a clear exit badge, rooms next door that you have not been in show as a dashed outline, and names never sit on top of each other',
+      'The loading card says Free Roam instead of Chapter 5',
+      'The first time you meet a shield soldier, you get a quick tip on how to get past the shield',
+    ],
+  },
   {
     version: '2.23.0', date: '2026-12-22', title: 'Walk It Out',
     summary: 'Extracting matters on Raider and Overrun, fights are calmer to read, nobody walks through walls any more, and robot backup arrives as drones you can see coming.',

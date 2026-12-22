@@ -9,6 +9,7 @@ import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
 import { kitOf, rarityOf, kitItem } from './kit.js';
 import { rarCd, LURE_COST as LURE_COST_R } from './game.js';
+import { mapView, MAX_MARKS } from './mapview.js';
 import { makeRagdoll, stepRagdoll, drawRagdoll, ragHead, ragPelvis } from './ragdoll.js';
 import { DECOR, decorById, drawDecor } from './decor.js';
 import { DEALERS, dealerById, PRISONERS, PRISON_LINES } from './dealers.js';
@@ -173,7 +174,7 @@ export class Renderer {
     if (u < hold + 0.1) {
       g.globalAlpha = 1 - Math.max(0, (u - hold) / 0.1);
       g.font = 'italic 40px Pop'; g.textAlign = 'center'; g.fillStyle = '#f4ead6';
-      g.fillText(game.scene === 'hq' ? 'MY HQ' : game.R ? 'CHAPTER ' + game.R.ch.n : '', VW / 2, VH / 2 + 14);
+      g.fillText(game.scene === 'hq' ? 'MY HQ' : game.R ? (game.R.free ? 'FREE ROAM' : 'CHAPTER ' + game.R.ch.n) : '', VW / 2, VH / 2 + 14);
     }
     g.restore();
   }
@@ -224,6 +225,8 @@ export class Renderer {
       if (d._hp0 != null && d.hp < d._hp0) { const n = A.DRONE_PLATES.length, k0 = Math.ceil(d._hp0 / d.mhp * n - 0.001), k1 = Math.ceil(arm * n - 0.001); for (let i = k1; i < k0; i++) this.addDebris(d.rx + A.DRONE_PLATES[i][0] * 1.1, d.ry + A.DRONE_PLATES[i][1] * 1.1, '#5c6670', A.DRONE_PLATES[i][2] * 1.1, A.DRONE_PLATES[i][3] * 1.1); }
       d._hp0 = d.hp;
       A.drawDroneShape(lg, d.rx, d.ry, t + d.id, d.alert, d.kind === 'snitch' ? 0.95 : 1.1, false, d.kind, arm);
+      // v2.24: a damaged drone sparks and smokes, worse with every plate it has lost
+      if (arm < 1) this.hurtFx(d.rx, d.ry, A.DRONE_PLATES.length - Math.ceil(arm * A.DRONE_PLATES.length - 0.001), A.DRONE_PLATES.length, 'd' + d.id);
       const ec = d.alert ? '#ff3a24' : '#ff9a4a';
       this.glow(lg, d.rx, d.ry + 2.2, d.alert ? 22 : 14, d.alert ? 'rgba(255,50,30,' : 'rgba(255,150,70,', 0.8);
       this.later.push((gg) => { gg.fillStyle = ec; gg.beginPath(); gg.arc(d.rx, d.ry + 2.2, 3.4, 0, 7); gg.fill(); gg.fillStyle = '#fff'; gg.beginPath(); gg.arc(d.rx - 1, d.ry + 1.2, 1.1, 0, 7); gg.fill(); });
@@ -231,6 +234,9 @@ export class Renderer {
       if (d.mhp && d.hp < d.mhp && d.hp > 0) this.later.push((gg) => this.pips(gg, d.rx, d.ry - 26, d.hp, d.mhp));
     }
     this.drawDebris(lg, game);
+    this.drawHurtFx(lg);
+    // v2.24: your map markers stand in the world as tall light pins
+    if (game.R && game.R.marks) for (const mk of game.R.marks) { const gy = game.world.groundBelow ? game.world.groundBelow(mk.x, mk.y - 8) : null, yb = gy != null && gy - mk.y < 6 * TILE ? gy : mk.y; this.later.push((gg) => { gg.fillStyle = 'rgba(255,111,181,0.16)'; gg.fillRect(mk.x - 1.5, yb - 90, 3, 90); this.mapPin(gg, mk.x, yb - 60 + Math.sin(t * 3 + mk.n) * 3, mk.n, 1.3); }); }
     const defer = this.defer, later = this.later;
     this.defer = null; this.later = null;
     lg.setTransform(1, 0, 0, 1, 0, 0);
@@ -976,7 +982,7 @@ export class Renderer {
       const who = ST.who || 'stan', sb = ST.body, cd = charDef(who), blook = who === 'chloe' ? { char: 'chloe', shirt: cd.color, tool: 'none' } : { char: 'stan', shirt: cd.color, tool: 'bat' };
       if (ST.hide && ST.hide.hid) { g.save(); g.globalAlpha = 0.5; g.translate(sb.x + sb.w / 2, sb.y + sb.h); g.scale(1, 0.7); g.translate(-(sb.x + sb.w / 2), -(sb.y + sb.h)); this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, blook, { anim: 'fall', t: t + 1.3, f: sb.facing || 1, dir: 'side', seed: 4, noRacket: who === 'chloe' }, cd); g.restore(); }
       else {
-      this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, blook, { anim: ST.anim, t: t + 1.3, f: sb.facing || 1, swing: ST.swingT > 0 ? ST.swingT / 0.22 : 0, dir: 'side', seed: 4, noRacket: who === 'chloe' }, cd);
+      this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, blook, { anim: ST.anim, t: t + 1.3, f: sb.facing || 1, swing: ST.swingT > 0 ? ST.swingT / 0.22 : 0, dir: 'side', seed: 4, noRacket: who === 'chloe', crouch: ST.crouch || 0, crStyle: who }, cd);
       if (ST.sayT > 0 && ST.say) this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, 2.2 - ST.sayT), life: 2.2 }] });
       if (ST.point) { const P = ST.point, bob = Math.sin(t * 6) * 4; g.save(); g.fillStyle = '#ffc83d'; g.strokeStyle = '#0e0916'; g.lineWidth = 2; g.beginPath(); g.moveTo(P.x - 8, P.y - 18 + bob); g.lineTo(P.x + 8, P.y - 18 + bob); g.lineTo(P.x, P.y - 6 + bob); g.closePath(); g.fill(); g.stroke(); g.restore(); }
       }
@@ -1612,6 +1618,7 @@ export class Renderer {
 
   turret(g, tu, game) {
     const t = this.t, on = !tu.off;
+    if (on && tu.hp < 3) this.hurtFx(tu.x, tu.y + 6, 3 - tu.hp, 3, 't' + tu.id); // v2.24: a hurt turret sparks too
     g.save(); g.translate(tu.x, tu.y);
     // laser
     if (on && !(tu.daze > 0)) {
@@ -1647,6 +1654,45 @@ export class Renderer {
   }
   // v2.22: armour plates knocked off robots tumble to the ground and fade
   addDebris(x, y, col, w, h) { (this.debris = this.debris || []).push({ x, y, vx: (Math.random() - 0.5) * 120, vy: -120 - Math.random() * 80, r: 0, vr: (Math.random() - 0.5) * 14, t: 0, col, w, h }); if (this.debris.length > 40) this.debris.shift(); }
+  // v2.24: sparks and smoke off damaged robots. One small shared pool (at most 70 bits, and fewer on low quality),
+  // fed at a rate that grows with each lost plate, so a badly hit drone trails smoke and spits sparks
+  hurtFx(x, y, lost, of, key) {
+    if (lost <= 0) return;
+    const P = this.hfx || (this.hfx = []), now = this.t, cap = this.quality() === 'low' ? 30 : 70;
+    const T = this.hfxT || (this.hfxT = {}), last = T[key] ?? now, dt = Math.min(0.1, Math.max(0, now - last)); T[key] = now;
+    const k = lost / of; // 0..1
+    const rate = { spark: 4 + 18 * k * k, smoke: 3 + 9 * k }, acc = this.hfxA || (this.hfxA = {});
+    for (const kind of ['spark', 'smoke']) {
+      const id = key + kind; acc[id] = (acc[id] || 0) + rate[kind] * dt;
+      while (acc[id] >= 1) {
+        acc[id] -= 1; if (P.length >= cap) continue;
+        if (kind === 'spark') P.push({ k: 0, x: x + (Math.random() - 0.5) * 18, y: y + (Math.random() - 0.3) * 10, vx: (Math.random() - 0.5) * 170, vy: -40 - Math.random() * 120, t: 0, life: 0.25 + Math.random() * 0.3 });
+        else P.push({ k: 1, x: x + (Math.random() - 0.5) * 10, y: y - 4, vx: (Math.random() - 0.5) * 16, vy: -22 - Math.random() * 18, t: 0, life: 0.9 + k * 0.9, r: 3 + k * 3, a: 0.4 + 0.4 * k });
+      }
+    }
+  }
+
+  drawHurtFx(g) {
+    const P = this.hfx; if (!P || !P.length) return;
+    const now = this.t, dt = Math.min(0.05, Math.max(0, now - (this._hfxT ?? now))); this._hfxT = now;
+    for (let i = P.length - 1; i >= 0; i--) {
+      const p = P[i]; p.t += dt;
+      if (p.t >= p.life) { P[i] = P[P.length - 1]; P.pop(); continue; }
+      const f = p.t / p.life;
+      if (p.k === 0) {
+        p.vy += 520 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        g.strokeStyle = f < 0.4 ? '#fff3c4' : '#ffb347'; g.globalAlpha = 1 - f; g.lineWidth = 2.2;
+        g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * 0.04, p.y - p.vy * 0.04); g.stroke();
+        if (f < 0.3) { g.fillStyle = 'rgba(255,220,140,0.5)'; g.beginPath(); g.arc(p.x, p.y, 3, 0, 7); g.fill(); }
+      } else {
+        p.vx *= 0.98; p.x += p.vx * dt; p.y += p.vy * dt;
+        g.globalAlpha = p.a * (1 - f * f); g.fillStyle = f < 0.15 ? '#3a3238' : '#2a282f';
+        g.beginPath(); g.arc(p.x, p.y, p.r + f * 9, 0, 7); g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
   drawDebris(g, game) {
     const D = this.debris; if (!D || !D.length) return;
     const now = this.t, dt = Math.min(0.05, Math.max(0, now - (this._debT ?? now))); this._debT = now;
@@ -2027,6 +2073,13 @@ export class Renderer {
       }
     }
     this.drawCaption(g, game);
+    // v2.24: markers off screen get a small arrow at the edge pointing the way
+    if (game.R && game.R.marks && !game.mapOpen) for (const mk of game.R.marks) {
+      const sx = (mk.x - game.cam.x) * ZOOM, sy = (mk.y - 30 - game.cam.y) * ZOOM;
+      if (sx > 0 && sx < VW && sy > 0 && sy < VH) continue;
+      const cx = Math.max(28, Math.min(VW - 28, sx)), cy = Math.max(sx > VW - 300 ? 150 : 90, Math.min(VH - 100, sy)), a = Math.atan2(sy - cy, sx - cx);
+      g.save(); g.translate(cx, cy); g.globalAlpha = 0.85; this.mapPin(g, 0, 8, mk.n, 1.1); g.rotate(a); g.fillStyle = '#ff6fb5'; g.beginPath(); g.moveTo(18, 0); g.lineTo(11, -5); g.lineTo(11, 5); g.closePath(); g.fill(); g.restore();
+    }
     // toasts: small cards that pop in under the top bar
     let ty = game.scene === 'round' ? 142 : 90;
     for (const tt of game.toasts) {
@@ -2566,10 +2619,29 @@ export class Renderer {
     g.strokeStyle = '#07080b'; g.lineWidth = 1.2; for (const k of [-2.5, 0, 2.5]) { g.beginPath(); g.moveTo(x + k, y - 5); g.lineTo(x + k, y + 5); g.stroke(); }
     if (open) { g.strokeStyle = '#07080b'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x - 1, y + 3); g.lineTo(x + 4, y - 3); g.stroke(); }
   }
-  mapHide(g, x, y) {
-    g.fillStyle = '#7fb2ff'; g.beginPath(); g.moveTo(x - 4, y + 4); g.lineTo(x - 4, y - 2); g.lineTo(x, y - 5); g.lineTo(x + 4, y - 2); g.lineTo(x + 4, y + 4); g.closePath(); g.fill();
+  mapHide(g, x, y, k = 1) {
+    if (k !== 1) { g.save(); g.translate(x, y); g.scale(k, k); this.mapHide(g, 0, 0); g.restore(); return; }
+    g.fillStyle = '#93a3c9'; g.beginPath(); g.moveTo(x - 4, y + 4); g.lineTo(x - 4, y - 2); g.lineTo(x, y - 5); g.lineTo(x + 4, y - 2); g.lineTo(x + 4, y + 4); g.closePath(); g.fill();
     g.fillStyle = '#07080b'; g.fillRect(x - 1.2, y, 2.4, 4);
   }
+  // v2.24: one colour per area, spread round the colour wheel and kept muted so the map stays dark and moody
+  mapHues(w) {
+    if (w._mapHues) return w._mapHues;
+    const roots = [...new Set(w.rooms.map((r) => { this.zoneOf(w, r); return w._zones.get(r.id); }))];
+    const H = [28, 190, 275, 135, 345, 48, 215, 160, 305, 95, 0, 245];
+    const byRoot = new Map(roots.map((k, i) => [k, H[i % H.length]]));
+    return (w._mapHues = new Map(w.rooms.map((r) => [r.id, byRoot.get(w._zones.get(r.id))])));
+  }
+
+  mapPin(g, x, y, n, k = 1) {
+    g.save(); g.translate(x, y); g.scale(k, k);
+    g.fillStyle = '#ff6fb5'; g.strokeStyle = '#07080b'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(-6, -9); g.arc(0, -11, 6.5, Math.PI * 0.82, Math.PI * 0.18); g.closePath(); g.fill(); g.stroke();
+    if (n != null) { g.fillStyle = '#07080b'; g.font = '800 9px PopT'; g.textAlign = 'center'; g.fillText(String(n), 0, -8); g.textAlign = 'left'; }
+    else { g.fillStyle = '#07080b'; g.beginPath(); g.arc(0, -11, 2.2, 0, 7); g.fill(); }
+    g.restore();
+  }
+
   zoneOf(w, room) {
     if (!w._zones) {
       const par = new Map(w.rooms.map((r) => [r.id, r.id]));
@@ -2600,13 +2672,19 @@ export class Renderer {
     const a = Math.max(0, Math.min(1, q.t / 0.15, (q.life - q.t) / 0.3)); if (a <= 0) return;
     g.save(); g.globalAlpha = a; g.textBaseline = 'middle';
     g.font = '700 13px PopT'; const nw = q.name ? g.measureText(q.name).width + 10 : 0;
-    g.font = '600 14px PopT'; const tw = Math.min(g.measureText(q.text).width, 440);
-    const w = nw + tw + 28, h = 30, cx = Math.min(VW * 0.4, VW - 340 - w / 2), x = Math.max(12, cx - w / 2), y = VH - 52 - (1 - Math.min(1, q.t / 0.15)) * -6;
-    g.fillStyle = 'rgba(8,6,12,0.78)'; A.roundRect(g, x, y, w, h, 6); g.fill();
+    g.font = '600 14px PopT';
+    // v2.24: long lines wrap onto a second or third line instead of being squeezed
+    const maxW = 430, words = q.text.split(' '), lines = []; let cur = '';
+    for (const wd of words) { const t2 = cur ? cur + ' ' + wd : wd; if (g.measureText(t2).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = t2; }
+    if (cur) lines.push(cur);
+    const tw = Math.max(...lines.map((l) => g.measureText(l).width)), lh = 18;
+    const w = nw + tw + 28, h = 12 + lines.length * lh, cx = Math.min(VW * 0.4, VW - 340 - w / 2), x = Math.max(12, cx - w / 2), y = VH - 22 - h;
+    g.fillStyle = 'rgba(8,6,12,0.8)'; A.roundRect(g, x, y, w, h, 6); g.fill();
     g.fillStyle = col; g.fillRect(x, y + 4, 3, h - 8);
     let tx = x + 14;
-    if (q.name) { g.font = '700 13px PopT'; g.fillStyle = col; g.fillText(q.name, tx, y + h / 2 + 0.5); tx += nw; }
-    g.font = '600 14px PopT'; g.fillStyle = '#f4ead6'; g.fillText(q.text, tx, y + h / 2 + 0.5, 440);
+    if (q.name) { g.font = '700 13px PopT'; g.fillStyle = col; g.fillText(q.name, tx, y + 6 + lh / 2 + 0.5); tx += nw; }
+    g.font = '600 14px PopT'; g.fillStyle = '#f4ead6';
+    lines.forEach((l, i) => g.fillText(l, tx, y + 6 + lh * (i + 0.5) + 0.5));
     g.restore(); g.textBaseline = 'alphabetic';
   }
 
@@ -2711,18 +2789,20 @@ export class Renderer {
     }
     // legend
     // v2.15: a fuller key, two columns
-    let ly = VH - 104, lx0 = 0;
+    let ly = VH - 122, lx0 = 0;
     g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(20, ly - 16, PW - 40, 1);
     let li = 0;
     const leg = (sw, label) => { const cx = li % 2 ? 128 : 20, yy = ly + Math.floor(li / 2) * 18; sw(cx + 8, yy - 4); g.font = '700 10.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.7)'; g.fillText(label, cx + 22, yy); li++; };
     leg((x, y) => { g.fillStyle = '#ff9d3d'; g.beginPath(); g.moveTo(x + 6, y); g.lineTo(x - 4, y - 5); g.lineTo(x - 4, y + 5); g.closePath(); g.fill(); }, 'YOU');
     leg((x, y) => { g.fillStyle = '#7fe3ff'; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 5, y); g.lineTo(x, y + 5); g.lineTo(x - 5, y); g.closePath(); g.fill(); }, 'SQUAD');
-    leg((x, y) => { g.fillStyle = '#5dff7a'; g.fillRect(x - 6, y - 4, 12, 8); }, 'EXTRACT');
+    leg((x, y) => { g.fillStyle = '#5dff7a'; g.fillRect(x - 5, y - 5, 10, 10); g.fillStyle = '#07080b'; g.beginPath(); g.moveTo(x - 3, y - 1); g.lineTo(x + 1, y - 1); g.lineTo(x + 1, y - 3); g.lineTo(x + 4, y); g.lineTo(x + 1, y + 3); g.lineTo(x + 1, y + 1); g.lineTo(x - 3, y + 1); g.closePath(); g.fill(); }, 'EXTRACT');
     leg((x, y) => { g.fillStyle = '#ff6a5e'; g.fillRect(x - 2, y - 6, 4, 12); }, 'LOCKED');
     leg((x, y) => { g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill(); }, 'PART');
     leg((x, y) => { g.fillStyle = '#ffc83d'; g.fillRect(x - 4, y - 4, 8, 8); }, 'REPAIR SPOT');
     leg((x, y) => { this.mapCamp(g, x, y, false); }, 'CAMP');
     leg((x, y) => { this.mapHide(g, x, y); }, 'HIDING SPOT');
+    leg((x, y) => { this.mapPin(g, x, y + 3, null, 0.8); }, 'YOUR MARKER');
+    leg((x, y) => { g.save(); g.setLineDash([2, 2]); g.strokeStyle = 'rgba(244,234,214,0.35)'; g.strokeRect(x - 6, y - 4, 12, 8); g.restore(); }, 'NOT VISITED');
     void lx0;
     // map area with a survey grid and coordinates
     const ax = PW + 34, ay = 46, aw = VW - ax - 24, ah = VH - ay - 40;
@@ -2751,35 +2831,60 @@ export class Renderer {
       const zs = w.rooms.filter((r) => seenRoom(r.id));
       if (zs.length) { const x0 = Math.min(...zs.map((r) => r.gx)), y0 = Math.min(...zs.map((r) => r.gy)), x1 = Math.max(...zs.map((r) => r.gx + r.w)), y1 = Math.max(...zs.map((r) => r.gy + r.h)); fx = (x0 - 4) * TILE; fy = (y0 - 6) * TILE; fw = (x1 - x0 + 8) * TILE; fh = (y1 - y0 + 10) * TILE; }
     }
-    const sc = Math.min((aw - 30) / fw, (ah - 30) / fh, zone ? 1.05 : 0.62);
+    // v2.24: the view slides smoothly between the whole map and the place you are in, and opens where you left it
+    const V = mapView(game), fresh = !(this._mapSeen > this.t - 0.25); this._mapSeen = this.t;
+    if (fresh) { V.tz = V.z = 1; V.tpx = V.tpy = V.px = V.py = 0; }
+    const F = this._mapFit && !fresh ? this._mapFit : (this._mapFit = { fx, fy, fw, fh });
+    { const e = Math.min(1, (this._dt || 1 / 60) * 9); F.fx += (fx - F.fx) * e; F.fy += (fy - F.fy) * e; F.fw += (fw - F.fw) * e; F.fh += (fh - F.fh) * e; }
+    fx = F.fx; fy = F.fy; fw = F.fw; fh = F.fh;
+    const sc0 = Math.min((aw - 30) / fw, (ah - 30) / fh, zone ? 1.05 : 0.62);
     // v2.22: a long, flat map (like Free Roam) is stretched up to 3x in height so its places are big enough to read
-    const scY = zone ? sc : Math.min((ah - 30) / fh, sc * 3, Math.max(sc, 0.62));
-    const ox = ax + aw / 2 - (fx + fw / 2) * sc, oy = ay + ah / 2 - (fy + fh / 2) * scY;
+    const scY0 = zone ? sc0 : Math.min((ah - 30) / fh, sc0 * 3, Math.max(sc0, 0.62));
+    const ox0 = ax + aw / 2 - (fx + fw / 2) * sc0, oy0 = ay + ah / 2 - (fy + fh / 2) * scY0;
+    // v2.24: zoom (scroll, pinch, + and -) and drag on top of that
+    { const e = Math.min(1, (this._dt || 1 / 60) * 12); V.z += (V.tz - V.z) * e; if (Math.abs(V.tz - V.z) < 0.002) V.z = V.tz;
+      const lx = Math.max(0, (fw * sc0 * V.tz - aw) / 2 + aw * 0.35), ly = Math.max(0, (fh * scY0 * V.tz - ah) / 2 + ah * 0.35);
+      V.tpx = Math.max(-lx, Math.min(lx, V.tpx)); V.tpy = Math.max(-ly, Math.min(ly, V.tpy));
+      V.px += (V.tpx - V.px) * e; V.py += (V.tpy - V.py) * e; }
+    const Cx = ax + aw / 2, Cy = ay + ah / 2;
+    const sc = sc0 * V.z, scY = scY0 * V.z, ox = Cx + (ox0 - Cx) * V.z + V.px, oy = Cy + (oy0 - Cy) * V.z + V.py;
+    game._mapT = { ax, ay, aw, ah, inv: (x, y) => ({ x: (x - ox) / sc, y: (y - oy) / scY }), me: { x: ox + (m.body.x + m.body.w / 2) * sc, y: oy + (m.body.y + m.body.h / 2) * scY } };
+    const lf = Math.min(13, 9.5 * Math.sqrt(V.z));
     const shown = (id) => (zone ? zone.has(id) && seenRoom(id) : seenRoom(id));
     g.save(); g.beginPath(); g.rect(ax, ay, aw, ah); g.clip();
     // v2.22: room names step aside so they never sit on top of each other
     const placed = [], label = (txt, x, y, align) => {
       const tw = g.measureText(txt).width, x0 = align === 'center' ? x - tw / 2 : x;
-      for (const dy of [0, 11, -11, 22, -22]) { const r0 = { x: x0 - 2, y: y + dy - 9, w: tw + 4, h: 11 }; if (placed.some((q) => q.x < r0.x + r0.w && r0.x < q.x + q.w && q.y < r0.y + r0.h && r0.y < q.y + q.h)) continue; placed.push(r0); g.textAlign = align; g.fillText(txt, x, y + dy); g.textAlign = 'left'; return; }
+      for (const dy of [0, 11, -11, 22, -22, 33, -33]) { const r0 = { x: x0 - 2, y: y + dy - lf + 0.5, w: tw + 4, h: lf + 1.5 }; if (placed.some((q) => q.x < r0.x + r0.w && r0.x < q.x + q.w && q.y < r0.y + r0.h && r0.y < q.y + q.h)) continue; placed.push(r0); const fs = g.fillStyle; g.fillStyle = 'rgba(7,8,11,0.72)'; g.fillRect(r0.x - 1, r0.y - 1, r0.w + 2, r0.h + 3); g.fillStyle = fs; g.textAlign = align; g.fillText(txt, x, y + dy); g.textAlign = 'left'; return; }
     };
+    // v2.24: every area (a street and the places joined to it by open ground) gets its own colour, so you can tell them apart at a glance
+    const ZH = this.mapHues(w);
+    // areas you know are next door but have not been in yet show as a faint dashed outline
+    for (const pt of w.portals || []) {
+      const ra = w.roomAt((pt.tx + 0.5) * TILE, (pt.ty - 1) * TILE), rb = w.roomAt((pt.to.tx + 0.5) * TILE, (pt.to.ty - 1) * TILE);
+      if (!ra || !rb || !shown(ra.id) || seenRoom(rb.id) || zone) continue;
+      const x = ox + rb.gx * TILE * sc, y = oy + rb.gy * TILE * scY, rw = rb.w * TILE * sc, rh = rb.h * TILE * scY;
+      g.save(); g.setLineDash([4, 5]); g.strokeStyle = 'rgba(244,234,214,0.12)'; g.lineWidth = 1; g.strokeRect(x + 1.5, y + 1.5, rw - 3, rh - 3); g.restore();
+    }
     // explored rooms only, everything else stays dark
     for (const r of w.rooms) {
       if (!shown(r.id)) continue;
       const x = ox + r.gx * TILE * sc, y = oy + r.gy * TILE * scY, rw = r.w * TILE * sc, rh = r.h * TILE * scY;
-      const cur = here && here.id === r.id;
-      g.fillStyle = cur ? 'rgba(255,200,61,0.12)' : 'rgba(150,160,180,0.1)'; g.fillRect(x + 1, y + 1, rw - 2, rh - 2);
+      if (x > ax + aw || y > ay + ah || x + rw < ax || y + rh < ay) continue;
+      const cur = here && here.id === r.id, hue = ZH.get(r.id) ?? 210;
+      g.fillStyle = cur ? `hsla(${hue},70%,58%,0.2)` : `hsla(${hue},45%,52%,0.11)`; g.fillRect(x + 1, y + 1, rw - 2, rh - 2);
       // the floors and walls of the room, in thin lines
-      g.fillStyle = cur ? 'rgba(255,214,120,0.55)' : 'rgba(210,216,228,0.3)';
+      g.fillStyle = cur ? `hsla(${hue},80%,78%,0.75)` : `hsla(${hue},30%,80%,0.38)`;
       const segs = this.floorSegs(w, r);
       for (const [tx, ty, n] of segs) g.fillRect(ox + tx * TILE * sc, oy + ty * TILE * scY, Math.max(1, n * TILE * sc), Math.max(1, TILE * sc * 0.35));
-      g.strokeStyle = cur ? 'rgba(255,200,61,0.9)' : 'rgba(244,234,214,0.22)'; g.lineWidth = 1; g.strokeRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
+      g.strokeStyle = cur ? '#ffc83d' : `hsla(${hue},50%,70%,0.4)`; g.lineWidth = cur ? 1.6 : 1; g.strokeRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
       if (rw > 50) {
-        g.font = '700 9.5px PopT'; g.textAlign = 'left'; g.fillStyle = cur ? '#ffc83d' : 'rgba(244,234,214,0.6)';
+        g.font = `700 ${lf.toFixed(1)}px PopT`; g.textAlign = 'left'; g.fillStyle = cur ? '#ffc83d' : `hsla(${hue},55%,82%,0.8)`;
         let nm = r.name.replace(/^Metro: /, ''); while (nm.length > 3 && g.measureText(nm).width > rw - 12) nm = nm.slice(0, -2) + '.';
-        label(nm, x + 6, y + 13, 'left');
+        label(nm, x + 6, y + lf + 3.5, 'left');
       } else if (!zone) {
         // v2.22: small places get their name above them instead of none at all
-        g.font = '700 8.5px PopT'; g.textAlign = 'center'; g.fillStyle = cur ? '#ffc83d' : 'rgba(244,234,214,0.5)';
+        g.font = '700 8.5px PopT'; g.textAlign = 'center'; g.fillStyle = cur ? '#ffc83d' : `hsla(${hue},45%,80%,0.65)`;
         label(r.name.replace(/^Metro: /, '').split(' (')[0], x + rw / 2, y - 3, 'center');
       }
     }
@@ -2813,20 +2918,23 @@ export class Renderer {
     for (const e of R.exits || [R.exit]) {
       if (!shown((w.roomAt((e.gx + 0.5) * TILE, (e.gy + 0.5) * TILE) || {}).id)) continue;
       const x = ox + (e.gx + e.w / 2) * TILE * sc, yb = oy + (e.gy + e.h) * TILE * scY - 14;
-      g.font = '700 9.5px PopT'; const tw = g.measureText('EXTRACT').width + 12;
-      g.fillStyle = R.exitOpen ? '#5dff7a' : 'rgba(244,234,214,0.35)'; g.fillRect(x - tw / 2, yb, tw, 13);
-      g.fillStyle = '#07080b'; g.textAlign = 'center'; g.fillText('EXTRACT', x, yb + 10);
+      // v2.24: a bold exit badge instead of a word, so two extracts side by side never print over each other
+      const col = R.exitOpen || R.free ? '#5dff7a' : 'rgba(244,234,214,0.45)', cy = yb + 4;
+      if (R.exitOpen || R.free) { g.fillStyle = 'rgba(93,255,122,0.16)'; g.beginPath(); g.arc(x, cy, 11 + Math.sin(t * 4) * 1.5, 0, 7); g.fill(); }
+      placed.push({ x: x - 9, y: cy - 9, w: 18, h: 18 });
+      g.fillStyle = col; g.strokeStyle = '#07080b'; g.lineWidth = 1.5; g.beginPath(); g.rect(x - 7, cy - 7, 14, 14); g.fill(); g.stroke();
+      g.fillStyle = '#07080b'; g.beginPath(); g.moveTo(x - 4, cy - 1.5); g.lineTo(x + 1, cy - 1.5); g.lineTo(x + 1, cy - 4.5); g.lineTo(x + 5, cy); g.lineTo(x + 1, cy + 4.5); g.lineTo(x + 1, cy + 1.5); g.lineTo(x - 4, cy + 1.5); g.closePath(); g.fill();
     }
     // v2.15: camps and hiding spots you have seen
     for (const c of R.camps || []) if (R.seenCamp && R.seenCamp[c.id]) this.mapCamp(g, ox + c.x * sc, oy + c.y * scY - 6, c.open);
-    for (const c of R.closets || []) if (R.seenHide && R.seenHide[c.id]) this.mapHide(g, ox + c.x * sc, oy + c.y * scY - 5);
+    for (const c of R.closets || []) if (R.seenHide && R.seenHide[c.id]) this.mapHide(g, ox + c.x * sc, oy + c.y * scY - 5, zone || V.z > 1.5 ? 1 : 0.7);
     // v2.15: repair spots in rooms you have seen, and parts you have spotted
     if (!R.free) {
       for (const sl of Object.values(R.slots)) {
         if (!shown((w.roomAt((sl.gx + 0.5) * TILE, (sl.gy + 0.5) * TILE) || {}).id)) continue;
         const x = ox + (sl.gx + sl.w / 2) * TILE * sc, y = oy + sl.gy * TILE * scY - 4, done = sl.filled.length >= sl.needs.length;
         g.fillStyle = done ? '#5dff7a' : '#ffc83d'; g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y - 4); g.lineTo(x + 4, y + 4); g.lineTo(x - 4, y + 4); g.closePath(); g.fill();
-        g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = done ? '#5dff7a' : '#ffe08a'; g.fillText(sl.label, x, y - 8); g.textAlign = 'left';
+        g.font = '700 9px PopT'; g.fillStyle = done ? '#5dff7a' : '#ffe08a'; label(sl.label, x, y - 8, 'center');
       }
       for (const it of R.items) {
         if (it.carrier || !(R.seenIt && R.seenIt[it.id])) continue;
@@ -2834,6 +2942,12 @@ export class Renderer {
         g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(x, y, pulse, 0, 7); g.fill();
         g.font = '600 8.5px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,224,138,0.9)'; g.fillText(ITEMS[it.kind] ? ITEMS[it.kind].name : '', x, y - 7); g.textAlign = 'left';
       }
+    }
+    // v2.24: your markers, numbered (they also show in the world and clear when you get there)
+    for (const mk of R.marks || []) {
+      const x = ox + mk.x * sc, y = oy + mk.y * scY, bob = Math.sin(t * 3 + mk.n) * 1.5;
+      g.fillStyle = 'rgba(255,111,181,0.2)'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill();
+      this.mapPin(g, x, y + bob, mk.n);
     }
     // squad and you
     for (const p of game.players.values()) if (p.seen && !p.dib && p.rm === 'round' && !p.out && (!zone || shown((w.roomAt(p.rx + p.w / 2, p.ry + p.h / 2) || {}).id))) {
@@ -2847,8 +2961,12 @@ export class Renderer {
     g.restore();
     // top strip
     g.textAlign = 'left'; g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.45)';
-    g.fillText('Tactical map · unexplored areas stay dark', ax, 24);
-    g.textAlign = 'right'; g.fillText(this.touch ? (game.mapZoom ? 'TAP MAP TO CLOSE' : 'TAP MAP TO ZOOM IN') : (game.mapZoom ? 'TAB  CLOSE' : 'TAB  ZOOM IN'), VW - 24, 24);
+    g.fillText(this.touch ? 'Pinch to zoom · drag to move · tap to mark (up to ' + MAX_MARKS + ')' : 'Scroll or +/- to zoom · drag or arrows to move · click or Space to mark (up to ' + MAX_MARKS + ')', ax, 24);
+    g.textAlign = 'right'; g.fillText(this.touch ? (game.mapZoom ? 'MAP BUTTON: CLOSE' : 'MAP BUTTON: THIS AREA') : (game.mapZoom ? 'TAB  CLOSE' : 'TAB  THIS AREA'), VW - 24, 24);
+    // the middle of the view, where Space drops a marker
+    if (!this.touch) { const cx = ax + aw / 2, cy = ay + ah / 2; g.strokeStyle = 'rgba(255,111,181,0.4)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - 7, cy); g.lineTo(cx - 3, cy); g.moveTo(cx + 3, cy); g.lineTo(cx + 7, cy); g.moveTo(cx, cy - 7); g.lineTo(cx, cy - 3); g.moveTo(cx, cy + 3); g.lineTo(cx, cy + 7); g.stroke(); }
+    // zoom level, bottom right of the map
+    { const zi = Math.round(V.tz * 10) / 10; g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.45)'; g.fillText(`ZOOM ${zi}x` + ((R.marks || []).length ? `   MARKERS ${(R.marks || []).length}/${MAX_MARKS}  (Backspace clears)` : ''), VW - 24, VH - 14); }
     g.restore();
   }
 

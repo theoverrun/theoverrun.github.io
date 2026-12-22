@@ -200,10 +200,13 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   if (gait) lift = 0.9 - 1.5 * Math.cos(Math.PI * 2 * (2 * gu - 0.24));
   // v2.19: crouching: 0 standing, 1 all the way down (the game eases it, so going down and coming up are animated)
   const crK = Math.max(0, Math.min(1, st.crouch || 0)), crWalk = crK > 0 && anim === 'run';
-  if (crK > 0) lift = lift * (1 - crK) + crK * (crWalk ? -7.5 + Math.abs(Math.sin(ph * 0.7)) * 0.8 : -9.5 + Math.sin(t * 2.2 + seed) * 0.4);
+  // v2.24: Stan and Chloe crouch their own way: Stan hunkers down low with his arms over his head,
+  // Chloe drops into a low, forward-leaning ready stance
+  const crS = crK > 0 ? st.crStyle : null;
+  if (crK > 0) lift = lift * (1 - crK) + crK * (crS === 'stan' ? (crWalk ? -10 + Math.abs(Math.sin(ph * 0.5)) * 0.6 : -11.5 + Math.sin(t * 16 + seed) * 0.35) : crS === 'chloe' ? (crWalk ? -9 + Math.abs(Math.sin(ph * 0.8)) * 1.1 : -10.5 + Math.sin(t * 1.8 + seed) * 0.3) : crWalk ? -7.5 + Math.abs(Math.sin(ph * 0.7)) * 0.8 : -9.5 + Math.sin(t * 2.2 + seed) * 0.4);
   let lean = anim === 'dash' ? 0.42 : moving ? (st.walk ? 0.05 : red ? 0.24 : 0.15) : anim === 'wall' ? -0.08 : 0;
   if (gait) lean = 0.2 + Math.sin(Math.PI * 4 * gu - 0.6) * 0.035;
-  if (crK > 0) lean = lean * (1 - crK) + crK * (crWalk ? 0.42 : 0.3);
+  if (crK > 0) lean = lean * (1 - crK) + crK * (crS === 'stan' ? (crWalk ? 0.3 : 0.16) : crS === 'chloe' ? (crWalk ? 0.55 : 0.48) : crWalk ? 0.42 : 0.3);
   const swK = st.swing > 0 ? 1 - st.swing : -1;
   const SWP = st.dir === 'up' ? SWINGS.up : st.dir === 'down' ? SWINGS.down : (SWINGS[toolBase(look.tool)] || SWINGS.racket);
   if (swK >= 0) { lean += Math.sin(swK * Math.PI) * SWP.lean; lift -= (SWP.dip || 0) * Math.sin(swK * Math.PI); }
@@ -246,7 +249,9 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     if (crK <= 0) return { k, a, ang: th - kn };
     // v2.19: crouched, the feet stay planted and the knees fold: a low squat when still, short careful steps when moving
     let fx, fy;
-    if (crWalk) { const q = back ? ph * 0.7 + Math.PI : ph * 0.7; fx = Math.cos(q) * 7 + (back ? -1 : 2); fy = -Math.max(0, -Math.sin(q)) * 3.2; }
+    if (crWalk) { const sp = crS === 'stan' ? 0.5 : crS === 'chloe' ? 0.8 : 0.7, q = back ? ph * sp + Math.PI : ph * sp; fx = Math.cos(q) * (crS === 'stan' ? 5 : crS === 'chloe' ? 9 : 7) + (back ? -1 : 2); fy = -Math.max(0, -Math.sin(q)) * (crS === 'stan' ? 2 : 3.2); }
+    else if (crS === 'stan') { fx = back ? -6.5 : 7; fy = 0; }
+    else if (crS === 'chloe') { fx = back ? -7.5 : 9; fy = 0; }
     else { fx = back ? -4.5 : 5.5; fy = 0; }
     const C2 = legIK({ x: hip.x + (back ? -1.2 : 1.2), y: hip.y }, { x: fx, y: fy }, THIGH, SHIN);
     return { k: lerpP(k, C2.k, crK), a: lerpP(a, C2.a, crK), ang: (th - kn) * (1 - crK) + C2.ang * crK };
@@ -282,7 +287,10 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     // v2.19: crouched, the arms come in close and forward, ready
     if (crK > 0 && !st.carry && kk < 0 && !(shK > 0) && anim !== 'search') {
       const ca = 0.78 + (crWalk ? Math.sin(ph * 0.7 + (back ? 0 : Math.PI)) * 0.18 : Math.sin(t * 2.2 + seed) * 0.03) + (back ? -0.12 : 0);
-      a = a * (1 - crK) + ca * crK; el = el * (1 - crK) + 0.95 * crK;
+      let ta = ca, te = 0.95;
+      if (crS === 'stan') { ta = (back ? 2.55 : 2.35) + Math.sin(t * 16 + seed) * 0.04; te = 2.05; } // arms over his head
+      else if (crS === 'chloe') { ta = back ? 0.25 : 1.25 + (crWalk ? Math.sin(ph * 0.8) * 0.1 : 0); te = back ? 1.3 : 0.45; } // one arm out front, one back for balance
+      a = a * (1 - crK) + ta * crK; el = el * (1 - crK) + te * crK;
     }
     // v2.22: elbows only bend forward (toward the inside of the arm), never backward
     el = Math.max(0.05, Math.abs(el));
