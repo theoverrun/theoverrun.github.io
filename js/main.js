@@ -169,5 +169,5 @@ applyTouch();
 requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
 window.__overrun = { version: VERSION, get game() { return game; }, ui, input, renderer };
 // v2.15: join the players-online count once the page has loaded (PeerJS loads with defer)
-onOnline((n) => { const e = document.getElementById('honline-n'); if (e) e.textContent = String(n); });
+onOnline((n) => { const e = document.getElementById('honline-n'); if (e) e.textContent = String(n); const pill = document.getElementById('honline'); if (pill) pill.classList.remove('hidden'); });
 { const go = () => setTimeout(() => { try { startPresence(); } catch (e) { /* offline */ } }, 1500); if (document.readyState === 'complete') go(); else window.addEventListener('load', go); }

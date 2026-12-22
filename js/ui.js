@@ -301,7 +301,7 @@ export class UI {
         ]),
         el('div', { class: 'hcounts' }, [
           // v2.15: how many people have the game open right now, like Hoop Havoc's pill
-          el('div', { class: 'honline', title: 'Players with The Overrun open right now' }, [el('i', { class: 'hodot' }), el('b', { id: 'honline-n', text: onlineCount() ? String(onlineCount()) : '·' }), el('span', { text: 'online' })]),
+          el('div', { class: 'honline' + (onlineCount() ? '' : ' hidden'), id: 'honline', title: 'Players with The Overrun open right now' }, [el('i', { class: 'hodot' }), el('b', { id: 'honline-n', text: onlineCount() ? String(onlineCount()) : '' }), el('span', { text: 'online' })]),
           counter('scrap', String(sv.scraps), 'Scrap', 'py'),
           counter('flag', `${sv.chapters}/4`, 'Chapters', 'pg'),
           counter('page', `${sv.pages.length}/${PAGES.length}`, 'Pages', 'po'),

@@ -1,9 +1,17 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.34.0';
-export const VERSION_LABEL = 'v2.34';
+export const VERSION = '2.34.1';
+export const VERSION_LABEL = 'v2.34.1';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.34.1', date: '2026-12-22', title: 'Safe Count',
+    summary: 'The online counter now connects only through our relay, so nobody can see another player\'s internet address.',
+    items: [
+      'The "online" counter on the home screen used to link your game straight to another player\'s browser. It now only goes through our relay, like Quick Play',
+      'If the relay cannot be reached, the counter stays hidden instead of showing a dot',
+    ],
+  },
   {
     version: '2.34.0', date: '2026-12-22', title: 'Kitted Out',
     summary: 'Every weapon, sidearm, gadget and armour piece has its own painted look, Stan and Chloe join when you find them and remember what you say, baby backup drones, and a new loot pop-up.',
