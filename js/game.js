@@ -9,6 +9,7 @@ import { save, charDef, storyLook, forfeitRaid, settlePend } from './save.js';
 import { kitOf, kitItem, KIT, rollLoot, rarityOf, SALVAGE, gadgetBase, stashFull, stashCap, stashUsed, STASH_PACK, STASH_PACKS_MAX, bagSize } from './kit.js';
 import { DEALERS, dealerForChapter, dealerById, PRISONERS, PRISON_LINES } from './dealers.js';
 import { CHAT, CHAT_MAX } from './chatter.js';
+import { LINES, line } from './lines.js';
 
 const ENF = { w: 28, h: 58, chase: 214, patrol: 132, sight: 11 * TILE, near: 3.5 * TILE };
 const SNAP_RATE = 1 / 15;
@@ -766,7 +767,7 @@ export class Game {
         const base = R.camps.reduce((n, cc) => n + cc.pris.filter((q) => q.freed && q.by === e.pid).length, 0);
         // v2.19: they don't follow you any more: they head straight for the nearest way out and hide there
         const ex0 = this.exitNear(c.x, c.y);
-        c.pris.forEach((p, i) => { p.freed = 1; p.by = e.pid; p.order = base + i + (R.dealer && R.dealer.freed && R.dealer.by === e.pid ? 1 : 0); if (ex0) { p.wait = { x: ex0.x - 40 + (p.order % 4) * 22, y: ex0.y }; p.going = 1; } this.addTalk(PRISON_LINES.freed[(p.n + i) % 3], p.x, p.y - 58, 'prisoner', 2.6); });
+        c.pris.forEach((p, i) => { p.freed = 1; p.by = e.pid; p.order = base + i + (R.dealer && R.dealer.freed && R.dealer.by === e.pid ? 1 : 0); if (ex0) { p.wait = { x: ex0.x - 40 + (p.order % 4) * 22, y: ex0.y }; p.going = 1; } this.addTalk(line('pris.freed'), p.x, p.y - 58, 'prisoner', 2.6); });
         if (e.pid === m.pid) this.chat('camp');
         const who = e.pid === m.pid ? 'You' : ((this.roster.get(e.pid) || {}).name || 'A teammate');
         // v2.19: the people in the cage say it, not a pop-up
@@ -933,7 +934,7 @@ export class Game {
     const E = this.enemies, b = this.me.body, x = b.x + b.w / 2, y = b.y, k = Math.floor(this.time * 5);
     const pick = (a) => a[k % a.length];
     const en = E && E.enf;
-    if (en && (caught || (this.R && this.R.released && Math.abs((en.rx ?? en.x) - x) < 6 * TILE))) { this.addTalk(pick(['Got you. Curfew is over.', 'Nobody runs from me.', 'Lights out, scavenger.', 'That is the end of the road.']), (en.rx ?? en.x) + en.w / 2, (en.ry ?? en.y) - 10, 'enforcer', 2.8); return; }
+    if (en && (caught || (this.R && this.R.released && Math.abs((en.rx ?? en.x) - x) < 6 * TILE))) { this.addTalk(line('enf.caught'), (en.rx ?? en.x) + en.w / 2, (en.ry ?? en.y) - 10, 'enforcer', 2.8); return; }
     let best = null, bd = 12 * TILE;
     for (const g of (E && E.grunts) || []) { if (g.ko > 0) continue; const d = Math.abs((g.rx ?? g.x) + 11 - x) + Math.abs((g.ry ?? g.y) - y); if (d < bd) { bd = d; best = g; } }
     if (best) { this.addTalk(pick(['Target down!', 'Stay down!', 'One less runner.', 'Survivor down. Bring the cuffs.']), (best.rx ?? best.x) + 11, (best.ry ?? best.y) - 18, 'korp', 2.6); return; }
@@ -1204,7 +1205,8 @@ export class Game {
   damageDrone(d, n) {
     d.hp -= n;
     this.hostEvent({ k: 'fx', text: d.hp <= 0 ? 'KRSSH!' : 'TINK', x: d.x, y: d.y - 20, c: '#2aa198', s: d.hp <= 0 ? 'boom' : 'clink' });
-    if (d.hp <= 0) { d.dead = 40; d.alert = 0; d.hitT = 0; this.robotScrap(d.x, d.y, 2 + ((d.id | 0) % 2)); { const gy = this.world.groundBelow(d.x, d.y); if (gy != null && gy - d.y < 14 * TILE) this.hostEvent({ k: 'bodyc', d: d.id, x: Math.round(d.x), y: Math.round(gy) }); } this.hostEvent({ k: 'boom2', x: Math.round(d.x), y: Math.round(d.y), s: d.kind === 'snitch' ? 0.8 : 1 }); }
+    if (d.hp <= 0) { { const b = this.me && this.me.body; if (b && Math.abs(d.x - b.x) < 10 * TILE && Math.random() < 0.6) setTimeout(() => this.chat('drone'), 700); }
+      d.dead = 40; d.alert = 0; d.hitT = 0; this.robotScrap(d.x, d.y, 2 + ((d.id | 0) % 2)); { const gy = this.world.groundBelow(d.x, d.y); if (gy != null && gy - d.y < 14 * TILE) this.hostEvent({ k: 'bodyc', d: d.id, x: Math.round(d.x), y: Math.round(gy) }); } this.hostEvent({ k: 'boom2', x: Math.round(d.x), y: Math.round(d.y), s: d.kind === 'snitch' ? 0.8 : 1 }); }
     else { d.hitT = 5; d.blind = 1.2; } // v2.18: a hit also knocks its light out for a moment. v2.12: hurt and then left alone for 5 seconds, it radios for backup
   }
 
@@ -1250,7 +1252,7 @@ export class Game {
     }
     this.updateFx(dt);
     this.updateFight(dt);
-    if (this.scene === 'round' && ((this.hintT = (this.hintT || 0) + dt) > 0.5)) { this.hintT = 0; this.shieldHint(); }
+    if (this.scene === 'round' && ((this.hintT = (this.hintT || 0) + dt) > 0.5)) { this.hintT = 0; this.shieldHint(); if (this.net.isHost) this.idleTalk(0.5); }
     // v2.15: parts you have seen are remembered, so the map and the bearing strip can show them
     if (R && this.scene === 'round' && !this.me.isDiboy) {
       const b = this.me.body, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
@@ -1420,7 +1422,12 @@ export class Game {
         if (h.attack) { m.charging += dt; if (m.charging >= CHARGE_TIME && !m.chargeFull) { m.chargeFull = 1; sfx('clink', 0.6); } }
         else { charged = m.charging >= CHARGE_TIME; m.charging = 0; m.chargeFull = 0; swingNow = m.swingCd <= 0; }
       }
-    } else { m.charging = 0; swingNow = p.attack && m.swingCd <= 0; }
+    } else {
+      // v2.25: a press a moment too early is kept and swings the instant you can, so combos flow
+      m.charging = 0; m.atkBuf = Math.max(0, (m.atkBuf || 0) - dt);
+      if (p.attack && m.swingCd > 0 && m.swingCd < 0.2) m.atkBuf = 0.2;
+      swingNow = (p.attack || m.atkBuf > 0) && m.swingCd <= 0; if (swingNow) m.atkBuf = 0;
+    }
     if (swingNow) {
       m.combo = this.time - (m.lastSwingAt ?? -9) < 0.6 ? (m.combo % 3) + 1 : 1;
       m.lastSwingAt = this.time;
@@ -1510,7 +1517,7 @@ export class Game {
       for (let ty = Math.floor(box.y / TILE); ty <= Math.floor((box.y + box.h) / TILE); ty++)
         for (let tx = Math.floor(box.x / TILE); tx <= Math.floor((box.x + box.w) / TILE); tx++) if (w.tile(tx, ty) === T_SPIKE) spike = true;
     }
-    if (spikeLike && !hit) { sfx('clink'); this.addShake(2); }
+    if (spikeLike && !hit) { sfx('clink'); this.addShake(2); this.burst(b.x + b.w / 2 + b.facing * 30, b.y + 18, '#bfe7ff', 9); m.blockedAt = this.time; } // v2.25: sparks off the shield
     if (hit || spike) {
       this.hitStop = fin ? 0.09 : 0.055;
       this.addShake(fin ? 5 : 3);
@@ -1752,8 +1759,8 @@ export class Game {
         const dx = Math.abs(mx - c.x), near = dx < 6.5 * TILE && Math.abs(my - c.y) < 4 * TILE, far = dx > 9 * TILE || Math.abs(my - c.y) > 6 * TILE;
         c.begT = Math.max(0, (c.begT || 0) - dt);
         const p0 = c.pris[Math.floor(this.time / 7) % c.pris.length];
-        if (near && c.begT <= 0) { c.begT = 9; c.met = 1; c.left = 0; this.addTalk(PRISON_LINES.beg[(p0.n + (c.begN = (c.begN || 0) + 1)) % PRISON_LINES.beg.length], p0.x, p0.y - 58, 'prisoner', 2.8); }
-        else if (far && c.met && !c.left) { c.left = 1; c.met = 0; this.addTalk(PRISON_LINES.left[(p0.n + (c.begN || 0)) % PRISON_LINES.left.length], p0.x, p0.y - 58, 'prisoner', 2.8); }
+        if (near && c.begT <= 0) { c.begT = 9; c.met = 1; c.left = 0; c.begN = (c.begN || 0) + 1; this.addTalk(line('pris.beg'), p0.x, p0.y - 58, 'prisoner', 2.8); }
+        else if (far && c.met && !c.left) { c.left = 1; c.met = 0; this.addTalk(line('pris.left'), p0.x, p0.y - 58, 'prisoner', 2.8); }
       } }
     for (const c of R.camps) for (const p of c.pris) {
       if (p.fl > 0) p.fl = Math.max(0, p.fl - dt);
@@ -1996,7 +2003,7 @@ export class Game {
     const at = () => { const q = hqFolkPos(i, this.time); return { x: q.x, y: q.y - 58 }; };
     this.hqChat = (this.hqChat | 0) + 1;
     const tips = ['Drones cannot see you inside smoke.', 'A soldier with no radio cannot call anyone. Grab it first.', 'Two knockouts on the same soldier and he calls the Enforcer.', 'A dumpster fits three. Bring your friends in with you.', 'Rattle boxes pull drones away for a good while.'];
-    this.startConvo({ who: 'prisoner', name: pd.name, at, line: PRISON_LINES.hq[(pp.n + this.hqChat) % PRISON_LINES.hq.length], opts: [
+    this.startConvo({ who: 'prisoner', name: pd.name, at, line: line('pris.hq'), opts: [
       { say: 'How are you holding up?', reply: ['Better every day. This place is starting to feel like home.', 'I sleep through the night now. Thanks to you.', 'Still jumpy at every drone hum, but I am safe.'][(pp.n + this.hqChat) % 3] },
       { say: 'What did the Korp want with you?', reply: ['Workers. They make people haul parts for the Tower.', 'They wanted my workshop. They got it, but not me.', 'They never said. They just took people off the street.'][pp.n % 3] },
       { say: 'Any tips for out there?', reply: () => tips[(pp.n + this.hqChat) % tips.length] },
@@ -2007,7 +2014,7 @@ export class Game {
     const cx = (st.x + st.w / 2) * TILE, at = () => ({ x: cx, y: 15 * TILE - 70 });
     this.hqChat = (this.hqChat | 0) + 1;
     const shop = dd.id === 'decor' ? 'Show me the decorations.' : 'Show me what you have.';
-    this.startConvo({ who: 'trader', col: dd.col, name: dd.name, at, line: dd.hi[this.hqChat % dd.hi.length], opts: [
+    this.startConvo({ who: 'trader', col: dd.col, name: dd.name, at, line: line('hi.' + dd.id, dd.hi), opts: [
       { say: shop, act: () => this.env.ui.station(st.id) },
       { say: 'How is business?', reply: dd.id === 'decor' ? 'Everyone wants a fern. Nobody wants the neon sign. Yet.' : 'Slow. The Korp are bad for trade, but you are good for it.' },
       { say: 'Just saying hi.', reply: 'Hi yourself. Stay out of the drone lights.' },
@@ -2645,7 +2652,7 @@ export class Game {
       }
       if (tgt) {
         if (d.alert <= 0) {
-          this.hostEvent({ k: 'fx', text: '', x: d.x, y: d.y - 34, c: '#2aa198', s: 'whirr' }); this.say(DRONE_LINES[(d.id + Math.floor(this.time)) % DRONE_LINES.length], d.x, d.y - 30, 'drone', 1.8);
+          this.hostEvent({ k: 'fx', text: '', x: d.x, y: d.y - 34, c: '#2aa198', s: 'whirr' }); this.say(line('drone.spot'), d.x, d.y - 30, 'drone', 1.8);
           const en = E.enf;
           if (en && R.released && en.st !== 'chase') en.alertPos = { x: tgt.x + tgt.w / 2, y: tgt.y + tgt.h };
         }
@@ -2776,6 +2783,7 @@ export class Game {
   cutCall(d) { if (!(d.call > 0)) return; d.call = 0; d.lost = 0; this.hostEvent({ k: 'callcut', id: d.id, x: d.x, y: d.y }); }
   // v2.13: a knocked-out soldier goes limp for 30 to 47 seconds and drops his rifle and radio beside him
   koGrunt(g) {
+    { const b = this.me && this.me.body; if (b && this.scene === 'round' && Math.abs(g.x - b.x) < 8 * TILE && Math.abs(g.y - b.y) < 3 * TILE && Math.random() < 0.45) setTimeout(() => this.chat('ko'), 900); }
     g.ko = 30 + Math.random() * 17; g.koMax = g.ko; g.kos = (g.kos || 0) + 1; g.aim = 0; g.help = null;
     // v2.22: a knocked-out soldier can be searched, once per raid
     if (!g.bodyC && this.net.isHost && this.R) { g.bodyC = 1; this.hostEvent({ k: 'bodyc', g: g.id, x: Math.round(g.x + 11), y: Math.round(g.y + g.h) }); }
@@ -2790,13 +2798,13 @@ export class Game {
   gruntRadio(g) {
     const E = this.enemies, R = this.R;
     // v2.24: Stan or Chloe hid his radio while he was out: he can't call anyone
-    if (g.radioGone) { this.say(['Where is my radio?!', 'My radio... someone took my radio!'][g.id % 2], g.x + 11, g.y - 18, 'korp', 2.2); return; }
+    if (g.radioGone) { this.say(line('korp.noRadio'), g.x + 11, g.y - 18, 'korp', 2.2); return; }
     if (g.kos >= 2 && !R.heli && E.enf && !(this.me.isDiboy)) {
       this.say('Base, I need the Enforcer down here. Now.', g.x + 11, g.y - 18, 'korp', 2.6);
       R.heli = { x: g.x + 11, gy: g.y + g.h, t: 0, gid: g.id, said: 0 };
       return;
     }
-    this.say(WAKE_LINES[(g.id + (g.kos | 0)) % WAKE_LINES.length], g.x + 11, g.y - 18, 'korp', 2.4);
+    this.say(line('korp.wake'), g.x + 11, g.y - 18, 'korp', 2.4);
     for (const o of E.grunts) if (o !== g && !(o.ko > 0) && Math.abs(o.x - g.x) < 14 * TILE && Math.abs(o.y - g.y) < 4 * TILE) { o.hunt = 5; o.lastSeenX = g.x + 11; }
   }
   // the helicopter hovers in, the Enforcer jumps off the ladder by the soldier, asks what happened, then hunts or leaves
@@ -2811,13 +2819,13 @@ export class Game {
       en.x = H.x - en.w / 2 + dxH; en.y = H.gy - en.h; en.vx = 0; en.path = null; en.seg = null; en.leap = null; en.rx = en.x; en.ry = en.y; en.st = 'search'; en.lastSeenT = R.t;
       this.hostEvent({ k: 'release', by: 'radio', x: H.x, y: H.gy });
     }
-    if (H.t > 4.4 && H.said === 0) { H.said = 1; this.say('What happened here?', H.x + 30, H.gy - 60, 'enforcer', 2.2); }
+    if (H.t > 4.4 && H.said === 0) { H.said = 1; this.say(line('enf.arrive'), H.x + 30, H.gy - 60, 'enforcer', 2.2); }
     if (H.t > 6.2 && H.said === 1) {
       H.said = 2; const g = E.grunts[H.gid];
       if (g) this.say('A survivor! They went that way!', g.x + 11, g.y - 18, 'korp', 2.2);
       // he only stays if someone is still close by
       const m = this.me, near = !(m.escaped || m.out) && Math.abs(m.body.x - H.x) < 22 * TILE && Math.abs(m.body.y - H.gy) < 8 * TILE;
-      if (en) { if (near) { en.alertPos = { x: (g && g.lastSeenX) || m.body.x, y: H.gy }; en.rush = 5; } else this.say('Nobody here. I am leaving.', H.x + 30, H.gy - 60, 'enforcer', 2.2); }
+      if (en) { if (near) { en.alertPos = { x: (g && g.lastSeenX) || m.body.x, y: H.gy }; en.rush = 5; } else this.say(line('enf.leave'), H.x + 30, H.gy - 60, 'enforcer', 2.2); }
       H.leaveEnf = !near;
     }
     if (H.t > 9) { H.done = true; if (H.leaveEnf && en) { R.freeHuntT = 999; } }
@@ -3091,7 +3099,7 @@ export class Game {
       if (!g.drag && g.sawPid != null && R.t - (g.sawT ?? -9) < 2.5) {
         const hs = survivors.find((q) => q.pid === g.sawPid && q.hd !== null && q.hd !== undefined && typeof q.hd === 'number' && !q.dn);
         const c = hs && R.closets[hs.hd];
-        if (c && Math.abs(c.x - gx) < 9 * TILE && Math.abs(c.y - (g.y + g.h)) < 3 * TILE) { g.drag = { pid: hs.pid, cl: c.id, t: 0 }; this.say(['I saw you get in there!', 'Come on out of there.', 'Nice try. Out you come.'][g.id % 3], gx, g.y - 18, 'korp', 1.8); }
+        if (c && Math.abs(c.x - gx) < 9 * TILE && Math.abs(c.y - (g.y + g.h)) < 3 * TILE) { g.drag = { pid: hs.pid, cl: c.id, t: 0 }; this.say(line('korp.bin'), gx, g.y - 18, 'korp', 1.8); }
       }
       if (g.drag) {
         const D = g.drag, c = R.closets[D.cl], hs = survivors.find((q) => q.pid === D.pid);
@@ -3116,14 +3124,14 @@ export class Game {
         const sx = tgt.x + tgt.w / 2;
         g.f = Math.sign(sx - gx) || g.f;
         if (g.aim <= 0) {
-          g.aim = 0.6; this.say(SPOT_LINES[(g.id + Math.floor(this.time)) % SPOT_LINES.length], gx, g.y - 18, 'korp');
+          g.aim = 0.6; this.say(line('korp.spot'), gx, g.y - 18, 'korp');
           // shout it out: soldiers close by turn and come to check
           for (const o of E.grunts) if (o !== g && o.ko <= 0 && Math.abs(o.x - g.x) < 9 * TILE && Math.abs(o.y - g.y) < 3 * TILE && !(o.aim > 0)) { o.f = Math.sign(sx - (o.x + o.w / 2)) || o.f; o.hunt = 3.5; o.lastSeenX = sx; }
         }
         // v2.16: each soldier decides for himself: about four in ten are chasers who run you down like the Enforcer,
         // the rest hold their ground and shoot
         if (g.chaser == null) g.chaser = ((g.id * 7919 + ((this.R && this.R.cfg && this.R.cfg.seed) | 0)) % 10 + 10) % 10 < 4;
-        if (g.chaser && !g.chaseSaid) { g.chaseSaid = 1; this.say(['You are mine!', 'Stop right there!', 'Runner! I have got this one!'][g.id % 3], gx, g.y - 18, 'korp', 1.8); }
+        if (g.chaser && !g.chaseSaid) { g.chaseSaid = 1; this.say(line('korp.chase'), gx, g.y - 18, 'korp', 1.8); }
         g.sawPid = tgt.pid; g.sawT = R.t;
         g.hunt = g.chaser ? 7 : 3.2; g.lastSeenX = sx; g.lastSeenY = tgt.y + tgt.h; g.search = null; g.lostCalled = 0;
         // v2.15: push in when you are far away, and keep a little distance when you are close
@@ -3144,7 +3152,7 @@ export class Game {
         if (g.hunt > 0) {
           g.hunt -= dt;
           if (g.hunt <= 0) {
-            this.say(LOST_LINES[(g.id + Math.floor(this.time)) % LOST_LINES.length], g.x + 11, g.y - 18, 'korp', 2);
+            this.say(line('korp.lost'), g.x + 11, g.y - 18, 'korp', 2);
             // v2.15: he radios two others to come and sweep where you were last seen
             if (g.lastSeenX != null && !g.lostCalled && !g.radioAt && !g.radioGone) { g.lostCalled = 1; this.callSearch(g, g.lastSeenX, g.lastSeenY ?? g.y + g.h); }
           }
@@ -3161,7 +3169,7 @@ export class Game {
           const S = g.search; S.t -= dt;
           if (S.sayT > 0) { S.sayT -= dt; if (S.sayT <= 0) this.say(S.line, gx, g.y - 18, 'korp', 1.8); }
           const dx = S.x - gx;
-          if (S.t <= 0) { g.search = null; this.say(['Area clear.', 'Nothing here. Moving back.', 'Clear. Must have slipped away.'][g.id % 3], gx, g.y - 18, 'korp', 2); }
+          if (S.t <= 0) { g.search = null; this.say(line('korp.clear'), gx, g.y - 18, 'korp', 2); }
           else if (Math.abs(dx) > 1.5 * TILE && !S.there) { if (!this.gStep(g, Math.sign(dx), 100, dt, true)) S.there = 1; }
           else { S.there = 1; S.lk = (S.lk || 0) - dt; if (S.lk <= 0) { S.lk = 1.4 + Math.random() * 1.6; S.wx = S.x + (Math.random() * 2 - 1) * 3 * TILE; g.f = -g.f; } const ddx = (S.wx ?? S.x) - gx; if (Math.abs(ddx) > 8) this.gStep(g, Math.sign(ddx), 52, dt, false); }
           continue;
@@ -3577,9 +3585,14 @@ export class Game {
       if (who === 'me') return true;
       const S = R[who]; return !!(S && !S.gone && !S.hide && (m.look || {}).char !== who);
     };
-    const ok = pool.filter((ex) => here(ex[0][0]));
+    let ok = pool.filter((ex) => here(ex[0][0]));
+    // v2.25: with a friend along, the opening exchange always gets them talking too
+    if (key === 'start') { const two = ok.filter((ex) => ex.some(([w2]) => w2 !== 'me' && here(w2))); if (two.length) ok = two; }
     if (!ok.length) return;
-    const ex = ok[((C.used[key] | 0) + Math.floor(this.time * 7)) % ok.length];
+    // v2.25: exchanges are dealt from a shuffled pile, so every one plays before any comes round again
+    const pk = 'chat.' + key + (key === 'start' ? '.' + (R.ch.free ? 'free' : R.ch.n) : '');
+    let ex = null; for (let k = 0; k < pool.length && !ex; k++) { const c = line(pk, pool); if (ok.includes(c)) ex = c; }
+    ex = ex || ok[0];
     C.used[key] = (C.used[key] | 0) + 1; C.last = this.time; C.quietT = 0;
     let at = 0;
     for (const [who, text] of ex) {
@@ -3602,7 +3615,7 @@ export class Game {
     // a line now and then when nothing much is happening
     const busy = this.convo || m.hidden !== null && m.hidden !== undefined || (this.enemies && this.enemies.grunts.some((g) => g.hunt > 0 || g.aim > 0));
     C.quietT = busy ? Math.min(C.quietT, 30) : C.quietT + dt;
-    if (C.quietT > 55) { C.quietT = 0; this.chat('quiet'); }
+    if (C.quietT > 42) { C.quietT = 0; this.chat('quiet'); }
   }
   updateRival(dt) {
     const R = this.R, S = R.rival, m = this.me, w = this.world; if (!S || S.gone) return;
@@ -3865,7 +3878,7 @@ export class Game {
       } else {
         sv.found.push(key); R.lootedWeapon = true; (R.newLoot = R.newLoot || []).push(key); (sv.unseen = sv.unseen || []).push(key);
         first = [`${rar.name} · ${roll.it.name}`, `New ${({ tool: 'weapon', gun: 'sidearm', gadget: 'gadget', armor: 'armour' })[roll.slot]} · +${n} scrap · equip it in the inventory (M)`, rar.col];
-        if (roll.r >= 3) { this.flashT = Math.max(this.flashT || 0, 0.18); this.addShake(3); setTimeout(() => sfx(roll.r >= 4 ? 'escape' : 'ability'), 120); }
+        if (roll.r >= 3) { setTimeout(() => this.chat('loot'), 1200); this.flashT = Math.max(this.flashT || 0, 0.18); this.addShake(3); setTimeout(() => sfx(roll.r >= 4 ? 'escape' : 'ability'), 120); }
       }
     }
     // v2.11: the search panel lists what was inside, one slot at a time, like a raider going through a crate
@@ -3973,6 +3986,28 @@ export class Game {
       if (S.imp && !S.rival) this.caption(S.say, S.who || 'stan');
       S.imp = 0; S.sayT = 0;
     }
+  }
+  // v2.25: soldiers who do not know you are there chat on patrol (you can overhear the Korp), drones drone on,
+  // and the Enforcer taunts you in a chase. Never in a fight, and never two lines at once.
+  idleTalk(dt) {
+    const R = this.R, E = this.enemies; if (!R || !E || !R.started) return;
+    R.idleT = (R.idleT ?? 10 + Math.random() * 8) - dt;
+    const pts = [];
+    const m = this.me; if (m && m.body && !m.isDiboy && !m.out && !m.escaped) pts.push([m.body.x + m.body.w / 2, m.body.y + m.body.h / 2]);
+    for (const p of this.players.values()) if (p !== m && p.rm === 'round' && !p.out && !p.dib && p.rx != null) pts.push([p.rx + (p.w || 18) / 2, p.ry + (p.h || 42) / 2]);
+    const near = (x, y, rx, ry) => pts.some(([px, py]) => Math.abs(px - x) < rx * TILE && Math.abs(py - y) < ry * TILE);
+    const en = E.enf;
+    if (en && R.released && en.st === 'chase' && !R.caughtBy) {
+      R.enfTauntT = (R.enfTauntT ?? 4) - dt;
+      if (R.enfTauntT <= 0 && near((en.rx ?? en.x) + en.w / 2, en.y + en.h / 2, 12, 5)) { R.enfTauntT = 11 + Math.random() * 7; this.say(line('enf.chase'), (en.rx ?? en.x) + en.w / 2, (en.ry ?? en.y) - 10, 'enforcer', 2.4); }
+    }
+    if (R.idleT > 0 || this.fightT > 0) return;
+    R.idleT = 14 + Math.random() * 12;
+    const calm = (g) => !(g.ko > 0) && !g.dead && !(g.hunt > 0) && !(g.aim > 0) && !g.search && !g.chaser && !g.drag && !g.cuffs;
+    const gs = E.grunts.filter((g) => calm(g) && near(g.x + 11, g.y + 22, 11, 3) && !near(g.x + 11, g.y + 22, 2.5, 2));
+    if (gs.length && Math.random() < 0.8) { const g = gs[Math.floor(Math.random() * gs.length)]; this.say(line('korp.idle'), g.x + 11, g.y - 18, 'korp', 3.4); return; }
+    const ds = E.drones.filter((d) => !(d.dead > 0) && !d.alert && near(d.x, d.y, 10, 5));
+    if (ds.length) { const d = ds[Math.floor(Math.random() * ds.length)]; this.say(line('drone.idle'), d.x, d.y - 30, 'drone', 2.4); }
   }
   // v2.24: the first time you come across a shield soldier, Sarah (or a friend) says how to get past the shield
   shieldHint() {
@@ -4181,10 +4216,10 @@ export const HIDE_CAP = { dumpster: 3, shed: 2 };
 export function packCost(sv) { return 150 + 200 * (sv.packs | 0); }
 
 // v2.13: what people say
-export const SPOT_LINES = ['Hey! Stop right there!', 'Survivor spotted!', 'Over here, I see one!', 'Freeze!', 'Got a runner!'];
-export const LOST_LINES = ['Where did they go?', 'Lost them. Spread out.', 'They were just here...', 'Check behind the crates.'];
-export const DRONE_LINES = ['Human detected.', 'Target acquired.', 'Survivor located.', 'Motion detected.'];
-export const WAKE_LINES = ['Tighten up, someone is around.', 'Ugh... my head. They are close.', 'Base, I got hit. Stay sharp.'];
+export const SPOT_LINES = LINES['korp.spot'];
+export const LOST_LINES = LINES['korp.lost'];
+export const DRONE_LINES = LINES['drone.spot'];
+export const WAKE_LINES = LINES['korp.wake'];
 export const HELP_LINES = ['Help! Over here!', 'Please, get me out!', 'Is someone there?'];
 
 // v2.13: rarer gear recovers faster. Common waits longest, Mythic hardly at all

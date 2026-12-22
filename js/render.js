@@ -113,9 +113,12 @@ export class Renderer {
       }
       g.restore();
     }
+    // v2.25: what is off screen is not drawn (people, drones, props): Free Roam used to draw 50 people a frame
+    this.vw = { x0: cam.x, y0: cam.y, x1: cam.x + WVW, y1: cam.y + WVH }; this._cullFig = true;
     this.propsPass(g, game, cam, q);
     if (game.R) this.drawCollectibles(g, game, cam);
     this.drawActors(g, game);
+    this._cullFig = false;
     this.drawProjectiles(g, game);
     this.drawParticles(g, game);
     this.drawSmoke(g, game);
@@ -224,6 +227,7 @@ export class Renderer {
       const arm = d.mhp ? Math.max(0, Math.min(1, d.hp / d.mhp)) : 1;
       if (d._hp0 != null && d.hp < d._hp0) { const n = A.DRONE_PLATES.length, k0 = Math.ceil(d._hp0 / d.mhp * n - 0.001), k1 = Math.ceil(arm * n - 0.001); for (let i = k1; i < k0; i++) this.addDebris(d.rx + A.DRONE_PLATES[i][0] * 1.1, d.ry + A.DRONE_PLATES[i][1] * 1.1, '#5c6670', A.DRONE_PLATES[i][2] * 1.1, A.DRONE_PLATES[i][3] * 1.1); }
       d._hp0 = d.hp;
+      if (!this.inView(d.rx, d.ry, 80, 260)) continue; // its spotlight cone reaches far below it
       A.drawDroneShape(lg, d.rx, d.ry, t + d.id, d.alert, d.kind === 'snitch' ? 0.95 : 1.1, false, d.kind, arm);
       // v2.24: a damaged drone sparks and smokes, worse with every plate it has lost
       if (arm < 1) this.hurtFx(d.rx, d.ry, A.DRONE_PLATES.length - Math.ceil(arm * A.DRONE_PLATES.length - 0.001), A.DRONE_PLATES.length, 'd' + d.id);
@@ -257,7 +261,10 @@ export class Renderer {
   }
 
   // a character at night: dark body, glowing eyes, with a thin moonlit copy behind for the edge light
+  inView(x, y, px = 60, py = px) { const V = this.vw; return !V || (x > V.x0 - px && x < V.x1 + px && y > V.y0 - py && y < V.y1 + py); }
+
   fig(g, x, feet, look, st, cd) {
+    if (this._cullFig && !this.inView(x, feet - 30, 70, 90)) return;
     // the rim light is a second full pass, so only the people you care about get it (not every soldier in a crowd)
     if (this.qNow === 'high' && !this.noRim && !(st.alpha < 1) && (!st.soldier || st.boss)) drawFigure(g, x + 1.3, feet - 1.2, look, { ...st, sil: { body: `rgba(${this.rimC},0.72)`, eye: '#fff', glow: 'rgba(0,0,0,' }, noShadow: true }, cd);
     drawFigure(g, x, feet, look, { ...st, night: st.soldier ? 0.42 : st.red ? 0.72 : 0.5 }, cd);
@@ -1005,6 +1012,11 @@ export class Renderer {
         // v2.19: a real crouch pose, eased down and back up
         const crK = m.crouch && !m.downed; m.crK = (m.crK || 0) + ((crK ? 1 : 0) - (m.crK || 0)) * 0.3;
         this.fig(g, x, feet, m.look, { anim: m.downed ? 'down' : m.anim, crouch: m.downed ? 0 : (m.crK > 0.02 ? m.crK : 0), t, f: b.facing, swing: m.swingT > 0 ? m.swingT / 0.22 : 0, dir: m.swingDir, shoot: m.shootT > 0 ? m.shootT / 0.24 : 0, shootUp: !!m.shootUp, carry: !!m.carry, gun: !!(m.look && m.look.gun && m.look.gun !== 'none'), alpha: blink ? 0.35 : 1, land: 0 }, cd);
+        // v2.25: three small pips under you count a combo; the third (the guard breaker) glows
+        if (game.scene === 'round' && m.combo && game.time - (m.lastSwingAt ?? -9) < 0.6 && !m.downed) {
+          const k = m.combo, fade = 1 - Math.max(0, (game.time - m.lastSwingAt - 0.35) / 0.25);
+          this.after(g, (gg) => { gg.save(); gg.globalAlpha = Math.max(0, fade); for (let i = 0; i < 3; i++) { const on = i < k, px = x - 12 + i * 12, last = i === 2; gg.fillStyle = on ? (last ? '#ffd36b' : '#f4ead6') : 'rgba(244,234,214,0.22)'; gg.beginPath(); gg.moveTo(px, feet + 6); gg.lineTo(px + 4, feet + 10); gg.lineTo(px, feet + 14); gg.lineTo(px - 4, feet + 10); gg.closePath(); gg.fill(); } gg.restore(); });
+        }
         // v2.16: charge-up meter over your head while you hold a heavy swing
         if (m.charging > 0.12) { const k = Math.min(1, m.charging / 0.5), full = k >= 1; this.after(g, (gg) => { gg.save(); gg.translate(x, b.y - 18); gg.lineWidth = 4; gg.strokeStyle = 'rgba(0,0,0,0.5)'; gg.beginPath(); gg.arc(0, 0, 9, 0, 7); gg.stroke(); gg.strokeStyle = full ? (Math.floor(t * 12) % 2 ? '#fff3c4' : '#ffc83d') : '#ffc83d'; gg.beginPath(); gg.arc(0, 0, 9, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); gg.stroke(); gg.restore(); }); }
         if (m.carry) A.drawItemIcon(g, m.carry, x, feet - 74 + Math.sin(t * 4) * 2, 0.9, ITEMS[m.carry].color);

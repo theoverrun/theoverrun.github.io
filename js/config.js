@@ -1,9 +1,22 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.24.0';
-export const VERSION_LABEL = 'v2.24';
+export const VERSION = '2.25.0';
+export const VERSION_LABEL = 'v2.25';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.25.0', date: '2026-12-22', title: 'Loose Lips',
+    summary: 'Everyone has a lot more to say, fights feel snappier, and busy places like Free Roam run much more smoothly.',
+    items: [
+      'About three times as many lines for soldiers, drones, the Enforcer, prisoners, traders and the crew, and you hear every line before any comes round again',
+      'Soldiers who have not seen you chat on patrol, so you can sneak up and overhear the Korp. Drones mutter to themselves too',
+      'The Enforcer taunts you while he chases you (as a caption, so the screen stays clear)',
+      'New crew moments: you, Stan and Chloe react when you knock out a soldier, bring down a drone or find something rare',
+      'A swing pressed a moment too early now still happens, so combos flow, and three pips under you count up to the guard-breaking third hit',
+      'Hits on a shield throw sparks, so you can see you were blocked',
+      'People and drones off screen are no longer drawn, so busy places run much more smoothly. Free Roam takes about half the time per frame it did',
+    ],
+  },
   {
     version: '2.24.0', date: '2026-12-22', title: 'Found You Something',
     summary: 'Stan and Chloe pull their weight now, you have to get them out to keep them, damaged robots spark and smoke, and the Tab map is all new.',

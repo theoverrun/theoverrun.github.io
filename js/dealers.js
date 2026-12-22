@@ -7,21 +7,21 @@ export const DEALERS = [
   { id: 'weapons', ch: 1, name: 'Rook', role: 'Weapons Dealer', short: 'Weapons', slots: ['tool', 'gun'], col: '#e8a23a',
     look: { char: 'stan', shirt: '#6b4a32', skin: '#b9825a', hat: 'beanie', extra: 'none', tool: 'none', gun: 'none', armor: 'none' }, cd: { hair: 'short', hairColor: '#24180f' },
     line: 'Rook ran a repair stall on the highway before the Korp took it. Anything that hits, Rook can get.',
-    hi: ['Back again? Good. I kept the sharp ones for you.', 'The Korp took my stall. You gave me a new one.', 'Pick fast, the good stock never lasts.'] },
+    hi: ['Back again? Good. I kept the sharp ones for you.', 'The Korp took my stall. You gave me a new one.', 'Pick fast, the good stock never lasts.', 'That bat has a story. Mostly about soldiers falling over.', 'I sharpened everything twice. Do not ask why.', 'You bring scrap, I bring the hurt. Fair deal.', 'Found a golf club in a ditch. Still swings like new.', 'Swing from behind, they never see it coming. Trust me.'] },
   { id: 'armour', ch: 2, name: 'Mags', role: 'Armourer', short: 'Armour', slots: ['armor'], col: '#5aa8e8',
     look: { char: 'sarah', shirt: '#3c5566', skin: '#e2b48c', hat: 'headband', extra: 'none', tool: 'none', gun: 'none', armor: 'none' }, cd: { hair: 'pony', hairColor: '#7a3b1e' },
     line: 'Mags stitched kit together in a basement in the Houses. If it keeps you standing, Mags sells it.',
-    hi: ['Every hit you take out there, I want to stop.', 'Fresh plates came in. Try them on.', 'You look tired. Armour helps with that.'] },
+    hi: ['Every hit you take out there, I want to stop.', 'Fresh plates came in. Try them on.', 'You look tired. Armour helps with that.', 'I made a vest out of a road sign. It is surprisingly comfy.', 'Do not let them hit you. If they must, let them hit this.', 'Every plate I sell is one less bruise.', 'Sit still, let me check the straps.', 'You came back in one piece. Good. Keep it that way.'] },
   { id: 'gadgets', ch: 3, name: 'Fizz', role: 'Gadget Tinkerer', short: 'Gadgets', slots: ['gadget'], col: '#4fd68a',
     look: { char: 'chloe', shirt: '#2f5a4a', skin: '#8d5a3c', hat: 'antenna', extra: 'glasses', tool: 'none', gun: 'none', armor: 'none' }, cd: { hair: 'long', hairColor: '#151515' },
     line: 'Fizz builds tricks out of drone parts at the Yard. Smoke, noise, sparks: ask and it will be ready.',
-    hi: ['I took a drone apart this morning. Want to see what came out?', 'Careful with that one, it ticks.', 'Noise, smoke, sparks. Your pick.'] },
+    hi: ['I took a drone apart this morning. Want to see what came out?', 'Careful with that one, it ticks.', 'Noise, smoke, sparks. Your pick.', 'This one beeps. I do not know why. Buy it anyway.', 'Drones are just toys with bad manners.', 'I can make a smoke bomb out of almost anything. Even socks.', 'Do not shake that. Seriously.', 'If it goes bang, it was on purpose.'] },
 ];
 // v2.13: Marlo the Decorator is held in Chapter 4 and sells decorations for your HQ (not gear, so not on the Traders page)
 export const DECOR_DEALER = { id: 'decor', ch: 4, name: 'Marlo', role: 'Decorator', short: 'Decor', slots: [], col: '#ff7fa8',
   look: { char: 'chloe', shirt: '#7a3b5a', skin: '#c8956c', hat: 'beanie', extra: 'glasses', tool: 'none', gun: 'none', armor: 'none' }, cd: { hair: 'long', hairColor: '#d8b46a' },
   line: 'Marlo made the Korp checkpoints look nice for the cameras, then refused to do it any more.',
-  hi: ['A safe house should feel like home. I can help with that.', 'That wall is crying out for something.', 'Fresh stock. Well, fresh-ish.'] };
+  hi: ['A safe house should feel like home. I can help with that.', 'That wall is crying out for something.', 'Fresh stock. Well, fresh-ish.', 'A plant in the corner changes everything.', 'Your HQ has potential. So much potential.', 'The Korp paint everything grey. We can do better.', 'I found a lamp that only flickers a little.', 'Cosy is a kind of resistance, you know.'] };
 export const ALL_DEALERS = [...DEALERS, DECOR_DEALER];
 export const dealerById = (id) => ALL_DEALERS.find((d) => d.id === id) || null;
 export const dealerForChapter = (n) => ALL_DEALERS.find((d) => d.ch === n) || null;
