@@ -590,6 +590,7 @@ export class UI {
       list.appendChild(el('li', { class: p.dib ? 'dib' : p.esc ? 'esc' : 'caught' }, [el('span', { text: p.name }), el('b', { text: p.dib ? 'Enforcer' : p.esc ? 'Extracted' : 'Caught' })]));
     }
     box.appendChild(list);
+    if (r.lost) box.appendChild(el('p', { class: 'lostnote', text: `${r.diffName}: you didn't extract, so everything you picked up this raid stays with the Korp. Your own gear is safe.` }));
     const st = r.res.stats;
     const rows = [];
     if (st) {
@@ -600,7 +601,8 @@ export class UI {
     if (r.free) { rows.push(['XP earned', `+${r.xp || 0}`]); rows.push(['Level', String(this.sv.level || 1) + (r.levelUps ? `  (+${r.levelUps})` : '')]); }
     if (r.found) rows.push(['Scrap you picked up', String(r.found)]);
     if (r.spent) rows.push(['Scrap thrown', '-' + r.spent]);
-    if ((r.newLoot || []).length) rows.push(['Gear found', String(r.newLoot.length)]);
+    if ((r.newLoot || []).length) rows.push([r.lost ? 'Gear found (lost)' : 'Gear found', String(r.newLoot.length)]);
+    if (r.lost && r.lost.sc) rows.push(['Scrap lost', '-' + r.lost.sc]);
     rows.push(['Scrap earned', `+${r.scraps}`]);
     // star rating: three plain goals, each lit one by one
     if (st && mine && !mine.dib && !ch.free) {

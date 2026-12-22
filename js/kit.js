@@ -169,7 +169,7 @@ export function rollLoot(rand = Math.random, boost = 0, only = null) {
 
 // v2.11: the stash only holds so many found or bought items. Starter kit is free and never counts.
 // Bram the Packer, found somewhere in Free Roam, adds six more slots each time you meet him (four times).
-export const STASH_BASE = 24, STASH_PACK = 6, STASH_PACKS_MAX = 4;
+export const STASH_BASE = 8, STASH_PACK = 6, STASH_PACKS_MAX = 4;
 export const stashCap = (sv) => Math.max(STASH_BASE, sv.stashFloor | 0) + STASH_PACK * Math.min(STASH_PACKS_MAX, sv.packs | 0);
 export const stashUsed = (sv) => KIT_SLOTS.reduce((n, [sl]) => n + KIT[sl].filter((it) => it.cost !== 0 && it.id !== 'popgun' && kitOwned(sv, sl, it.id)).length, 0);
 export const stashFull = (sv) => stashUsed(sv) >= stashCap(sv);

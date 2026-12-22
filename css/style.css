@@ -1462,3 +1462,4 @@ html, body, #ui { font-synthesis: none; }
 .home .hraid .ncart, .home .hraid .nccv { height: 64px !important; }
 .home .hddesc { min-height: 0; font-size: 11px; }
 .home .hdiff { padding-bottom: 6px; }
+.results .lostnote { margin: 6px auto 10px; max-width: 400px; padding: 8px 12px; border-left: 3px solid var(--red); background: rgba(226,69,60,0.12); color: #f1d9d6; font-size: 14px; text-align: left; }

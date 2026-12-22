@@ -136,7 +136,7 @@ export class Renderer {
     // colour grade + vignette
     if (theme.amb && q === 'high') { g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 0.32; g.fillStyle = theme.amb; g.fillRect(0, 0, VW, VH); g.restore(); }
     g.drawImage(this.vign, 0, 0);
-    if (game.me.invuln > 0.6 && game.me.hp < 3 && !game.me.downed) { g.fillStyle = `rgba(226,40,40,${(game.me.invuln - 0.6) * 0.5})`; g.fillRect(0, 0, VW, VH); }
+    // v2.23: the old full-screen red flash (tied to invulnerability) is gone; a soft edge glow on real hits is drawn with the HUD
 
     // name tags and the hint card sit above the fog so they stay crisp
     g.save(); g.scale(Z, Z); g.translate(-cam.x, -cam.y); this.drawLabels(g, game); this.drawAlerts(g, game); this.drawDmg(g, game); this.drawTalk(g, game); g.restore();
@@ -1879,7 +1879,7 @@ export class Renderer {
     const slit = 118 - br * 6;
     g.fillStyle = 'rgba(2,2,6,0.82)'; g.fillRect(0, 0, VW, VH / 2 - slit); g.fillRect(0, VH / 2 + slit, VW, VH / 2 - slit);
     g.fillStyle = 'rgba(244,234,214,0.08)'; g.fillRect(0, VH / 2 - slit - 1, VW, 1); g.fillRect(0, VH / 2 + slit, VW, 1);
-    if (close) { g.fillStyle = `rgba(160,20,20,${0.1 + br * 0.12})`; g.fillRect(0, 0, VW, VH); }
+    if (close) { const eg = g.createRadialGradient(VW / 2, VH / 2, VH * 0.45, VW / 2, VH / 2, VW * 0.64); eg.addColorStop(0, 'rgba(160,20,20,0)'); eg.addColorStop(1, `rgba(160,20,20,${0.14 + br * 0.08})`); g.fillStyle = eg; g.fillRect(0, 0, VW, VH); }
     const col = close ? '#ff6a5e' : near ? '#ffc83d' : '#7fe3ff';
     const w = 300, x = VW / 2 - w / 2, y = VH / 2 + slit + 14;
     this.card(g, x, y, w, 52, col);
@@ -1992,16 +1992,18 @@ export class Renderer {
         g.restore();
       }
       if (low && !m.downed) {
-        const p = 0.55 + Math.max(0, Math.sin(t * 7.5)) ** 6 * 0.45;
-        const eg = g.createRadialGradient(VW / 2, VH / 2, VH * 0.32, VW / 2, VH / 2, VW * 0.62);
-        eg.addColorStop(0, 'rgba(200,20,30,0)'); eg.addColorStop(1, `rgba(200,20,30,${0.34 * p})`);
+        // v2.23: low health is a calm, slow glow at the very edges, no heartbeat strobe
+        const p = 0.85 + Math.sin(t * 1.6) * 0.15;
+        const eg = g.createRadialGradient(VW / 2, VH / 2, VH * 0.5, VW / 2, VH / 2, VW * 0.66);
+        eg.addColorStop(0, 'rgba(190,24,34,0)'); eg.addColorStop(1, `rgba(190,24,34,${0.16 * p})`);
         g.fillStyle = eg; g.fillRect(0, 0, VW, VH);
       }
       this.drawChain(g, game);
-      if (game.hurtAt != null && game.time - game.hurtAt < 0.55) {
-        const u = (game.time - game.hurtAt) / 0.55;
-        const eg = g.createRadialGradient(VW / 2, VH / 2, VH * 0.25, VW / 2, VH / 2, VW * 0.6);
-        eg.addColorStop(0, 'rgba(255,40,40,0)'); eg.addColorStop(1, `rgba(255,40,40,${(1 - u) * 0.45})`);
+      if (game.hurtAt != null && game.time - game.hurtAt < 0.45) {
+        // v2.23: a real hit: a soft red glow at the edges only, fading fast; the middle stays clear
+        const u = (game.time - game.hurtAt) / 0.45, k = (1 - u) * (1 - u);
+        const eg = g.createRadialGradient(VW / 2, VH / 2, VH * 0.42, VW / 2, VH / 2, VW * 0.62);
+        eg.addColorStop(0, 'rgba(230,36,40,0)'); eg.addColorStop(1, `rgba(230,36,40,${k * 0.36})`);
         g.fillStyle = eg; g.fillRect(0, 0, VW, VH);
       }
     }
@@ -2024,6 +2026,7 @@ export class Renderer {
         g.restore();
       }
     }
+    this.drawCaption(g, game);
     // toasts: small cards that pop in under the top bar
     let ty = game.scene === 'round' ? 142 : 90;
     for (const tt of game.toasts) {
@@ -2434,7 +2437,18 @@ export class Renderer {
       g.restore();
     };
     for (const d of E.drones) if (!d.dead) one('d' + d.id, d.alert, d.rx, d.ry - 30);
-    E.grunts.forEach((gr, i) => { if (!(gr.ko > 0)) one('g' + i, gr.aim, gr.rx + 11, gr.ry - 22); });
+    E.grunts.forEach((gr, i) => { if (!(gr.ko > 0)) one('g' + i, gr.aim && !(gr.lostT > 0), gr.rx + 11, gr.ry - 22); });
+    // v2.23: a soldier who lost you shows a ? instead of saying so
+    for (const gr of E.grunts) if (!(gr.ko > 0) && gr.lostT > 0) {
+      const a = Math.min(1, gr.lostT / 0.4, (2.2 - gr.lostT) / 0.15), x = gr.rx + 11, y = gr.ry - 24 + Math.sin(now * 5) * 1.5;
+      g.save(); g.globalAlpha = Math.max(0, a); g.translate(x, y);
+      g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(0, 2, 10, 0, 7); g.fill();
+      g.fillStyle = '#ffc83d'; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill();
+      g.beginPath(); g.moveTo(-4, 8); g.lineTo(0, 15); g.lineTo(4, 8); g.fill();
+      g.strokeStyle = '#0e0916'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.stroke();
+      g.fillStyle = '#0e0916'; g.font = 'italic 15px Pop'; g.textAlign = 'center'; g.fillText('?', 0.5, 5.5);
+      g.restore();
+    }
     const en = E.enf;
     if (en && game.R && game.R.released) one('e', en.st === 'chase' || en.chase, en.rx + en.w / 2, en.ry - 24);
   }
@@ -2578,6 +2592,24 @@ export class Renderer {
   // v2.14: speech bubbles in the same format as Hoop Havoc's: a rounded bubble with a coloured outline, a drop shadow,
   // a tail pointing at the speaker, a little pop when it appears, and bubbles stack instead of overlapping.
   // Each speaker has their own theme: Sarah, Stan, Chloe, each trader, prisoners, Korp radio chatter, drones and the Enforcer.
+  // v2.23: in a fight, the one line that matters sits low on the screen, clear of the hotbar and hearts
+  drawCaption(g, game) {
+    const q = game.captions && game.captions[0]; if (!q || game.scene !== 'round') return;
+    const COL = { me: '#7fb8ec', stan: '#e8a23a', chloe: '#c77fe0', enforcer: '#ff5a4a', korp: '#e2453c', drone: '#7fe3ff', prisoner: '#5fc46a', trader: '#e6b8ff' };
+    const col = q.col || COL[q.who] || '#f4ead6';
+    const a = Math.max(0, Math.min(1, q.t / 0.15, (q.life - q.t) / 0.3)); if (a <= 0) return;
+    g.save(); g.globalAlpha = a; g.textBaseline = 'middle';
+    g.font = '700 13px PopT'; const nw = q.name ? g.measureText(q.name).width + 10 : 0;
+    g.font = '600 14px PopT'; const tw = Math.min(g.measureText(q.text).width, 440);
+    const w = nw + tw + 28, h = 30, cx = Math.min(VW * 0.4, VW - 340 - w / 2), x = Math.max(12, cx - w / 2), y = VH - 52 - (1 - Math.min(1, q.t / 0.15)) * -6;
+    g.fillStyle = 'rgba(8,6,12,0.78)'; A.roundRect(g, x, y, w, h, 6); g.fill();
+    g.fillStyle = col; g.fillRect(x, y + 4, 3, h - 8);
+    let tx = x + 14;
+    if (q.name) { g.font = '700 13px PopT'; g.fillStyle = col; g.fillText(q.name, tx, y + h / 2 + 0.5); tx += nw; }
+    g.font = '600 14px PopT'; g.fillStyle = '#f4ead6'; g.fillText(q.text, tx, y + h / 2 + 0.5, 440);
+    g.restore(); g.textBaseline = 'alphabetic';
+  }
+
   drawTalk(g, game) {
     const T = game.talks; if (!T || !T.length) return;
     const THEME = {

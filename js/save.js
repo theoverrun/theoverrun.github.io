@@ -56,6 +56,36 @@ export function storyLook(sv) {
   const c = COSMETICS.characters.find((x) => x.id === lk.char) || COSMETICS.characters[0];
   return { ...lk, char: c.id, shirt: c.color, hat: 'none', extra: 'none', skin: undefined };
 }
+// v2.23: on Raider and Overrun a raid you don't extract from pays nothing. Loot and scrap picked up in a raid
+// stay "pending" until you extract; if the raid ends any other way (even closing the tab) they are taken back.
+// Gear you brought into the raid is always kept.
+export function forfeitRaid(sv, sc, loot, before) {
+  const n = Math.max(0, sc | 0), keys = loot || [];
+  sv.scraps = Math.max(0, (sv.scraps | 0) - n);
+  const b = before || {};
+  const cnt = (arr, k) => (arr || []).filter((x) => x === k).length;
+  for (const f of ['found', 'owned', 'unseen']) {
+    if (!Array.isArray(sv[f])) continue;
+    for (const k of keys) {
+      // only take back copies this raid added; anything you had before the raid stays yours
+      if (cnt(sv[f], k) > cnt(b[f], k)) { const i = sv[f].lastIndexOf(k); if (i >= 0) sv[f].splice(i, 1); }
+    }
+  }
+  if (b.look && sv.look) for (const sl of ['tool', 'gun', 'gadget', 'armor']) {
+    const k = sl + ':' + sv.look[sl];
+    if (keys.includes(k) && !(sv.found || []).includes(k) && !(sv.owned || []).includes(k)) sv.look[sl] = b.look[sl];
+  }
+  return { sc: n, n: keys.length };
+}
+export function settlePend(sv) {
+  const p = sv && sv.pend;
+  if (!p) return null;
+  delete sv.pend;
+  if ((p.d ?? 1) < 1) return null;
+  const lost = forfeitRaid(sv, p.sc, p.loot, p.b);
+  if (lost.sc || lost.n) sv.lostRaid = lost;
+  return lost;
+}
 export function load() {
   if (mem) return mem;
   mem = defaults();
@@ -70,6 +100,7 @@ export function load() {
         mem.chapters = Math.max(1, Math.min(4, mem.chapters | 0));
         mem.scraps = Math.max(0, mem.scraps | 0);
         mem.name = cleanName(mem.name || '');
+        settlePend(mem); // v2.23: a raid that was closed mid-way never extracted
         if (!Array.isArray(mem.found)) mem.found = [];
         if (!Array.isArray(mem.dealers)) mem.dealers = [];
         if (!Array.isArray(mem.trinkets)) mem.trinkets = [];

@@ -5,7 +5,7 @@ import { makeBody, stepBody, groundCheck, overlapsSolid } from './physics.js';
 import { CHAPTERS, ITEMS, ABILITIES, abilitiesFor, FREE_ROAM, PAGE_SPOT } from './chapters.js';
 import { mulberry32, clamp, dist, aabb, cleanName } from './util.js';
 import { sfx, setChase, setMusic } from './audio.js';
-import { save, charDef, storyLook } from './save.js';
+import { save, charDef, storyLook, forfeitRaid, settlePend } from './save.js';
 import { kitOf, kitItem, KIT, rollLoot, rarityOf, SALVAGE, gadgetBase, stashFull, stashCap, stashUsed, STASH_PACK, STASH_PACKS_MAX, bagSize } from './kit.js';
 import { DEALERS, dealerForChapter, dealerById, PRISONERS, PRISON_LINES } from './dealers.js';
 import { CHAT, CHAT_MAX } from './chatter.js';
@@ -254,6 +254,9 @@ export class Game {
 
   // ---------------------------------------------------------------- scenes
   enterHQ() {
+    // v2.23: a raid you left without extracting (quit, lost the room, closed the tab) settles here
+    settlePend(this.sv);
+    if (this.sv.lostRaid) { const L = this.sv.lostRaid; delete this.sv.lostRaid; save(); setTimeout(() => this.toast(`You left without extracting, so the Korp kept ${L.sc} scrap${L.n ? ` and ${L.n} item${L.n > 1 ? 's' : ''}` : ''}.`), 600); }
     this.scene = 'hq'; this.hint = null; this.endConvo && this.endConvo();
     this.world = this.hqWorld;
     this.R = null;
@@ -415,7 +418,7 @@ export class Game {
       const far = ok.slice(0, Math.max(1, Math.ceil(ok.length / 3)));
       const o = far[Math.floor(prng() * far.length) % Math.max(1, far.length)];
       // v2.15: Bram is rare: about one raid in four, a little more often in Free Roam
-      const shows = (typeof window !== 'undefined' && window.__overrunForcePacker) || prng() < (ch.free ? 0.35 : 0.22);
+      const shows = (typeof window !== 'undefined' && window.__overrunForcePacker) || prng() < (ch.free ? 0.35 : 0.22) + ((this.sv.packs | 0) === 0 ? 0.13 : 0);
       if (o && shows) { const x = (o.gx + 0.5) * TILE, y = o.gy * TILE; R.packer = { x, y, met: false, f: prng() < 0.5 ? -1 : 1 }; }
     }
     // v2.12: Stan is hiding somewhere in Chapter 2 and Chloe somewhere in Chapter 3. Find them to play as them,
@@ -539,6 +542,9 @@ export class Game {
     if (R.free && !isDib) { const extra = this.levelPerks().hp; m.hp += extra; m.maxHp += extra; }
     // v2.19: difficulty changes your hearts
     if (!isDib) { const dh = diffOf(cfg).hearts; m.maxHp = Math.max(2, m.maxHp + dh); m.hp = Math.max(2, Math.min(m.maxHp, m.hp + dh)); }
+    // v2.23: what you pick up stays pending until you extract (Raider and Overrun take it back if you don't)
+    settlePend(this.sv);
+    if (!isDib) { const sv = this.sv; sv.pend = { d: diffOf(cfg).id, sc: 0, loot: [], b: { found: (sv.found || []).slice(), owned: (sv.owned || []).slice(), unseen: (sv.unseen || []).slice(), look: { ...sv.look } } }; }
     m.abil = abilitiesFor(cfg.chapter, this.sv.abilities);
     if (isDib) m.abil = { dash: false, walljump: false, grapple: false, double: false };
     for (const p of this.players.values()) { p.es = 0; p.dn = 0; p.out = late ? 0 : 0; p.dib = cfg.diboy === p.pid ? 1 : 0; p.seen = false; p.car = null; }
@@ -546,7 +552,9 @@ export class Game {
     // enemies (host simulates, clients draw snapshots)
     this.enemies = this.makeEnemies(ch, cfg);
     if (this.net.isHost) {
-      w.buildNav((x, y) => R.gates.some((g) => x >= g.gx && x < g.gx + g.w && y >= g.gy && y < g.gy + g.h));
+      // v2.23: a locked door is a wall to everyone, the Enforcer and escapees included, until it opens
+      R.navExtra = (x, y) => R.gates.some((g) => x >= g.gx && x < g.gx + g.w && y >= g.gy && y < g.gy + g.h) || Object.values(R.doors).some((d) => !d.open && x >= d.gx && x < d.gx + d.w && y >= d.gy && y < d.gy + d.h);
+      w.buildNav(R.navExtra);
     }
     this.fx = []; this.particles = []; this.rattles = []; this.noiseRings = [];
     if (syncState) this.applySync(syncState);
@@ -744,7 +752,8 @@ export class Game {
       case 'rattle': (this.rattles = this.rattles || []).push({ x: e.x, y: e.y, t: e.t || 7 }); break;
       case 'calling': { const d = this.enemies && this.enemies.drones[e.id]; if (d) { d.call = 0.001; d.callAt = this.time; } sfx('radio', this.hearing(e.x, e.y)); break; }
       case 'callcut': { const d = this.enemies && this.enemies.drones[e.id]; if (d) { d.call = 0; d.cutAt = this.time; } if (!m.isDiboy && this.hearing(e.x, e.y) > 0.3) sfx('gradeOk'); break; }
-      case 'reinf': if (e.n) { sfx('alarm', this.hearing(e.x, e.y)); this.voice(['More of them just dropped in!', 'Reinforcements! Keep your head down.']); this.burst(e.x + 11, e.y + 44, '#9aa0b8', 10); } else if (this.enemies && this.enemies.enf) this.voice(['That drone gave us away!', 'The drone told them where we are!']); break;
+      case 'bdrone': { const E2 = this.enemies; if (!E2 || E2.drones.length !== e.id) break; E2.drones.push({ id: e.id, kind: 'wasp', extra: 1, hx: e.hx, hy: e.hy, x: e.x, y: e.y, rx: e.x, ry: e.y, by: e.hy, hp: e.hp, mhp: e.hp, dead: 0, alert: 0, fireT: 1.5, ph: e.id * 1.7, f: Math.sign(e.hx - e.x) || 1, target: null, bombT: 3 }); sfx('whirr', Math.max(0.25, this.hearing(e.x, e.y))); break; }
+      case 'reinf': if (e.n) { sfx('alarm', this.hearing(e.x, e.y)); } else if (this.enemies && this.enemies.enf) this.voice(['That drone gave us away!', 'The drone told them where we are!']); break;
       case 'smoke': (this.smokes = this.smokes || []).push({ x: e.x, y: e.y, t: 0, life: 4.6 * Math.min(2.4, e.pw || 1), sz: Math.sqrt(e.pw || 1), seed: Math.random() * 9 }); sfx('smoke', this.hearing(e.x, e.y)); break;
       case 'flash': this.addFx('SNAP!', e.x, e.y - 30, '#fff3c4', 0.8); sfx('flash', this.hearing(e.x, e.y)); if (dist(e.x, e.y, m.body.x + 10, m.body.y + 22) < 360) this.flashT = 0.35; this.burst(e.x, e.y, '#fff8e0', 14); break;
       case 'grade': if (e.pid === m.pid) this.gradeFromHost(e); break;
@@ -846,6 +855,7 @@ export class Game {
     if (!d || d.open) return;
     d.open = true;
     this.world.setDyn(d.gx, d.gy, d.w, d.h, false);
+    if (this.net.isHost && R.navExtra) { this.world.buildNav(R.navExtra); const en = this.enemies && this.enemies.enf; if (en) { en.seg = null; en.path = null; en.leap = null; en.bad = null; } }
     sfx('door', this.hearing(d.gx * TILE, d.gy * TILE));
     this.addFx(d.trigger === 'plate' ? 'CREAK' : 'CLICK', (d.gx + d.w / 2) * TILE, d.gy * TILE - 10, '#2b2b2b');
   }
@@ -1214,6 +1224,7 @@ export class Game {
     if ((this.paused || this.cutscene || (this.env.ui.invOpen && this.env.ui.invOpen())) && this.isSolo() && this.scene === 'round') { this.updateFx(dt); return; }
     const R = this.R;
     if (R) {
+      const pd = this.sv.pend; if (pd && !R.ended) { pd.sc = this.me.scrapsRound | 0; pd.loot = (R.newLoot || []).slice(); }
       if (R.introT > 0) { R.introT -= dt; if (R.introT <= 0) R.started = true; }
       R.t += dt;
       if (!R.ended) {
@@ -1238,6 +1249,7 @@ export class Game {
       else this.net.send({ t: 'st', s: this.myState() });
     }
     this.updateFx(dt);
+    this.updateFight(dt);
     // v2.15: parts you have seen are remembered, so the map and the bearing strip can show them
     if (R && this.scene === 'round' && !this.me.isDiboy) {
       const b = this.me.body, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
@@ -1248,6 +1260,7 @@ export class Game {
       for (const c of R.closets || []) if (Math.abs(c.x - cx) < 330 && Math.abs(c.y - cy) < 190) R.seenHide[c.id] = 1;
     }
     if (R && R.dealer && R.dealer.freed) this.updateDealer(dt);
+    if (R && this.scene === 'round') this.recordTrails();
     if (R && R.camps && R.camps.length) { this.updatePrisoners(dt); if (this.net.isHost && this.enemies) this.updateRecapture(dt); }
     if (R && R.dealer && this.net.isHost && this.enemies) this.updateDealerRecapture(dt);
     if (R && R.heli && this.net.isHost) this.updateHeli(dt);
@@ -1413,7 +1426,7 @@ export class Game {
       m.charged = charged && dir === 'side';
       m.swingDir = dir; m.swingFin = fin;
       const tool = kitOf(m.look).tool;
-      m.swingT = 0.22; m.swingCd = (fin ? 0.5 : 0.28) * tool.cd * rarCd(tool); sfx((tool.base === 'bat' || tool.base === 'sledge') ? 'swingHeavy' : 'swing');
+      m.lastAtk = this.time; m.swingT = 0.22; m.swingCd = (fin ? 0.5 : 0.28) * tool.cd * rarCd(tool); sfx((tool.base === 'bat' || tool.base === 'sledge') ? 'swingHeavy' : 'swing');
       if (dir === 'side' && b.onGround) b.vx += b.facing * (fin ? 160 : 80);
       this.req({ k: 'hit', f: b.facing, dir, fin: fin ? 1 : 0, ch: m.charged ? 1 : 0 });
       if (m.charged) { this.addShake(5); this.burst(b.x + b.w / 2 + b.facing * 26, b.y + 18, '#ffd36b', 10); }
@@ -1427,7 +1440,7 @@ export class Game {
       else if (m.shootCd <= 0) {
         m.shootCd = gun.cd * rarCd(gun); m.shootCdMax = m.shootCd; if (this.scene !== 'hq') m.corks--;
         const up = h.up && !h.left && !h.right;
-        m.shootT = 0.24; m.shootUp = up;
+        m.lastAtk = this.time; m.shootT = 0.24; m.shootUp = up;
         const sp = gun.spd || 640;
         let vx = up ? 0 : b.facing * sp, vy = up ? -sp : -30;
         // v2.19: the shot snaps to the nearest enemy in front of you that you can see, up to 10 tiles away
@@ -1775,19 +1788,12 @@ export class Game {
         if (p.hideAt != null) {
           const H = R.closets[p.hideAt];
           if (!danger && p.hid && !(p.camo >= 1)) { p.hid = 0; p.hideAt = null; }
-          else if (H && !p.hid) { const dx = H.x - p.x; if (Math.abs(dx) > 8) { p.x += Math.sign(dx) * Math.min(Math.abs(dx), 250 * dt); p.f = Math.sign(dx); p.walk += dt; } else { p.hid = 1; p.walk = 0; } continue; }
+          else if (H && !p.hid) { if (this.walkTo(p, H.x, H.y, dt, 1.1, 'hide' + H.id)) { p.hid = 1; p.walk = 0; } else if (p.wk && p.wk.fail) { p.hideAt = null; p.wk = null; } continue; }
           else if (p.hid) continue;
         }
-        const dx = p.wait.x - p.x, far = Math.abs(dx) > 40 * TILE || Math.abs(p.wait.y - p.y) > 3 * TILE;
-        const meB = this.me.body, seen = Math.abs(meB.x - p.x) < 16 * TILE && Math.abs(meB.y - p.y) < 9 * TILE;
-        if (Math.abs(dx) <= 6 && Math.abs(p.wait.y - p.y) < 8) { p.walk = 0; p.going = 0; p.x = p.wait.x; p.y = p.wait.y; continue; }
-        // a long way round, or up and down levels: they get there by a way you can't see
-        p.goT = (p.goT || 0) + dt;
-        if ((far || p.goT > 20) && !seen) { p.x = p.wait.x; p.y = p.wait.y; p.walk = 0; continue; }
-        // right under or over the spot: they climb up or drop down to it
-        if (Math.abs(dx) <= 6) { p.y += (p.wait.y - p.y) * Math.min(1, dt * 4); p.walk += dt; p.vyv = 0; continue; }
-        p.x += Math.sign(dx) * Math.min(Math.abs(dx), 200 * dt); p.f = Math.sign(dx) || p.f; p.walk += dt;
-        const gy = w.groundBelow(p.x, p.y - 30), y0 = p.y; if (gy != null && Math.abs(gy - p.y) < 80) p.y += (gy - p.y) * Math.min(1, dt * 9); p.vyv = (p.y - y0) / Math.max(dt, 1e-3);
+        // v2.23: they really walk there: back along the way you came (jumping where you jumped, through the doors you
+        // used), and over the city's own floors where your path doesn't reach. Nobody slides through walls.
+        if (this.walkRoute(p, dt, 1, () => this.escRoute(p), 'exit')) { p.walk = 0; p.going = 0; }
         continue;
       }
       // v2.16: when you hide, they hide too: in with you if there's room, otherwise the nearest spot of their own
@@ -1799,7 +1805,7 @@ export class Game {
           else { const sp = R.closets.filter((o) => o.id !== pl.hd && Math.abs(o.x - p.x) < 14 * TILE && Math.abs(o.y - p.y) < 3 * TILE).sort((a, b2) => Math.abs(a.x - p.x) - Math.abs(b2.x - p.x))[0]; p.hideAt = sp ? sp.id : -1; }
         }
         const H = R.closets[p.hideAt];
-        if (H && !p.hid) { const dx = H.x - p.x; if (Math.abs(dx) > 8) { p.x += Math.sign(dx) * Math.min(Math.abs(dx), 260 * dt); p.f = Math.sign(dx); p.walk += dt; } else { p.hid = 1; p.walk = 0; } }
+        if (H && !p.hid) { if (this.walkTo(p, H.x, H.y, dt, 1.15, 'hide' + H.id)) { p.hid = 1; p.walk = 0; } else if (p.wk && p.wk.fail) { p.hideAt = -1; p.wk = null; } }
         else if (!H) p.walk = 0;
         continue;
       } else if (p.hideAt != null) { p.hideAt = null; p.hid = 0; }
@@ -1813,11 +1819,11 @@ export class Game {
         if (tgt) { tx = tgt.x + 11 - Math.sign(tgt.x + 11 - p.x) * 18; sp = 270; }
       }
       const dx = tx - p.x, ty = pl.y + pl.h, dy = ty - p.y;
-      if (!tgt && (Math.abs(dx) > 9 * TILE || Math.abs(dy) > 6 * TILE)) { p.x = tx; p.y = ty; p.walk = 0; }
-      else {
-        if (Math.abs(dx) > 6) { p.x += Math.sign(dx) * Math.min(Math.abs(dx), sp * dt); p.f = Math.sign(dx); p.walk += dt; } else p.walk = 0;
-        const gy = w.groundBelow(p.x, p.y - 30), y0 = p.y; p.y += ((gy != null && Math.abs(gy - p.y) < 60 ? gy : ty) - p.y) * Math.min(1, dt * 9);
-        p.vyv = (p.y - y0) / Math.max(dt, 1e-3);
+      {
+        // v2.23: they follow in your footsteps, walking and jumping where you did
+        if (tgt) this.walkTo(p, tx, ty, dt, sp / 200, 'fight');
+        else if (Math.abs(dx) > 10 || Math.abs(dy) > TILE) this.walkRoute(p, dt, sp / 200, () => this.followRoute(p, pl.pid ?? p.by, tx, ty), 'follow');
+        else { p.walk = 0; this.walkRest(p, dt); }
         // v2.16: a hurt follower gets a heart back after a quiet spell
         if (!p.dead && (p.hp ?? 3) < 3 && this.time - (p.hitAt ?? 0) > 12) { p.hp = (p.hp ?? 3) + 1; p.hitAt = this.time; }
       }
@@ -1845,9 +1851,109 @@ export class Game {
       }
     }
   }
+  // ---------------------------------------------------------------- v2.23 walking with real collision
+  // Everyone on foot who is not a soldier or the Enforcer (escapees) moves with a physics body like yours.
+  // Your footsteps are recorded, so they can walk the way you went; doors you used are walked through.
+  recordTrails() {
+    const R = this.R; if (!R) return;
+    const Tr = R.trail = R.trail || {};
+    for (const v of this.allPlayerViews()) {
+      if (v.dib || v.es || v.out) continue;
+      const L = Tr[v.pid] = Tr[v.pid] || [], x = v.x + v.w / 2, y = v.y + v.h, last = L[L.length - 1];
+      if (!last || Math.abs(x - last.x) > 20 || Math.abs(y - last.y) > 24) { L.push({ x, y }); if (L.length > 2000) L.splice(0, 200); }
+    }
+  }
+  nearPortal(x, y) { return this.world.portals.some((q) => Math.abs((q.tx + 0.5) * TILE - x) < 2.5 * TILE && Math.abs(q.ty * TILE - y) < 2.5 * TILE); }
+  navPoints(fx, fy, tx, ty) {
+    const w = this.world; if (!w.nav) return null;
+    const a = w.segUnder(fx, fy - 20), b = w.segUnder(tx, ty - 20); if (!a || !b) return null;
+    const path = a === b ? [] : w.findPath(a, b, 3000); if (!path) return null;
+    const pts = [];
+    for (const e of path) { pts.push({ x: (e.ax + 0.5) * TILE, y: w.nav.segs[e.from].r * TILE }); pts.push({ x: (e.bx + 0.5) * TILE, y: w.nav.segs[e.to].r * TILE, door: e.portal ? 1 : 0 }); }
+    pts.push({ x: tx, y: ty });
+    return pts;
+  }
+  escRoute(p) {
+    const R = this.R, T = (R.trail && R.trail[p.by]) || [], goal = p.wait;
+    let iNear = -1, dn = Infinity;
+    for (let i = 0; i < T.length; i++) { const d = Math.abs(T[i].x - p.x) + Math.abs(T[i].y - p.y) * 1.5; if (d < dn) { dn = d; iNear = i; } }
+    let route = [];
+    if (iNear >= 0 && dn < 4 * TILE) {
+      let iEx = iNear, de = Infinity;
+      for (let i = 0; i <= iNear; i++) { const d = Math.hypot(T[i].x - goal.x, T[i].y - goal.y); if (d < de) { de = d; iEx = i; } }
+      route = T.slice(iEx, iNear + 1).reverse().map((q) => ({ ...q }));
+      const end = route[route.length - 1] || { x: p.x, y: p.y };
+      if (de > 3 * TILE) { const nav = this.navPoints(end.x, end.y, goal.x, goal.y); if (nav) route.push(...nav); else route.push({ x: goal.x, y: goal.y }); }
+      else route.push({ x: goal.x, y: goal.y });
+    } else route = this.navPoints(p.x, p.y, goal.x, goal.y) || [{ x: goal.x, y: goal.y }];
+    return route;
+  }
+  followRoute(p, pid, tx, ty) {
+    const R = this.R, T = (R.trail && R.trail[pid]) || [];
+    let iNear = -1, dn = Infinity;
+    for (let i = Math.max(0, T.length - 600); i < T.length; i++) { const d = Math.abs(T[i].x - p.x) + Math.abs(T[i].y - p.y) * 1.5; if (d < dn) { dn = d; iNear = i; } }
+    if (iNear >= 0 && dn < 4 * TILE) return [...T.slice(iNear + 1).map((q) => ({ ...q })), { x: tx, y: ty, soft: 1 }];
+    return this.navPoints(p.x, p.y, tx, ty) || [{ x: tx, y: ty, soft: 1 }];
+  }
+  walkBody(p) {
+    const W = p.wk = p.wk || {};
+    const b = W.body;
+    if (!b || Math.abs(b.x + b.w / 2 - p.x) > 3 || Math.abs(b.y + b.h - p.y) > 3) { W.body = makeBody(p.x - 9, p.y - 42, 18, 42); W.body.facing = p.f || 1; }
+    return W.body;
+  }
+  unseenBy(x, y) { return this.allPlayerViews().every((v) => Math.abs(x - (v.x + v.w / 2)) > 12.5 * TILE || Math.abs(y - (v.y + v.h / 2)) > 8 * TILE); }
+  walkRest(p, dt) { const b = this.walkBody(p), w = this.world; stepBody(b, {}, w, dt, {}, []); p.x = b.x + b.w / 2; p.y = b.y + b.h; p.vyv = b.vy; }
+  walkTo(p, tx, ty, dt, sp = 1, key = 'to') { return this.walkRoute(p, dt, sp, () => [{ x: tx, y: ty }], key); }
+  // walk along a list of points; true once at the end. Re-plans when the key changes or every few seconds.
+  walkRoute(p, dt, sp, plan, key) {
+    const w = this.world, b = this.walkBody(p), W = p.wk;
+    W.age = (W.age || 0) + dt;
+    if (W.key !== key || !W.route || (key === 'follow' && W.age > 1)) { W.key = key; W.route = plan() || []; W.i = 0; W.age = 0; W.best = Infinity; W.stuck = 0; W.fail = 0; }
+    const R2 = W.route;
+    while (W.i < R2.length - 1 && Math.abs(R2[W.i].x - (b.x + b.w / 2)) < 10 && Math.abs(R2[W.i].y - (b.y + b.h)) < 20) W.i++;
+    const tg = R2[W.i];
+    const fx = b.x + b.w / 2, fy = b.y + b.h;
+    if (!tg) { this.walkRest(p, dt); p.walk = 0; return true; }
+    const nx = R2[W.i + 1];
+    // a door you walked through: they go through it too
+    const door = nx && Math.hypot(nx.x - tg.x, nx.y - tg.y) > 4 * TILE ? this.world.portals.find((q) => Math.abs((q.tx + 0.5) * TILE - tg.x) < 2.5 * TILE && Math.abs(q.ty * TILE - tg.y) < 2.5 * TILE && Math.abs((q.to.tx + 0.5) * TILE - nx.x) < 2.5 * TILE && Math.abs(q.to.ty * TILE - nx.y) < 2.5 * TILE) : null;
+    if (door && Math.abs((door.tx + 0.5) * TILE - fx) > 18) { R2[W.i] = { x: (door.tx + 0.5) * TILE, y: door.ty * TILE }; }
+    if (door && Math.abs((door.tx + 0.5) * TILE - fx) <= 18 && Math.abs(door.ty * TILE - fy) < 40) {
+      { const ox = (door.to.tx + 0.5) * TILE, oy = door.to.ty * TILE; if (typeof window !== 'undefined' && window.__dbgWalk) console.log('TRANSIT', Math.round(fx), Math.round(fy), '->', ox, oy, door.id); b.x = ox - b.w / 2; b.y = oy - b.h - 1; b.vx = b.vy = 0; W.i += 2; p.x = ox; p.y = oy; sfx('door', this.hearing(ox, oy) * 0.6); return false; }
+    }
+    W.px = fx; W.py = fy;
+    const dx = tg.x - fx, dy = tg.y - fy, last = W.i >= R2.length - 1;
+    const arrive = last && Math.abs(dx) < (tg.soft ? 10 : 7) && Math.abs(dy) < 26 && b.onGround;
+    if (arrive) { b.vx *= 0.5; stepBody(b, {}, w, dt, {}, []); p.x = b.x + b.w / 2; p.y = b.y + b.h; p.walk = 0; p.vyv = b.vy; return true; }
+    if (!last && Math.abs(dx) < 14 && dy > -26 && dy < 36) { W.i++; return this.walkRoute(p, 0, sp, plan, key); }
+    const inp = { left: dx < -5, right: dx > 5, jumpPressed: false, jump: false };
+    const dir = Math.sign(dx) || b.facing || 1, ahead = Math.floor((fx + dir * 14) / TILE);
+    let wall = false; for (let r = Math.floor((b.y + 4) / TILE); r <= Math.floor((b.y + b.h - 4) / TILE); r++) if (w.solidAt(ahead, r)) wall = true;
+    if (b.onGround && ((dy < -0.6 * TILE && Math.abs(dx) < 4 * TILE) || (wall && (inp.left || inp.right)))) { inp.jumpPressed = true; inp.jump = true; }
+    if (!b.onGround && b.vy < 0 && dy < -TILE) inp.jump = true;
+    if (!b.onGround && b.vy > -60 && dy < -0.5 * TILE && !W.dj) { inp.jumpPressed = true; inp.jump = true; W.dj = 1; }
+    if (b.onGround) W.dj = 0;
+    stepBody(b, inp, w, dt, { dash: false, walljump: true, grapple: false, double: true }, [], sp);
+    p.x = b.x + b.w / 2; p.y = b.y + b.h; p.vyv = b.vy;
+    if (Math.abs(b.vx) > 20) { p.f = Math.sign(b.vx); p.walk += dt; } else p.walk = 0;
+    // stuck: try the next point, and only once nobody is looking, step onto the point they are walking to
+    const d = Math.abs(tg.x - p.x) + Math.abs(tg.y - p.y);
+    if (W.pi !== W.i) { W.pi = W.i; W.ptT = 0; } W.ptT = (W.ptT || 0) + dt;
+    if (d < W.best - 6) { W.best = d; W.stuck = 0; } else W.stuck += dt;
+    const hid = (x, y) => this.unseenBy(x, y) && this.unseenBy(W.px ?? x, W.py ?? y);
+    const nobody = W.stuck > 1.2 || W.ptT > 4 ? hid(p.x, p.y) && this.unseenBy(tg.x, tg.y) : false;
+    if (W.stuck > 2.5 || W.fail || W.ptT > 7 || nobody) {
+      if (hid(p.x, p.y) && this.unseenBy(tg.x, tg.y)) { if (typeof window !== 'undefined' && window.__dbgWalk) console.log('SNAP', Math.round(p.x), Math.round(p.y), '->', Math.round(tg.x), Math.round(tg.y)); b.x = tg.x - b.w / 2; b.y = tg.y - b.h - 1; b.vx = b.vy = 0; p.x = tg.x; p.y = tg.y; W.i++; W.stuck = 0; W.best = Infinity; W.fail = 0; }
+      else if (W.stuck > 6) { W.fail = 1; } // they wait there, in plain sight, until nobody is looking
+    }
+    if (p.y > w.H * TILE) { W.fail = 1; }
+    return false;
+  }
   // v2.14: conversations. The person says something in a bubble, you pick what Sarah says back
   // (click, tap or 1 to 3), they answer, and some answers do something (open a shop, make a deal).
   startConvo(c) {
+    // v2.23: reply choices never open in the middle of a fight
+    if (this.fightT > 0 && this.scene === 'round' && c.who !== 'stan') { this.caption('Not now, it is not safe to talk!', 'me'); return; }
     this.endConvo(true);
     const C = this.convo = { ...c, t: 0, q: [] };
     const at = c.at();
@@ -2359,22 +2465,36 @@ export class Game {
   }
 
   // jump from where he stands to the nearest other walkway he can stand on
+  nearestReachable(from, goal, bad) {
+    const w = this.world, segs = w.nav.segs, seen = new Set([from.id]), q = [from.id];
+    let best = from, bd = Math.hypot(clamp(goal.x, from.x0 * TILE, (from.x1 + 1) * TILE) - goal.x, from.r * TILE - goal.y);
+    for (let n = 0; q.length && n < 3000; n++) {
+      const sg = segs[q.shift()];
+      for (const e of sg.edges) {
+        if (seen.has(e.to) || (bad && bad.has(sg.id + '>' + e.to))) continue;
+        seen.add(e.to); q.push(e.to);
+        const t = segs[e.to], d = Math.hypot(clamp(goal.x, t.x0 * TILE, (t.x1 + 1) * TILE) - goal.x, t.r * TILE - goal.y);
+        if (d < bd) { bd = d; best = t; }
+      }
+    }
+    return best;
+  }
   unstickEnforcer() {
+    // v2.23: no more hopping through walls. He picks the nearest floor he can really walk or jump to, and goes there.
     const en = this.enemies.enf, w = this.world;
     const cur = en.seg || w.segUnder(en.x + en.w / 2, en.y + en.h - 4);
-    const x0 = en.x + en.w / 2, y0 = en.y + en.h;
+    if (!cur) return;
+    const segs = w.nav.segs, seen = new Set([cur.id]), q = [cur.id], x0 = en.x + en.w / 2, y0 = en.y + en.h;
     let best = null, bd = Infinity;
-    for (const sg of w.nav.segs) {
-      if (sg === cur || sg.x1 - sg.x0 < 3) continue;
-      const sx = clamp(x0, (sg.x0 + 0.5) * TILE, (sg.x1 + 0.5) * TILE), sy = sg.r * TILE;
-      const d = Math.hypot(sx - x0, (sy - y0) * (sy < y0 ? 1.6 : 1));
-      if (d < bd && (!cur || !cur.edges || cur.edges.length < 2 || sy >= y0)) { bd = d; best = { sg, sx, sy }; }
+    for (let n = 0; q.length && n < 400; n++) {
+      const sg = segs[q.shift()];
+      for (const e of sg.edges) if (!seen.has(e.to)) { seen.add(e.to); q.push(e.to); const t = segs[e.to]; if (t.x1 - t.x0 < 2) continue; const d = Math.hypot(((t.x0 + t.x1) / 2 + 0.5) * TILE - x0, t.r * TILE - y0); if (d > 3 * TILE && d < bd) { bd = d; best = t; } }
     }
     if (!best) return;
-    en.path = null; en.replan = 0;
-    en.leap = { t: 0, dur: 0.35 + bd / TILE * 0.04, x0, x1: best.sx, y0, y1: best.sy, hgt: Math.max(0, (y0 - best.sy) / TILE + 1.2) * TILE, to: best.sg.id };
-    en.f = best.sx >= x0 ? 1 : -1;
+    en.path = null; en.replan = 0; en.st = en.st === 'chase' ? 'chase' : 'patrol';
+    en.patrol = { x: ((best.x0 + best.x1) / 2 + 0.5) * TILE, y: best.r * TILE }; en.patrolT = 10;
   }
+
 
   pickPatrol(survivors, reachable = false) {
     const w = this.world, R = this.R;
@@ -2411,14 +2531,25 @@ export class Game {
       if (k >= 1) { en.leap = null; en.seg = w.nav.segs[L.to]; en.y = en.seg.r * TILE - en.h; }
       return;
     }
-    if (!en.seg) en.seg = w.segUnder(en.x + en.w / 2, en.y + en.h - 4);
-    if (!en.seg) { en.y += 300 * dt; return; }
+    if (!en.seg) {
+      // v2.23: off the floor he falls like anyone else and lands where he lands, never snapped onto a floor
+      const cx = en.x + en.w / 2, col = Math.floor(cx / TILE), sg = w.segUnder(cx, en.y + en.h - 4, 40);
+      const onIt = sg && col >= sg.x0 && col <= sg.x1;
+      en.fallV = Math.min(950, (en.fallV || 0) + 1900 * dt);
+      const ny = en.y + en.fallV * dt;
+      if (onIt && ny + en.h >= sg.r * TILE) { en.y = sg.r * TILE - en.h; en.seg = sg; en.fallV = 0; }
+      else if (!w.solidAt(col, Math.floor((ny + en.h) / TILE)) && ny < w.H * TILE) en.y = ny;
+      else { en.fallV = 0; const s2 = w.segUnder(cx, en.y + en.h - 4, 2); if (s2) en.seg = s2; }
+      en.a = 'fall'; if (!en.seg) return;
+    }
     en.y = en.seg.r * TILE - en.h;
     if (!goal) { en.a = 'idle'; return; }
     en.replan -= dt;
     const gseg = w.segUnder(goal.x, goal.y - 20) || null;
     if (gseg && (en.replan <= 0 || !en.path || en.goalSeg !== gseg.id)) {
-      en.path = gseg.id === en.seg.id ? [] : w.findPath(en.seg, gseg);
+      en.path = gseg.id === en.seg.id ? [] : w.findPath(en.seg, gseg, 2500, en.bad);
+      // v2.23: somewhere he can't get to: he goes to the closest floor he can reach and searches from there
+      if (!en.path) { const near = this.nearestReachable(en.seg, goal, en.bad); en.path = near && near !== en.seg ? w.findPath(en.seg, near, 2500, en.bad) : null; }
       en.goalSeg = gseg.id; en.replan = 0.45;
     }
     let tx;
@@ -2439,7 +2570,11 @@ export class Game {
           const x0 = en.x + en.w / 2, x1 = (e.bx + 0.5) * TILE, y0 = feetY(), y1 = to.r * TILE;
           const up = Math.max(0, (y0 - y1) / TILE);
           const dd = Math.hypot(x1 - x0, y1 - y0) / TILE;
-          en.leap = { t: 0, dur: 0.28 + dd * 0.055, x0, x1, y0, y1, hgt: (up + 1.4) * TILE, to: e.to };
+          // v2.23: only a jump whose whole arc keeps his big body clear of walls and ceilings
+          const arcClear = (hgt) => { for (let i = 1; i < 32; i++) { const k = i / 32, cx = x0 + (x1 - x0) * k, fy = y0 + (y1 - y0) * k - hgt * 4 * k * (1 - k); const bx0 = Math.floor((cx - en.w / 2 + 3) / TILE), bx1 = Math.floor((cx + en.w / 2 - 3) / TILE), by0 = Math.floor((fy - en.h + 3) / TILE), by1 = Math.floor((fy - 3) / TILE); for (let ty = by0; ty <= by1; ty++) for (let tx = bx0; tx <= bx1; tx++) if (w.solidAt(tx, ty)) return false; } return true; }; // one-way ledges can be jumped up through
+          const hgt = [up + 1.4, up + 0.7, up + 2.2, up + 0.25, up + 3].map((h) => h * TILE).find(arcClear);
+          if (hgt == null) { (en.bad = en.bad || new Set()).add(e.from + '>' + e.to); if (typeof window !== 'undefined' && window.__dbgEnf) console.log('BADEDGE', JSON.stringify(e), JSON.stringify(w.nav.segs[e.from]).slice(0, 80), JSON.stringify(w.nav.segs[e.to]).slice(0, 80), up, dd); en.path = null; en.replan = 0; return; }
+          en.leap = { t: 0, dur: 0.34 + dd * 0.055 + up * 0.09, x0, x1, y0, y1, hgt, to: e.to };
           en.f = x1 >= x0 ? 1 : -1;
           en.path.shift();
           return;
@@ -2454,8 +2589,12 @@ export class Game {
       en.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
       en.a = 'run';
     } else en.a = 'idle';
-    // stay on the segment
-    en.x = clamp(en.x, en.seg.x0 * TILE - en.w / 2 + 4, (en.seg.x1 + 1) * TILE - en.w / 2 - 4);
+    // v2.23: he barges through crates in his way, smashing them, instead of passing through them
+    if (this.R && this.R.crates) for (const c of this.R.crates) if (!c.broken && Math.abs((c.gx + 0.5) * TILE - (en.x + en.w / 2)) < en.w / 2 + TILE * 0.6 && c.gy * TILE < en.y + en.h && (c.gy + 1) * TILE > en.y) this.hostEvent({ k: 'crate', id: c.id });
+    // stay on the segment (eased back on, never popped)
+    const lo = en.seg.x0 * TILE + 1, hi = (en.seg.x1 + 1) * TILE - en.w - 1;
+    const cx0 = lo <= hi ? clamp(en.x, lo, hi) : ((en.seg.x0 + en.seg.x1 + 1) / 2) * TILE - en.w / 2;
+    en.x += clamp(cx0 - en.x, -speed * dt, speed * dt);
   }
 
   // ----- drones -----
@@ -2466,8 +2605,19 @@ export class Game {
       if (d.dead > 0) {
         d.dead -= dt;
         if (d.y < d.hy + 400 && !w.solidAt(Math.floor(d.x / TILE), Math.floor((d.y + 16) / TILE))) d.y += 260 * dt;
+        if (d.dead <= 0 && d.extra) { d.dead = 1e9; continue; } // backup drones do not come back
         if (d.dead <= 0) { d.hp = d.mhp || 3; d.x = d.hx; d.y = d.hy; d.by = d.hy; d.dead = 0; d.wp = null; d.inv = null; d.chase = null; d.hitT = 0; }
         continue;
+      }
+      if (d.arrive) {
+        // v2.23: flying in along its path, you hear it before you see it
+        const A2 = d.arrive, p = A2.pts[A2.i]; A2.t += dt;
+        if (A2.t > 1.1) { A2.t = 0; this.hostEvent({ k: 'fx', text: '', x: Math.round(d.x), y: Math.round(d.y), s: 'whirr' }); }
+        if (!p) { d.arrive = null; d.alert = 2; d.by = d.y; d.hx = d.x; d.hy = d.y; continue; }
+        const dx = p.x - d.x, dy = p.y - d.y, L = Math.hypot(dx, dy), sp = 210 * dt;
+        if (L <= sp) { d.x = p.x; d.y = p.y; A2.i++; } else { d.x += dx / L * sp; d.y += dy / L * sp; }
+        if (Math.abs(dx) > 1) d.f = Math.sign(dx);
+        d.ph += dt; continue;
       }
       d.ph += dt;
       d.called = Math.max(0, (d.called || 0) - dt);
@@ -2651,7 +2801,9 @@ export class Game {
     const en = E.enf;
     if (H.t > 3.2 && !H.dropped && en) {
       H.dropped = true; R.released = true;
-      en.x = H.x - en.w / 2 + 30; en.y = H.gy - en.h; en.vx = 0; en.path = null; en.seg = null; en.leap = null; en.rx = en.x; en.ry = en.y; en.st = 'search'; en.lastSeenT = R.t;
+      // v2.23: he climbs down beside the soldier, on the side away from you if you are close
+      let dxH = 30; { const mb = this.me.body, sgH = this.world.segUnder(H.x, H.gy - 20); if (mb && Math.abs(mb.x + mb.w / 2 - H.x) < 6 * TILE && sgH) { const far = Math.sign(H.x - (mb.x + mb.w / 2)) || 1; dxH = clamp(far * 3 * TILE, (sgH.x0 + 0.5) * TILE - H.x, (sgH.x1 + 0.5) * TILE - H.x); } }
+      en.x = H.x - en.w / 2 + dxH; en.y = H.gy - en.h; en.vx = 0; en.path = null; en.seg = null; en.leap = null; en.rx = en.x; en.ry = en.y; en.st = 'search'; en.lastSeenT = R.t;
       this.hostEvent({ k: 'release', by: 'radio', x: H.x, y: H.gy });
     }
     if (H.t > 4.4 && H.said === 0) { H.said = 1; this.say('What happened here?', H.x + 30, H.gy - 60, 'enforcer', 2.2); }
@@ -2675,16 +2827,47 @@ export class Game {
       this.hostEvent({ k: 'release', by: 'drone', x: spot.x, y: spot.y }); if (en) { en.alertPos = spot; en.rush = 6; } return;
     }
     if (en && en.st !== 'chase') { en.alertPos = spot; en.rush = 4; }
-    // reinforcements: a soldier drops in near the spot (at most 4 a round)
-    if (R.reinf >= 4) { this.hostEvent({ k: 'reinf', x: spot.x, y: spot.y, n: 0 }); return; }
-    const rm = w.roomAt(spot.x, spot.y - 10);
-    const segs = w.nav.segs.filter((sg) => sg.room === rm && sg.x1 - sg.x0 >= 2 && Math.abs((sg.x0 + sg.x1) / 2 * TILE - spot.x) > 5 * TILE && Math.abs((sg.x0 + sg.x1) / 2 * TILE - spot.x) < 16 * TILE);
-    const sg = segs[Math.floor(Math.random() * segs.length)];
-    if (!sg) { this.hostEvent({ k: 'reinf', x: spot.x, y: spot.y, n: 0 }); return; }
-    const gx = Math.round((sg.x0 + sg.x1) / 2) * TILE, gy = sg.r * TILE - 44;
-    R.reinf++;
-    E.grunts.push({ id: E.grunts.length, x: gx, y: gy, w: 22, h: 44, f: Math.sign(spot.x - gx) || 1, ko: 0, fireT: 1.6, home: gx, aim: 0, rx: gx, ry: gy, hp: this.gruntHp(), drop: 1 });
-    this.hostEvent({ k: 'reinf', x: gx, y: gy, n: 1 });
+    // v2.23: backup is a drone that flies in from off screen through open air (never through walls). At most 3 a raid.
+    if ((R.reinf || 0) >= 3 || !this.backupDrone(spot)) this.hostEvent({ k: 'reinf', x: spot.x, y: spot.y, n: 0 });
+  }
+  // find a flight path: breadth-first through empty tiles from the spot outwards, to the nearest tile no player can see
+  backupPath(spot) {
+    const w = this.world, T = TILE;
+    let tx = Math.floor(spot.x / T), ty = Math.floor((spot.y - 1) / T);
+    for (let k = 0; k < 6 && (w.solidAt(tx, ty) || w.solidAt(tx, ty - 1)); k++) ty--;
+    for (let k = 0; k < 3 && !w.solidAt(tx, ty - 1) && !w.solidAt(tx, ty - 2); k++) ty--; // a little above the target
+    if (w.solidAt(tx, ty)) return null;
+    const views = this.allPlayerViews().filter((v) => !v.es && !v.out);
+    const unseen = (x, y) => views.every((v) => Math.abs((x + 0.5) * T - (v.x + v.w / 2)) > 12.5 * T || Math.abs((y + 0.5) * T - (v.y + v.h / 2)) > 8 * T);
+    const key = (x, y) => (x + 4096) * 8192 + (y + 4096), par = new Map([[key(tx, ty), -1]]);
+    let q = [[tx, ty]], found = null;
+    for (let depth = 0; q.length && depth < 70 && !found; depth++) {
+      const nq = [];
+      for (const [x, y] of q) {
+        for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) {
+          const nx = x + dx, ny = y + dy, k2 = key(nx, ny);
+          if (par.has(k2) || Math.abs(nx - tx) > 46 || Math.abs(ny - ty) > 26 || w.solidAt(nx, ny)) continue;
+          par.set(k2, key(x, y)); nq.push([nx, ny]);
+          if (!found && unseen(nx, ny)) found = [nx, ny];
+        }
+        if (found) break;
+      }
+      q = nq;
+    }
+    if (!found) return null;
+    const pts = []; let k = key(found[0], found[1]);
+    while (k !== -1) { const x = Math.floor(k / 8192) - 4096, y = (k % 8192) - 4096; pts.push({ x: (x + 0.5) * T, y: (y + 0.5) * T }); k = par.get(k); }
+    return pts; // from the far end to the spot
+  }
+  backupDrone(spot) {
+    const R = this.R, E = this.enemies, pts = this.backupPath(spot);
+    if (!pts || pts.length < 4) return false;
+    R.reinf = (R.reinf || 0) + 1;
+    const hp = droneHp(R.ch, R.cfg.tier ?? 4), end = pts[pts.length - 1];
+    this.hostEvent({ k: 'bdrone', id: E.drones.length, x: Math.round(pts[0].x), y: Math.round(pts[0].y), hx: Math.round(end.x), hy: Math.round(end.y), hp });
+    const d = E.drones[E.drones.length - 1];
+    if (d) { d.arrive = { pts, i: 1, t: 0 }; d.chase = { x: spot.x, y: spot.y, t: 8 }; }
+    return true;
   }
 
   // free roam: every couple of minutes a Korp patrol drops in near someone, so the city never goes quiet
@@ -2726,7 +2909,10 @@ export class Game {
   dropEnforcerNear(spot) {
     const en = this.enemies.enf, w = this.world;
     const segs = w.nav.segs.filter((sg) => sg.x1 - sg.x0 >= 3 && Math.abs(sg.r * TILE - spot.y) < 8 * TILE && Math.abs((sg.x0 + sg.x1) / 2 * TILE - spot.x) > 14 * TILE && Math.abs((sg.x0 + sg.x1) / 2 * TILE - spot.x) < 30 * TILE);
-    let sg = segs[Math.floor(Math.random() * segs.length)];
+    // v2.23: only a floor from which he can really walk to the call
+    const tgtSeg = w.segUnder(spot.x, spot.y - 20);
+    const reach = tgtSeg ? segs.filter((q) => q === tgtSeg || w.findPath(q, tgtSeg, 1200)) : segs;
+    let sg = (reach.length ? reach : segs)[Math.floor(Math.random() * (reach.length || segs.length))];
     // v2.13: nothing in the usual ring around the call: use the closest floor that is not right on top of it
     if (!sg) sg = w.nav.segs.filter((q) => q.x1 - q.x0 >= 2).map((q) => ({ q, d: Math.hypot((q.x0 + q.x1) / 2 * TILE - spot.x, q.r * TILE - spot.y) })).filter((o) => o.d > 8 * TILE).sort((a, b) => a.d - b.d).map((o) => o.q)[0];
     if (!sg) return;
@@ -3247,10 +3433,17 @@ export class Game {
     } else if (won) scraps += 30;
     else scraps += 5;
     if (charDef(m.look.char).id === 'survivor') scraps = Math.round(scraps * 1.1);
-    sv.scraps += scraps - m.scrapsRound; // round scraps were added as you picked them up
+    // v2.23: on Raider and Overrun, a raid you don't extract from pays nothing: no loot, no scrap, no consolation
+    const strict = mine && !mine.dib && !mine.esc && diffOf(R ? R.cfg : null).id >= 1;
+    let lost = null;
+    const pd = sv.pend; delete sv.pend;
+    if (strict) {
+      lost = forfeitRaid(sv, m.scrapsRound, R ? R.newLoot || [] : [], pd && pd.b);
+      scraps = 0;
+    } else sv.scraps += scraps - m.scrapsRound; // round scraps were added as you picked them up
     save();
     if (won) sfx('escape'); else sfx('lose');
-    this.env.ui.results({ res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null });
+    this.env.ui.results({ res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null, lost, diffName: diffOf(R ? R.cfg : null).name });
   }
 
   hostBackToHQ() {
@@ -3496,11 +3689,15 @@ export class Game {
       return;
     }
     const far = Math.abs(mx - sx) > 14 * TILE || Math.abs(my - sy) > 8 * TILE || (w.roomAt && w.roomAt(sx, sy - 10) !== w.roomAt(mx, my - 10));
-    if (far || S.stuck > 2.5) {
-      // catch up: pop in just behind you
-      b.x = me.x - (me.facing || 1) * 28; b.y = me.y; b.vx = b.vy = 0; S.stuck = 0;
-      if (w.solidAt(Math.floor((b.x + b.w / 2) / TILE), Math.floor((b.y + b.h / 2) / TILE))) b.x = me.x;
-    }
+    if ((far || S.stuck > 2.5) && this.unseenBy(sx, sy)) {
+      // v2.23: catch up without popping in beside you: while nobody can see them, they step onto your own path,
+      // just out of view behind you, and walk in from there
+      const T = (R.trail && R.trail[m.pid]) || [];
+      let spot = null;
+      for (let i = T.length - 1; i >= 0 && i > T.length - 400; i--) { const q = T[i]; if (this.unseenBy(q.x, q.y)) { spot = q; break; } }
+      if (spot) { b.x = spot.x - b.w / 2; b.y = spot.y - b.h - 1; b.vx = b.vy = 0; }
+      S.stuck = 0;
+    } else if (S.stuck > 2.5) S.stuck = 0; // in plain sight they keep trying, jumping and climbing
     // something to hit nearby?
     const E = this.enemies;
     let foe = null;
@@ -3513,12 +3710,12 @@ export class Game {
       const ex = en.x + en.w / 2, d = ex - sx;
       if (Math.abs(d) < 10 * TILE && Math.abs(en.y + en.h - sy) < 4 * TILE) {
         goal = ex - Math.sign(d) * (isChloe ? 4 * TILE : 20);
-        if (!S.rescue) { S.rescue = 1; S.say = isChloe ? 'Hey! Drop them!' : 'Let go!'; S.sayT = 1.6; }
+        if (!S.rescue) { S.rescue = 1; S.say = isChloe ? 'Hey! Drop them!' : 'Let go!'; S.sayT = 1.6; S.imp = 1; }
         if (Math.abs(d) < (isChloe ? 5 * TILE : 46)) {
           S.saved = 1; S.rescue = null; S.swingT = 0.22; b.facing = Math.sign(d) || 1;
           m.lifted.kind = 'grab'; m.lifted.t = m.lifted.dur; en.stun = Math.max(en.stun || 0, 2.4);
           this.addFx(isChloe ? 'BONK!' : 'WHAM!', ex, en.y - 10, '#ffd36b', 0.9); sfx('hit'); this.addShake(6, ex, en.y);
-          S.say = isChloe ? 'Go, go, go!' : 'Run! I got him!'; S.sayT = 2;
+          S.say = isChloe ? 'Go, go, go!' : 'Run! I got him!'; S.sayT = 2; S.imp = 1;
         }
       }
     }
@@ -3546,7 +3743,7 @@ export class Game {
     if (S.point) { S.point.t -= dt; if (S.point.t <= 0) S.point = null; }
     if (!E) return;
     // v2.13: they warn you when the Enforcer is coming for you
-    if (en && R.released && en.st === 'chase' && S.warnT <= 0 && Math.abs(en.x + en.w / 2 - mx) < 14 * TILE) { S.warnT = 18; S.say = isChloe ? 'The Enforcer! Hide, now!' : 'Big guy incoming! Run!'; S.sayT = 2; }
+    if (en && R.released && en.st === 'chase' && S.warnT <= 0 && Math.abs(en.x + en.w / 2 - mx) < 14 * TILE) { S.warnT = 18; S.say = isChloe ? 'The Enforcer! Hide, now!' : 'Big guy incoming! Run!'; S.sayT = 2; S.imp = 1; }
     if (isChloe) {
       for (const gr of E.grunts) if (gr.ping > 0) gr.ping -= dt;
       for (const d of E.drones) if (d.ping > 0) d.ping -= dt;
@@ -3557,7 +3754,7 @@ export class Game {
         let fresh = null;
         for (const gr of E.grunts) if (!(gr.ko > 0) && Math.abs(gr.x + 11 - mx) < 12 * TILE && Math.abs(gr.y + gr.h - my) < 5 * TILE) { if (!(gr.ping > 0)) fresh = fresh || { k: 'soldier', x: gr.x + 11 }; gr.ping = 4; }
         for (const d of E.drones) if (!(d.dead > 0) && Math.abs(d.x - mx) < 12 * TILE && Math.abs(d.y - my) < 6 * TILE) { if (!(d.ping > 0)) fresh = fresh || { k: 'drone', x: d.x }; d.ping = 4; }
-        if (fresh && S.warnT <= 6 && !(S.sayT > 0)) { S.warnT = Math.max(S.warnT, 8); S.say = (fresh.k === 'drone' ? 'Drone ' : 'Soldier ') + (fresh.x < mx ? 'on the left!' : 'on the right!'); S.sayT = 1.8; }
+        if (fresh && S.warnT <= 6 && !(S.sayT > 0)) { S.warnT = Math.max(S.warnT, 8); S.say = (fresh.k === 'drone' ? 'Drone ' : 'Soldier ') + (fresh.x < mx ? 'on the left!' : 'on the right!'); S.sayT = 1.8; S.imp = 1; }
       }
     } else if (!foe && S.lureT <= 0) {
       // Stan pulls a soldier who is onto you away with a loud whistle from where he stands
@@ -3712,15 +3909,58 @@ export class Game {
     const text = Array.isArray(lines) ? lines[Math.floor(this.time * 7) % lines.length] : lines;
     const friends = R ? [R.stan, R.chloe].filter((S) => S && !S.gone && !S.hide && !S.rival) : [];
     const S = friends.length && Math.floor(this.time * 3) % 2 === 0 ? friends[0] : null;
-    if (S) { S.say = text; S.sayT = Math.max(2.4, 1.3 + text.length * 0.045); return; }
+    if (S) { S.say = text; S.sayT = Math.max(2.4, 1.3 + text.length * 0.045); S.imp = 1; if (this.fightT > 0) this.quietFriends(); return; }
     if (m.hidden !== null && m.hidden !== undefined) { this.toast(text); return; }
+    if (this.fightT > 0) { this.caption(text, 'me'); return; }
     const b = m.body; this.addTalk(text, b.x + b.w / 2, b.y - 14, 'me', life || 2.8);
+  }
+  // v2.23: no speech bubbles in a fight. Lines that matter go to one caption at the bottom, one at a time;
+  // chatter is dropped (not saved for later). Soldiers show ! when they spot you and ? when they lose you.
+  caption(text, who, col = null) {
+    const names = { me: 'You', stan: 'Stan', chloe: 'Chloe', enforcer: 'Enforcer', korp: 'Korp', drone: 'Drone', prisoner: 'Prisoner', trader: 'Trader' };
+    const q = { text: String(text), who, col, name: names[who] || '', t: 0, life: Math.max(2.2, 1.2 + String(text).length * 0.04) };
+    const C = this.captions = this.captions || [];
+    if (C.some((c) => c.text === q.text)) return;
+    C.push(q); while (C.length > 2) C.splice(C[0].t > 0 ? 1 : 0, 1);
+  }
+  quietFriends() {
+    const R = this.R; if (!R) return;
+    for (const S of [R.stan, R.chloe, R.rival]) {
+      if (!S || !S.say || S.say === S._said) continue;
+      S._said = S.say;
+      if (S.imp && !S.rival) this.caption(S.say, S.who || 'stan');
+      S.imp = 0; S.sayT = 0;
+    }
+  }
+  updateFight(dt) {
+    const R = this.R, E = this.enemies, m = this.me;
+    if (!R || !E || this.scene !== 'round' || !m.body || m.isDiboy || m.escaped || m.out) { this.fightT = 0; this.captions = []; return; }
+    const b = m.body, mx = b.x + b.w / 2, my = b.y + b.h / 2;
+    const near = (x, y, rx, ry) => Math.abs(x - mx) < rx * TILE && Math.abs(y - my) < ry * TILE;
+    let hot = this.time - (this.hurtAt ?? -9) < 2;
+    for (const g of E.grunts) { if (hot) break; if (g.ko > 0) continue; const gx = (g.rx ?? g.x) + 11, gy = (g.ry ?? g.y) + 22; if ((g.aim > 0 || g.hunt > 0 || g.chaser) && near(gx, gy, 12, 5)) hot = true; }
+    if (!hot) for (const d of E.drones) if (!(d.dead > 0) && d.alert > 0 && near(d.rx ?? d.x, d.ry ?? d.y, 13, 6)) { hot = true; break; }
+    if (!hot && E.enf && R.released) { const en = E.enf; if ((en.st === 'chase' || en.chase) && near((en.rx ?? en.x) + en.w / 2, (en.ry ?? en.y) + en.h / 2, 15, 6)) hot = true; }
+    if (!hot && this.time - (m.lastAtk || -9) < 1.5) { for (const g of E.grunts) if (!(g.ko > 0) && near((g.rx ?? g.x) + 11, (g.ry ?? g.y) + 22, 8, 3)) { hot = true; break; } }
+    const was = this.fightT > 0;
+    // bubbles come back 3 s after the fight goes quiet, so they don't flicker on and off
+    this.fightT = hot ? 3 : Math.max(0, (this.fightT || 0) - dt);
+    if (!was && this.fightT > 0) { this.talks = []; if (this.convo && this.convo.who !== 'stan') this.endConvo(); }
+    if (this.fightT > 0) this.quietFriends();
+    for (const g of E.grunts) if (g.lostT > 0) g.lostT -= dt;
+    const C = this.captions || [];
+    if (C.length) { C[0].t += dt; if (C[0].t >= C[0].life) C.shift(); }
   }
   inSmoke(x, y) { for (const k of this.smokes || []) if (k.t < k.life - 0.4 && dist(x, y, k.x, k.y - 20) < 78 * (k.sz || 1)) return true; return false; }
 
   // v2.13: spoken lines over characters' heads (survivors, soldiers, drones, prisoners)
   addTalk(text, x, y, who = 'korp', life = 2.2, col = null) {
     this.talks = this.talks || [];
+    if (this.fightT > 0 && this.scene === 'round' && !this.convo) {
+      if (who === 'korp' && LOST_LINES.includes(text)) { const a = this.talkAnchor(who, x, y); const E = this.enemies; if (a && E) { const p = a(); const g = E.grunts.find((q) => Math.abs((q.rx ?? q.x) + 11 - p.x) < 2 && Math.abs((q.ry ?? q.y) - p.y) < 2); if (g) g.lostT = 2.2; } }
+      else if (who === 'enforcer') this.caption(text, 'enforcer');
+      return;
+    }
     life = Math.max(life, 1.3 + String(text).length * 0.045);
     // one line per speaker spot at a time
     this.talks = this.talks.filter((q) => !(q.who === who && Math.abs(q.x - x) < 40 && Math.abs(q.y - y) < 40));
@@ -3884,7 +4124,8 @@ export const TWO_HIDE = new Set(['dumpster', 'shed']);
 export const HIDE_CAP = { dumpster: 3, shed: 2 };
 
 // v2.13: what Bram charges for his next six stash slots
-export function packCost(sv) { return 400 + 250 * (sv.packs | 0); }
+// v2.23: the stash starts at 8, so Bram's first visit is cheap enough for a new player
+export function packCost(sv) { return 150 + 200 * (sv.packs | 0); }
 
 // v2.13: what people say
 export const SPOT_LINES = ['Hey! Stop right there!', 'Survivor spotted!', 'Over here, I see one!', 'Freeze!', 'Got a runner!'];

@@ -440,6 +440,11 @@ const FREE_PORTALS = [
   { a: ['H2', 30, 15], b: ['PK', 4, 15], la: 'City Park', lb: 'Overpass' },
   { a: ['ST', 34, 15], b: ['RM', 3, 32], la: 'Ruined Mall', lb: "Stan's Street" },
   { a: ['TP', 6, 15], b: ['CO', 3, 15], la: 'Korp Outpost', lb: 'Tower Plaza' },
+  // v2.23: shortcuts so the city's far ends loop back instead of stopping dead
+  { a: ['PK', 87, 15], b: ['S1', 4, 15], la: 'Main Street', lb: 'City Park' },
+  { a: ['RM', 56, 17], b: ['Y3', 4, 15], la: 'Rooftops', lb: 'Ruined Mall' },
+  { a: ['CO', 56, 15], b: ['T4', 26, 15], la: 'Control Room', lb: 'Korp Outpost' },
+  { a: ['H4', 26, 15], b: ['PK', 40, 15], la: 'City Park', lb: 'Gas Station' },
 ];
 
 // where each room sits in its chapter's map (rooms not listed keep their place)
@@ -753,7 +758,7 @@ export class World {
     return null;
   }
 
-  findPath(fromSeg, toSeg, maxNodes = 2500) {
+  findPath(fromSeg, toSeg, maxNodes = 2500, bad = null) {
     if (!fromSeg || !toSeg) return null;
     if (fromSeg === toSeg) return [];
     const segs = this.nav.segs;
@@ -774,6 +779,7 @@ export class World {
       }
       const s = segs[cur.id];
       for (const e of s.edges) {
+        if (bad && bad.has(cur.id + '>' + e.to)) continue;
         const g = cur.g + e.cost;
         if (g < (gScore.get(e.to) ?? Infinity)) {
           gScore.set(e.to, g);

@@ -1,9 +1,24 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.22.0';
-export const VERSION_LABEL = 'v2.22';
+export const VERSION = '2.23.0';
+export const VERSION_LABEL = 'v2.23';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.23.0', date: '2026-12-22', title: 'Walk It Out',
+    summary: 'Extracting matters on Raider and Overrun, fights are calmer to read, nobody walks through walls any more, and robot backup arrives as drones you can see coming.',
+    items: [
+      'On Raider and Overrun, a raid you do not extract from pays nothing: the scrap and loot you picked up stay with the Korp. Your own gear is always safe, and Scout keeps everything',
+      'Your stash starts with 8 slots. Bram the Packer still sews in 6 more each time, up to 32, and his first visit costs 150 scrap',
+      'No speech bubbles in a fight: the line that matters shows in one caption at the bottom, and soldiers show ! when they spot you and ? when they lose you. Chatter comes back once it is calm',
+      'No more red screen flash: a real hit gives a soft red glow at the edges, and low health is a calm glow',
+      'When a robot calls for backup, a drone flies in from off screen. You hear it coming, and there is no more pop-up text',
+      'Free Roam city: new doors join the Park and Main Street, the Mall and the Rooftops, the Korp Outpost and the Control Room, and the Gas Station and the Park, so the far ends loop back. Soldiers, drones and caches are spread more evenly',
+      'The Enforcer walks through doors like everyone else: no more teleporting or going through walls or floors, locked doors stop him, and he smashes crates in his way',
+      'Freed prisoners walk and jump back along the way you came, through the doors you used, instead of going through walls',
+      'Stan and Chloe catch up by walking in from off screen instead of popping in beside you',
+    ],
+  },
   {
     version: '2.22.0', date: '2026-12-21', title: 'Limp',
     summary: 'Knocked-out soldiers go limp like ragdolls and can be searched, robots lose armour with every hit, extracts play out properly, arms join the body and hold weapons, and the Free Roam map is easier to read.',
@@ -656,8 +671,8 @@ export const MAX_PLAYERS = 8;
 
 // v2.19: difficulty, picked before a raid. The host's pick counts for everyone in the room.
 export const DIFFS = [
-  { id: 0, name: 'Scout', desc: '+1 heart, softer soldiers, scrap x0.75', hearts: 1, sight: 0.75, hp: -1, scrap: 0.75, rare: 1, fire: 1.25 },
-  { id: 1, name: 'Raider', desc: 'The normal game', hearts: 0, sight: 1, hp: 0, scrap: 1, rare: 1, fire: 1 },
-  { id: 2, name: 'Overrun', desc: '-1 heart, sharper soldiers, scrap x1.5, more rare crates', hearts: -1, sight: 1.25, hp: 1, scrap: 1.5, rare: 2, fire: 0.75 },
+  { id: 0, name: 'Scout', desc: '+1 heart, softer soldiers, scrap x0.75. Keep your loot even if caught', hearts: 1, sight: 0.75, hp: -1, scrap: 0.75, rare: 1, fire: 1.25 },
+  { id: 1, name: 'Raider', desc: 'The normal game. No extract, no loot', hearts: 0, sight: 1, hp: 0, scrap: 1, rare: 1, fire: 1 },
+  { id: 2, name: 'Overrun', desc: '-1 heart, sharper soldiers, scrap x1.5, more rare crates. No extract, no loot', hearts: -1, sight: 1.25, hp: 1, scrap: 1.5, rare: 2, fire: 0.75 },
 ];
 export const diffOf = (cfg) => DIFFS[Math.max(0, Math.min(2, (cfg && cfg.diff) ?? 1))];
