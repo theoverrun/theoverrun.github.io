@@ -1,9 +1,16 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.34.1';
-export const VERSION_LABEL = 'v2.34.1';
+export const VERSION = '2.34.2';
+export const VERSION_LABEL = 'v2.34.2';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.34.2', date: '2026-12-22', title: 'Safe Count',
+    summary: 'This version never connects to old copies of the game that still link browsers directly.',
+    items: [
+      'The online counter, Quick Play and room codes only ever meet other copies that go through our relay. Old copies of the game can no longer join your games or your counter',
+    ],
+  },
   {
     version: '2.34.1', date: '2026-12-22', title: 'Safe Count',
     summary: 'The online counter now connects only through our relay, so nobody can see another player\'s internet address.',
@@ -831,7 +838,8 @@ export const COLORS = {
 export const INK = '#1f1d1a';
 export const PAPER = '#f3eee2';
 
-export const NET_PREFIX = 'overrun-v1-';
+// v2.34.2: relay-only copies use their own names, so they never meet old copies (like the old Vercel link) that link browsers directly
+export const NET_PREFIX = 'overrun-r2-';
 export const MAX_PLAYERS = 8;
 
 // v2.19: difficulty, picked before a raid. The host's pick counts for everyone in the room.
