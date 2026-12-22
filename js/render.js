@@ -1,5 +1,5 @@
 // The Overrun — frame renderer: backdrop, rooms, props, characters, enemies, light, effects and HUD.
-import { TILE, VIEW_W, VIEW_H, VERSION_LABEL, ZOOM } from './config.js';
+import { TILE, VIEW_W, VIEW_H, VERSION_LABEL, ZOOM, diffOf } from './config.js';
 import { T_SOLID } from './world.js';
 import { CHAPTERS, ITEMS } from './chapters.js';
 import { charDef } from './save.js';
@@ -254,7 +254,7 @@ export class Renderer {
     // v2.26: pings: a ring on the spot and a small tag saying what it is, for a few seconds
     for (const pg of game.pings || []) { const a = Math.max(0, Math.min(1, (5 - pg.t) / 1)), k = (pg.t * 1.4) % 1, who = pg.pid === game.me.pid ? 'You' : ((game.players.get(pg.pid) || {}).name || 'Team'), lab = { soldier: 'Soldier', drone: 'Drone', loot: 'Loot', item: 'Part', exit: 'Exit', here: 'Here' }[pg.kind] || 'Here';
       this.later.push((gg) => { gg.save(); gg.globalAlpha = a; gg.strokeStyle = '#ffec8c'; gg.lineWidth = 2; gg.beginPath(); gg.ellipse(pg.x, pg.y, 10 + k * 26, (10 + k * 26) * 0.45, 0, 0, 7); gg.globalAlpha = a * (1 - k); gg.stroke(); gg.globalAlpha = a;
-        gg.font = '700 10px PopT'; const txt = `${who}: ${lab}`, tw = gg.measureText(txt).width + 12; gg.fillStyle = 'rgba(7,8,11,0.8)'; gg.fillRect(pg.x - tw / 2, pg.y - 46, tw, 15); gg.fillStyle = '#ffec8c'; gg.textAlign = 'center'; gg.fillText(txt, pg.x, pg.y - 35); gg.beginPath(); gg.moveTo(pg.x - 4, pg.y - 31); gg.lineTo(pg.x + 4, pg.y - 31); gg.lineTo(pg.x, pg.y - 26); gg.fill(); gg.restore(); }); }
+        gg.font = '700 10px PopT'; const txt = `${who}: ${lab}`, tw = gg.measureText(txt).width + 12, ly = pg.y - (pg.kind === 'here' ? 24 : 0); /* v2.30: a ping on the floor puts its tag above the head, not over the body */ gg.fillStyle = 'rgba(7,8,11,0.8)'; gg.fillRect(pg.x - tw / 2, ly - 46 - (pg.kind === 'here' ? 22 : 0), tw, 15); gg.fillStyle = '#ffec8c'; gg.textAlign = 'center'; gg.fillText(txt, pg.x, ly - 35 - (pg.kind === 'here' ? 22 : 0)); gg.beginPath(); const ty = ly - 31 - (pg.kind === 'here' ? 22 : 0); gg.moveTo(pg.x - 4, ty); gg.lineTo(pg.x + 4, ty); gg.lineTo(pg.x, ty + 5); gg.fill(); gg.restore(); }); }
     const defer = this.defer, later = this.later;
     this.defer = null; this.later = null;
     lg.setTransform(1, 0, 0, 1, 0, 0);
@@ -957,7 +957,8 @@ export class Renderer {
       const moving = gr._spd > 18, ganim = hitk ? 'stun' : gr.helpT > 0 && gr.help != null ? 'hide' : moving ? 'run' : 'idle';
       this.fig(g, x - gr.f * 4 * hitk, feet, {}, { anim: ganim, walk: moving && gr._spd <= 80, t: (moving ? t * (gr._spd > 80 ? 1 : 0.62) : t) + gr.id, f: gr.f, vx: moving ? gr.f * gr._spd : 0, red: true, soldier: true, rifle: !gr.gunAt && !gr.cuff, carry: !!gr.cuff, chase: gr.cuff ? 0 : gr.aim, noRacket: true, seed: gr.id, flash: gr.fl > 0.06 ? 1 : 0, hurt: hitk > 0 });
       if (gr.type === 'shield') this.riotShield(g, x + gr.f * 13, feet - 26, gr.f, gr.guardT > 0);
-      if ((gr.hp ?? 3) < 3) this.pips(g, x, feet - 64, gr.hp, 3);
+      // v2.30: pips count against the soldier's real health (later chapters, the captain and Overrun have more than 3)
+      { const mx = game.gruntHp ? game.gruntHp(gr) : 3, hp = gr.hp ?? mx; if (hp < mx && hp > 0) this.pips(g, x, feet - 64, Math.min(hp, mx), mx); }
       // v2.27: the Free Roam bounty: a Korp Captain with a gold band and a gold mark over his head
       if (game.R && game.R.free && gr.id === game.R.bountyId && !game.R.bountyDone) {
         g.fillStyle = '#ffc83d'; g.fillRect(x - 8, feet - 33, 16, 3);
@@ -2061,7 +2062,7 @@ export class Renderer {
       // left: hearts + chapter
       const low = m.hp === 1 && !m.isDiboy;
       g.save(); this.uiAt(g, 0, 0);
-      this.card(g, 14, 12, m.isDiboy ? 296 : Math.max(110, 44 + m.maxHp * 26) + (R.free ? 70 : 0), 58, m.isDiboy ? '#ff6a5e' : low ? '#ff6a5e' : '#5dff7a');
+      this.card(g, 14, 12, m.isDiboy ? 296 : Math.max(110, 44 + m.maxHp * 26), 58, m.isDiboy ? '#ff6a5e' : low ? '#ff6a5e' : '#5dff7a');
       if (m.isDiboy) {
         g.font = 'italic 21px Pop'; g.fillStyle = '#ff6a5e'; g.fillText('YOU ARE THE ENFORCER', 26, 40);
         g.font = '600 13px PopT'; g.fillStyle = 'rgba(244,234,214,0.72)'; g.fillText('Catch them all before they escape', 26, 58);
@@ -2074,7 +2075,7 @@ export class Renderer {
         }
         this.drawShards(g, H);
         // v2.12.1: no chapter label here any more; Free Roam still shows your level
-        if (R.free) { const hx = Math.max(140, 36 + m.maxHp * 26); g.font = '700 18px Pop'; g.fillStyle = '#c79bff'; g.fillText('Lv ' + (this.sv.level || 1), hx, 47); }
+        // v2.30: the level shows once, on the purple badge by your scrap (it was shown three times)
       }
       // v2.9: currency under the hearts, and the hotbar in the bottom right
       if (!m.isDiboy) this.cashPill(g, 14, 78, R.free);
@@ -2607,6 +2608,8 @@ export class Renderer {
       g.save(); g.translate(0, -59); g.rotate(on ? Math.PI / 2 : 0); g.fillStyle = '#ffc83d'; g.fillRect(-2, -9, 4, 12); g.beginPath(); g.arc(0, -9, 4, 0, 7); g.fill(); g.restore();
       g.fillStyle = on ? '#5dff7a' : '#e2453c'; g.fillRect(-5, -40, 10, 4);
       if (left > 0) { g.strokeStyle = '#ffc83d'; g.lineWidth = 3; g.beginPath(); g.arc(0, -59, 15, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); g.stroke(); }
+      // v2.30: the key still to turn counts down the seconds left, so you can see how long you have
+      if (!V.open && !ok(i) && ok(1 - i)) { const rem = Math.max(0, 3 - (game.time - V.on[1 - i])); g.font = '800 20px Pop'; g.textAlign = 'center'; g.fillStyle = Math.sin(t * 16) > 0 ? '#ffc83d' : '#fff3c4'; g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 4; const s = rem.toFixed(1) + ' s'; g.strokeText(s, 0, -78); g.fillText(s, 0, -78); g.font = '700 9px PopT'; g.strokeText('TURN NOW', 0, -94); g.fillText('TURN NOW', 0, -94); }
       g.restore();
     });
   }
@@ -2640,7 +2643,16 @@ export class Renderer {
 
   drawFreePanel(g, game) {
     const sv = this.sv, L = sv.level || 1, need = xpNeed(L), xp = sv.xp || 0, R = game.R;
-    const jobs = R.jobs || [], w = 272, h = 112 + (jobs.length ? 22 + jobs.length * 17 : 0) + (R.tags ? 17 : 0) + (R.bountyId != null ? 17 : 0) + (R.vault ? 17 : 0), x0 = VW - w - 14;
+    const jobs = R.jobs || [], w = 272, hFull = 112 + (jobs.length ? 22 + jobs.length * 17 : 0) + (R.tags ? 17 : 0) + (R.bountyId != null ? 17 : 0) + (R.vault ? 17 : 0), x0 = VW - w - 14;
+    // v2.30: the full list shows for the first seconds of a raid and for a few seconds after anything on it changes,
+    // then folds to one summary line so it covers less of the street (the Tab map always has the full list)
+    const H = this.hud || (this.hud = {}), nTag = ((sv && sv.tags) || []).length;
+    const sig = jobs.map((J) => (J.have | 0) + (J.done ? 'd' : '')).join(',') + '|' + (R.bountyDone ? 1 : 0) + (R.vault && R.vault.open ? 1 : 0) + '|' + nTag + '|' + (sv.found || []).length + '|' + L;
+    if (H.frRaid !== R) { H.frRaid = R; H.frSig = sig; H.frUntil = this.t + 14; H.frH = hFull; }
+    if (sig !== H.frSig) { H.frSig = sig; H.frUntil = this.t + 7; }
+    const full = this.t < H.frUntil, hSmall = 128;
+    H.frH += ((full ? hFull : hSmall) - H.frH) * 0.18; if (Math.abs(H.frH - (full ? hFull : hSmall)) < 0.5) H.frH = full ? hFull : hSmall;
+    const h = Math.round(H.frH);
     this.card(g, x0, 12, w, h, '#c79bff');
     g.font = 'italic 16px Pop'; g.fillStyle = '#c79bff'; g.fillText('FREE ROAM', x0 + 18, 35);
     g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.textAlign = 'right'; g.fillText(`LEVEL ${L}`, x0 + w - 14, 34); g.textAlign = 'left';
@@ -2652,12 +2664,23 @@ export class Renderer {
     const open = (R.caches || []).filter((c) => c.kind === 'cache' && !c.body && !c.open).length, found = (sv.found || []).length; // v2.29: Korp caches only, not lockers, bodies or crates
     g.fillText(`Weapons found ${found}/4  ·  Caches left ${open}`, bx, by + 42);
     g.fillStyle = '#5dff7a'; g.fillText('Extract at any metro cart', bx, by + 60);
+    if (h < hFull - 4) {
+      if (h < hSmall + 6) {
+        const done = jobs.filter((J) => J.done).length, bits = [];
+        if (jobs.length) bits.push(`Jobs ${done}/${jobs.length}`);
+        if (R.bountyId != null) bits.push(R.bountyDone ? '✓ Bounty' : '★ Bounty');
+        if (R.vault) bits.push(R.vault.open ? '✓ Vault' : '◆ Vault');
+        if (R.tags) bits.push(`Posters ${nTag}/${R.tags.length}`);
+        g.font = '600 11px PopT'; g.fillStyle = '#ffd97a'; g.fillText(fitTxt(g, bits.join('  ·  '), bw), bx, by + 78);
+      }
+      return;
+    }
     // v2.27: jobs everyone in the raid works on together, the bounty and the posters
     let yy = by + 80;
     if (jobs.length) {
-      g.font = '700 10px PopT'; g.fillStyle = '#ffc83d'; g.fillText('JOBS (SHARED WITH YOUR CREW)', bx, yy); yy += 17;
+      g.font = '700 10px PopT'; g.fillStyle = '#ffc83d'; g.fillText('JOBS (EVERYONE IN THE RAID GETS PAID)', bx, yy); yy += 17;
       g.font = '600 11px PopT';
-      for (const J of jobs) { const d = JOBS_REF.find((q) => q.id === J.id); if (!d) continue; const ok = J.done; g.fillStyle = ok ? '#5dff7a' : 'rgba(244,234,214,0.8)'; g.fillText(`${ok ? "✓" : "•"} ${d.text}`, bx, yy); g.textAlign = 'right'; g.fillText(ok ? 'done' : `${J.have | 0}/${J.need}  +${d.pay}`, bx + bw, yy); g.textAlign = 'left'; yy += 17; }
+      for (const J of jobs) { const d = JOBS_REF.find((q) => q.id === J.id); if (!d) continue; const ok = J.done; g.fillStyle = ok ? '#5dff7a' : 'rgba(244,234,214,0.8)'; g.fillText(`${ok ? "✓" : "•"} ${d.text}`, bx, yy); g.textAlign = 'right'; g.fillText(ok ? 'done' : `${J.have | 0}/${J.need}  ·  ${d.pay} scrap`, bx + bw, yy); g.textAlign = 'left'; yy += 17; }
     }
     g.font = '600 11px PopT';
     if (R.bountyId != null) { g.fillStyle = R.bountyDone ? '#5dff7a' : '#ffd97a'; g.fillText(R.bountyDone ? '✓ Korp Captain knocked out' : fitTxt(g, R.bountyRoom ? `★ Bounty: Korp Captain, near ${R.bountyRoom}` : '★ Bounty: knock out the Korp Captain', bw), bx, yy); yy += 17; }
@@ -2903,7 +2926,7 @@ export class Renderer {
     g.font = '800 30px Pop'; g.fillStyle = '#f4ead6';
     let ttl = (R.free ? 'Enlinement City' : R.ch.title); while (ttl.length > 4 && g.measureText(ttl).width > PW - 36) ttl = ttl.slice(0, -2) + '.';
     g.fillText(ttl, 20, 60);
-    g.font = '600 13px PopT'; g.fillStyle = 'rgba(244,234,214,0.62)'; g.fillText(R.ch.place, 20, 80);
+    g.font = '600 13px PopT'; g.fillStyle = 'rgba(244,234,214,0.62)'; g.fillText(R.free ? diffOf(R.cfg).name + ' raid' : R.ch.place, 20, 80);
     // current position
     let py = 108;
     const sect = (label) => { g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(20, py, PW - 40, 1); g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.45)'; g.fillText(label, 20, py + 17); py += 30; };
@@ -2917,7 +2940,7 @@ export class Renderer {
     g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(20, py + 18, PW - 40, 4); g.fillStyle = acc; g.fillRect(20, py + 18, (PW - 40) * k, 4);
     py += 38;
     // objectives in words only
-    sect(R.exitOpen ? 'EXTRACT NOW' : 'OBJECTIVE');
+    sect(R.free && !m.isDiboy ? 'JOBS AND EXTRACT' : R.exitOpen ? 'EXTRACT NOW' : 'OBJECTIVE');
     const lines = [];
     if (m.isDiboy) lines.push(['Hunt down the survivors', false]);
     // v2.29: Free Roam lists this raid's jobs (the old line was cut off at this width)

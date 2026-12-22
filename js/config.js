@@ -1,9 +1,25 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.29.0';
-export const VERSION_LABEL = 'v2.29';
+export const VERSION = '2.30.0';
+export const VERSION_LABEL = 'v2.30';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.30.0', date: '2026-12-22', title: 'Polish',
+    summary: 'A refining update: no new features, just smoother places, clearer screens and a few rough edges filed down.',
+    items: [
+      'The Free Roam panel shows its full list for the first seconds of a raid and for a few seconds whenever something on it changes, then folds into one line (jobs, bounty, vault, posters) so it covers less of the street. The Tab map always has the full list',
+      'Your level shows once, on the purple badge next to your scrap, instead of three times',
+      'Fixed: the health marks over a hurt soldier only showed for his last two hits. They now count his real health, so you can see tougher soldiers, the Korp Captain and Overrun soldiers going down',
+      'Once one vault key is turned, the other key counts down the seconds you have left and says TURN NOW',
+      'Jobs show what they pay in scrap, and the Free Roam results list the jobs you finished, the Korp Captain and the vault',
+      'A ping on the floor puts its tag above your head instead of behind you',
+      'In Free Roam the pause menu says Restart this raid, and the Tab map shows your difficulty and calls its list Jobs and extract',
+      'The poster prompt says it pays 25 scrap, and tagging one tells you that posters you have seen show on the Tab map',
+      'Faster: the game behind a cutscene is drawn less often, and the home screen figure is not drawn during a raid. In a slow test Chapter 4 went from 22.6 to 15.8 ms a frame and Free Roam from 25.9 to 18.9 since v2.28',
+      'Clearer wording for hiding in the tutorial and for the map in Controls',
+    ],
+  },
   {
     version: '2.29.0', date: '2026-12-22', title: 'Smooth Run',
     summary: 'A speed and fixes update: the game draws each frame with less work, and a few things that were off are fixed. Nothing new to learn.',

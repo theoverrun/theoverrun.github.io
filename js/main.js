@@ -128,7 +128,7 @@ window.addEventListener('resize', fit);
 fit();
 
 // Loop: fixed-ish steps so physics stays steady on slow laptops.
-let last = performance.now(), acc = 0;
+let last = performance.now(), acc = 0, csSkip = 0;
 const STEP = 1 / 60;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -140,7 +140,10 @@ function frame(now) {
     while (acc >= STEP && n < 4) { game.update(STEP); acc -= STEP; n++; }
     if (n === 4) acc = 0;
     renderer.menuUp = ui.screen !== null;
-    renderer.draw(game, dt);
+    // v2.30: a cutscene covers the whole game, so the game behind it is only redrawn now and then
+    // (it still is, so the picture is fresh when the cutscene fades out)
+    csSkip = ui.csOn ? (csSkip + 1) % 6 : 0;
+    if (!csSkip) renderer.draw(game, dt);
   } catch (e) {
     console.error(e);
   }

@@ -26,7 +26,7 @@ export const TUTORIAL = [
   { k: 'toss', title: 'Throw scrap', text: 'Press T to throw a piece of scrap.', touch: 'Tap Throw.', why: 'The noise pulls soldiers and the Enforcer away. In a raid each throw costs 10 scrap.' },
   { k: 'gadget', title: 'Gadget', text: 'Press G to use your gadget.', touch: 'Tap Gadget.', why: 'Grenades hit everyone in the blast. Foods are gadgets too: using one gives you hearts back.' },
   { k: 'read', title: 'Lasers', text: 'Red beams set off an alarm. Jump the low ones and crouch under the high ones.', why: 'You can also smash a laser post with your weapon.' },
-  { k: 'read', title: 'Hiding', text: 'Hide in a dumpster, wardrobe or shed. Anyone who sees you get in will pull you out.', touch: 'Hide in a dumpster, wardrobe or shed. Anyone who sees you get in will pull you out.', why: 'Moving keeps you inside. Pick a side and throw a lure out to pull them away, then get out.' },
+  { k: 'read', title: 'Hiding', text: 'Hide in a dumpster, wardrobe or shed. Anyone who sees you get in will pull you out.', touch: 'Hide in a dumpster, wardrobe or shed. Anyone who sees you get in will pull you out.', why: 'Walking does not bring you out. Throw a lure out to one side to pull them away, then press E to get out.' },
   { k: 'read', title: 'Prisoners', text: 'A guard carries the cage key. People you free head for the exit and hide.', why: 'Give them scrap and they build a camouflage cover there that soldiers walk past.' },
   { k: 'read', title: 'Raid', text: 'Find the parts on your list, bring them where they go, then reach the way out.', why: 'Tab opens the map and M your inventory. Pick a difficulty on the home screen, then take the mission door.' },
 ];
@@ -679,7 +679,7 @@ export class Game {
       case 'marks': if (R) R.marks = (e.list || []).slice(0, 48); break;
       // v2.27: Free Roam jobs (shared by everyone in the raid), the bounty captain
       case 'job': if (R && R.jobs && R.jobs[e.i]) R.jobs[e.i].have = e.have; break;
-      case 'jobdone': if (R && R.jobs && R.jobs[e.i] && !R.jobs[e.i].done) { const J = R.jobs[e.i], d = JOBS.find((q) => q.id === J.id); J.done = 1; J.have = J.need; J.doneAt = this.time; if (!m.isDiboy && d) { m.scrapsRound += d.pay; this.sv.scraps += d.pay; this.addXP(30, true); sfx('granted'); this.toast(`Job done: ${d.name}. +${d.pay} scrap for everyone in the raid.`); } } break;
+      case 'jobdone': if (R && R.jobs && R.jobs[e.i] && !R.jobs[e.i].done) { const J = R.jobs[e.i], d = JOBS.find((q) => q.id === J.id); J.done = 1; J.have = J.need; J.doneAt = this.time; R.jobsDone = (R.jobsDone | 0) + 1; if (!m.isDiboy && d) { m.scrapsRound += d.pay; this.sv.scraps += d.pay; this.addXP(30, true); sfx('granted'); this.toast(`Job done: ${d.name}. +${d.pay} scrap for everyone in the raid.`); } } break;
       case 'jobnew': if (R && R.jobs) { const d = JOBS.find((q) => q.id === e.id); if (d) R.jobs[e.i] = { id: d.id, need: d.need, have: 0 }; } break;
       case 'bounty': if (R && !R.bountyDone) { R.bountyDone = 1; if (R.caches) R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, x: e.x, y: e.y, open: false, sup: 1 }); this.burst(e.x, e.y - 20, '#ffc83d', 16); if (!m.isDiboy) { m.scrapsRound += 40; this.sv.scraps += 40; this.voice('The Korp Captain is down! He dropped a crate, and there is a 40 scrap bounty on him.', 4); } } break;
       case 'sparask': { this.sparAsk = { from: e.from, to: e.to, at: this.time }; const nm = (this.roster.get(e.from) || {}).name || 'Someone'; if (e.to === m.pid) this.toast(`${nm} wants to spar. Walk up to them and press E to accept. First to 3 hits wins, and nobody loses anything.`); else if (e.from === m.pid) this.toast('Asked. They walk up to you and press E to accept.'); break; }
@@ -1709,7 +1709,7 @@ export class Game {
     if (!R) return null;
     if (R.vault && !R.vault.open && !m.isDiboy) R.vault.sw.forEach((S, i) => { const lit = R.vault.on[i] != null && this.time - R.vault.on[i] <= VAULT_WINDOW; if (!lit) add({ kind: 'vsw', i, label: `E: turn the vault key (the other key must turn within ${VAULT_WINDOW} s)` }, S.x, S.y - 20, 54); });
     // v2.27: Korp posters around Free Roam: spray your tag over them
-    if (R.free && R.tags && !m.isDiboy) { const got = this.sv.tags || []; for (const t of R.tags) if (!got.includes(t.id)) add({ kind: 'tag', id: t.id, label: `E: spray your tag over the Korp poster (${got.length + 1} of ${TAG_COUNT})` }, t.x, t.y + 30, 56); }
+    if (R.free && R.tags && !m.isDiboy) { const got = this.sv.tags || []; for (const t of R.tags) if (!got.includes(t.id)) add({ kind: 'tag', id: t.id, label: `E: spray your tag over the Korp poster (+25 scrap, ${got.length + 1} of ${TAG_COUNT})` }, t.x, t.y + 30, 56); }
     // downed teammates
     for (const p of this.players.values()) if (p.dn && !p.out && p.seen) add({ kind: 'revive', pid: p.pid, label: `Hold E to help ${p.name} up` }, p.x + p.w / 2, p.y + p.h - 10, 70);
     for (const c of R.closets) add({ kind: 'closet', id: c.id, label: 'E: hide' }, c.x, c.y - 30, 52);
@@ -2270,7 +2270,7 @@ export class Game {
         const sv = this.sv; sv.tags = sv.tags || []; if (sv.tags.includes(it.id)) break;
         sv.tags.push(it.id); sv.scraps += 25; sfx('spray'); const t = (this.R.tags || [])[it.id]; if (t) this.burst(t.x, t.y, '#ff4a6a', 14);
         if (sv.tags.length >= TAG_COUNT) { sv.scraps += 250; sfx('escape'); this.toast(`All ${TAG_COUNT} Korp posters tagged! +250 scrap. The whole city knows we are still here.`); }
-        else this.toast(`Poster tagged: ${sv.tags.length} of ${TAG_COUNT}. +25 scrap. The rest are somewhere around the city.`);
+        else this.toast(`Poster tagged: ${sv.tags.length} of ${TAG_COUNT}. +25 scrap. Posters you have seen show on the Tab map.`);
         save(); break;
       }
       case 'spar': this.req({ k: 'spar', to: it.pid }); break;
@@ -3565,7 +3565,7 @@ export class Game {
     } else sv.scraps += scraps - m.scrapsRound; // round scraps were added as you picked them up
     save();
     if (won) sfx('escape'); else sfx('lose');
-    this.env.ui.results({ res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, joined: typeof joined !== 'undefined' ? joined : null, friendLost: R && R.joinPending && !(sv.friends || []).includes(R.joinPending) ? R.joinPending : null, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null, lost, diffName: diffOf(R ? R.cfg : null).name });
+    this.env.ui.results({ res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, frJobs: R ? R.jobsDone | 0 : 0, frBounty: !!(R && R.bountyDone), frVault: !!(R && R.vault && R.vault.open), xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, joined: typeof joined !== 'undefined' ? joined : null, friendLost: R && R.joinPending && !(sv.friends || []).includes(R.joinPending) ? R.joinPending : null, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null, lost, diffName: diffOf(R ? R.cfg : null).name });
   }
 
   hostBackToHQ() {

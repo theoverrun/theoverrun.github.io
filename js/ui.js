@@ -341,6 +341,8 @@ export class UI {
     let ht = 0;
     const heroTick = () => {
       if (!hero.isConnected) return;
+      // v2.30: the home screen stays in the page during a raid; its survivor is only drawn while you can see it
+      if (this.screen !== 'menu' || this.stack.length) { requestAnimationFrame(heroTick); return; }
       ht += 1 / 60;
       hg.clearRect(0, 0, 240, 220);
       const gr = hg.createRadialGradient(120, 206, 6, 120, 170, 140); gr.addColorStop(0, 'rgba(255,200,61,0.42)'); gr.addColorStop(1, 'rgba(255,200,61,0)');
@@ -472,7 +474,7 @@ export class UI {
       btn('Resume', () => this.close(), 'primary'),
       // v2.15: open the map from here too (handy on touch), and start the chapter over in solo
       g && g.scene === 'round' ? btn('Map', () => { this.close(); g.mapOpen = true; g.mapZoom = false; }) : null,
-      g && g.scene === 'round' && g.isSolo() && g.R && !g.R.ended ? (() => { const rb = btn('Restart this chapter', () => {
+      g && g.scene === 'round' && g.isSolo() && g.R && !g.R.ended ? (() => { const rb = btn(g.R.free ? 'Restart this raid' : 'Restart this chapter', () => {
         if (!rb.dataset.armed) { rb.dataset.armed = '1'; rb.textContent = 'Tap again: you lose what you found this raid'; return; }
         const n = g.lobby.chapter; this.closeAll(); g.paused = false; g.hostBackToHQ(); setTimeout(() => { if (g.scene === 'hq') { g.setLobby({ chapter: n }); g.hostStartRound(); } }, 380);
       }); return rb; })() : null,
@@ -598,6 +600,10 @@ export class UI {
       if (st.partsN) rows.push(['Parts delivered', `${st.parts} / ${st.partsN}`]);
       rows.push(['Soldiers knocked out', String(st.kos)]);
     }
+    // v2.30: Free Roam results list the jobs, the bounty and the vault from this raid
+    if (r.free && r.frJobs) rows.push(['Jobs done', String(r.frJobs)]);
+    if (r.free && r.frBounty) rows.push(['Korp Captain', 'Knocked out']);
+    if (r.free && r.frVault) rows.push(['Korp vault', 'Opened']);
     if (r.free) { rows.push(['XP earned', `+${r.xp || 0}`]); rows.push(['Level', String(this.sv.level || 1) + (r.levelUps ? `  (+${r.levelUps})` : '')]); }
     if (r.found) rows.push(['Scrap you picked up', String(r.found)]);
     if (r.spent) rows.push(['Scrap thrown', '-' + r.spent]);
@@ -1143,7 +1149,7 @@ export class UI {
     box.dataset.soft = '1';
     const rows = [
       ['Move', 'A / D or arrow keys'], ['Jump', 'W, Space, Up or Z'], ['Crouch and sneak (harder to spot, gets you under high lasers)', 'Hold S or Down'], ['Swing your weapon (hold to charge some)', 'J, X or left click'], ['Fire your sidearm', 'H, U or right click'],
-      ['Gadget', 'G or K'], ['Throw scrap as a lure (costs 10)', 'T or O'], ['Use, pick up, hide or talk (hold to search)', 'E or Enter'], ['Pick a reply when talking', '1 to 3'], ['Drop item', 'Q'], ['Hotbar slots', '1 to 5'], ['Inventory', 'M'], ['Map', 'Tab'], ['Emotes and callouts', 'B'], ['Ping what is ahead (team sees it)', 'V or N'], ['Map: zoom, drag, mark', 'Scroll, drag, click'], ['Pause', 'Esc or P'],
+      ['Gadget', 'G or K'], ['Throw scrap as a lure (costs 10)', 'T or O'], ['Use, pick up, hide or talk (hold to search)', 'E or Enter'], ['Pick a reply when talking', '1 to 3'], ['Drop item', 'Q'], ['Hotbar slots', '1 to 5'], ['Inventory', 'M'], ['Map (press again to zoom in on your area)', 'Tab'], ['Emotes and callouts', 'B'], ['Ping what is ahead (team sees it)', 'V or N'], ['Map: zoom, drag, mark', 'Scroll, drag, click'], ['Pause', 'Esc or P'],
     ];
     for (const a of Object.values(ABILITIES)) rows.push([a.verb + ' (unlock)', a.keys]);
     box.appendChild(el('table', { class: 'keys' }, rows.map(([a, k]) => el('tr', {}, [el('td', { text: a }), el('td', { text: k })]))));
