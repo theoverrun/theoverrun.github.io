@@ -128,16 +128,71 @@ export function backdrop(theme, VW, VH) {
   }
   // long thin cloud bands
   for (let i = 0; i < 7; i++) { const y = 50 + i * 36, x = rnd(i, 3, 3) * VW; g.fillStyle = rgba(T.fog, 0.06 + rnd(i, 4, 3) * 0.05); g.beginPath(); g.ellipse(x, y, 260 + rnd(i, 5, 3) * 220, 12 + rnd(i, 6, 3) * 10, 0, 0, 7); g.fill(); }
+  // v2.28: a glow on the horizon in the area's own colour (the city burning and lit far off), and one
+  // landmark per area far behind the skyline, so each outdoor area is recognisable at a glance
+  { const hy = VH * 0.66, hg = g.createLinearGradient(0, hy - 140, 0, hy + 60); hg.addColorStop(0, rgba(T.glow || T.rim, 0)); hg.addColorStop(0.75, rgba(T.glow || T.rim, 0.16)); hg.addColorStop(1, rgba(T.glow || T.rim, 0.05)); g.fillStyle = hg; g.fillRect(0, hy - 140, VW, 200); }
+  if (theme === 'highway') blimp(g, T, VW, VH);
   const layers = [
     { f: 0.1, col: T.far, base: 0.7, h: 0.5, blur: 4, seed: 1 },
     { f: 0.22, col: T.mid, base: 0.79, h: 0.45, blur: 2.4, seed: 2 },
     { f: 0.38, col: T.near, base: 0.88, h: 0.38, blur: 1.1, seed: 3 },
-  ].map((L) => ({ ...L, c: skylineStrip(T, L, VH) }));
+  ].map((L) => ({ ...L, c: skylineStrip(T, L, VH, theme) }));
   return (bgCache[key] = { sky, layers });
 }
 
+
+function blimp(g, T, VW, VH) {
+  // a Korp airship drifting over the motorway, sweeping a searchlight
+  const x = VW * 0.3, y = VH * 0.17, c = shade(T.far, 0.05);
+  g.save(); g.globalCompositeOperation = 'lighter'; const sg = g.createLinearGradient(0, y + 20, 0, VH * 0.8); sg.addColorStop(0, 'rgba(230,245,255,0.16)'); sg.addColorStop(1, 'rgba(230,245,255,0)'); g.fillStyle = sg; g.beginPath(); g.moveTo(x - 6, y + 22); g.lineTo(x + 6, y + 22); g.lineTo(x + 170, VH * 0.8); g.lineTo(x + 40, VH * 0.8); g.fill(); g.restore();
+  g.fillStyle = c; g.beginPath(); g.ellipse(x, y, 90, 24, 0, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(x - 84, y); g.lineTo(x - 112, y - 22); g.lineTo(x - 100, y); g.lineTo(x - 112, y + 22); g.fill();
+  g.fillRect(x - 24, y + 20, 48, 10);
+  g.fillStyle = 'rgba(255,90,80,0.55)'; g.fillRect(x - 60, y - 3, 120, 6);
+  g.fillStyle = rgba(T.rim, 0.25); g.beginPath(); g.ellipse(x - 10, y - 14, 60, 6, 0, Math.PI, 0); g.fill();
+  for (const lx of [x - 86, x + 86]) { g.fillStyle = '#ff5a4a'; g.beginPath(); g.arc(lx, y, 2.5, 0, 7); g.fill(); }
+}
+function landmark(g, theme, T, VW, VH, col) {
+  const c = shade(col || T.far, 0.06), red = (x, y, r = 3) => { g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(x, y, 0, x, y, r * 7); gr.addColorStop(0, 'rgba(255,60,50,0.55)'); gr.addColorStop(1, 'rgba(255,60,50,0)'); g.fillStyle = gr; g.fillRect(x - r * 7, y - r * 7, r * 14, r * 14); g.restore(); g.fillStyle = '#ff5a4a'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  g.save(); g.fillStyle = c; g.strokeStyle = c;
+  if (theme === 'highway-old') {
+    // a broken flyover far off, its middle span fallen
+    const y = VH * 0.5; g.fillRect(VW * 0.05, y, VW * 0.3, 12); g.fillRect(VW * 0.47, y + 6, VW * 0.4, 12);
+    for (const px of [0.1, 0.22, 0.32, 0.52, 0.66, 0.8]) g.fillRect(VW * px, y + 10, 14, VH * 0.3);
+    g.beginPath(); g.moveTo(VW * 0.35, y); g.lineTo(VW * 0.39, y + 60); g.lineTo(VW * 0.37, y + 66); g.lineTo(VW * 0.33, y + 12); g.fill();
+    for (const px of [0.06, 0.2, 0.55, 0.75]) { g.fillStyle = 'rgba(255,220,140,0.6)'; g.fillRect(VW * px, y - 4, 3, 3); g.fillStyle = c; }
+  } else if (theme === 'street' || theme === 'hq') {
+    // the Enlinement Korp tower over the city, with red lights up the spire
+    const x = VW * (theme === 'hq' ? 0.3 : 0.62), base = VH * 0.75;
+    g.beginPath(); g.moveTo(x - 46, base); g.lineTo(x - 30, VH * 0.22); g.lineTo(x - 8, VH * 0.16); g.lineTo(x - 3, VH * 0.04); g.lineTo(x + 3, VH * 0.04); g.lineTo(x + 8, VH * 0.16); g.lineTo(x + 30, VH * 0.22); g.lineTo(x + 46, base); g.fill();
+    g.fillStyle = 'rgba(255,90,80,0.22)'; for (let yy = VH * 0.26; yy < base - 20; yy += 16) g.fillRect(x - 24, yy, 48, 3);
+    red(x, VH * 0.04); red(x - 30, VH * 0.22, 2); red(x + 30, VH * 0.22, 2);
+    // a searchlight sweeping the clouds from its top
+    g.save(); g.globalCompositeOperation = 'lighter'; const sg = g.createLinearGradient(x, VH * 0.16, x - 300, -40); sg.addColorStop(0, 'rgba(255,230,200,0.12)'); sg.addColorStop(1, 'rgba(255,230,200,0)'); g.fillStyle = sg; g.beginPath(); g.moveTo(x - 4, VH * 0.16); g.lineTo(x - 360, -40); g.lineTo(x - 230, -40); g.lineTo(x + 4, VH * 0.16); g.fill(); g.restore();
+  } else if (theme === 'yard') {
+    // a tall scrapyard crane with a hanging magnet
+    const x = VW * 0.28, base = VH * 0.75, top = VH * 0.2; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(x - 20, base); g.lineTo(x, top); g.lineTo(x + 20, base); g.stroke();
+    g.lineWidth = 2; for (let yy = top + 30; yy < base; yy += 34) { g.beginPath(); g.moveTo(x - 20 * (yy - top) / (base - top), yy); g.lineTo(x + 20 * (yy + 34 - top) / (base - top), yy + 34); g.stroke(); }
+    g.fillRect(x - 60, top - 6, 300, 8); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x + 200, top); g.lineTo(x + 200, top + 120); g.stroke(); g.beginPath(); g.ellipse(x + 200, top + 126, 22, 8, 0, 0, 7); g.fill();
+    red(x + 236, top - 4, 2.5);
+  } else if (theme === 'roof') {
+    // a huge Korp billboard on a far roof, its lamps still on
+    const x = VW * 0.15, y = VH * 0.14; g.fillRect(x, y, 220, 90); g.fillRect(x + 30, y + 90, 8, 400); g.fillRect(x + 180, y + 90, 8, 400);
+    g.fillStyle = rgba(T.rim, 0.16); g.fillRect(x + 8, y + 8, 204, 74); g.font = '30px Pop'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,80,70,0.35)'; g.fillText('OBEY CURFEW', x + 110, y + 56); g.textAlign = 'left';
+    g.save(); g.globalCompositeOperation = 'lighter'; for (const lx of [x + 40, x + 110, x + 180]) { const lg = g.createLinearGradient(0, y - 10, 0, y + 60); lg.addColorStop(0, 'rgba(255,240,200,0.14)'); lg.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = lg; g.beginPath(); g.moveTo(lx - 3, y - 10); g.lineTo(lx + 3, y - 10); g.lineTo(lx + 30, y + 60); g.lineTo(lx - 30, y + 60); g.fill(); } g.restore();
+  } else if (theme === 'tower') {
+    // the radio mast's big brother on the next hill, lights blinking up it
+    const x = VW * 0.7, base = VH * 0.75, top = VH * 0.08; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(x - 28, base); g.lineTo(x, top); g.lineTo(x + 28, base); g.stroke();
+    g.lineWidth = 1.2; for (let yy = top + 20; yy < base; yy += 24) { const k = (yy - top) / (base - top); g.beginPath(); g.moveTo(x - 28 * k, yy); g.lineTo(x + 28 * (k + 24 / (base - top)), yy + 24); g.moveTo(x + 28 * k, yy); g.lineTo(x - 28 * (k + 24 / (base - top)), yy + 24); g.stroke(); }
+    for (let yy = top, k = 0; yy < base - 40; yy += 70, k++) red(x, yy, k ? 2 : 3);
+  }
+  g.restore();
+}
+
 // one wide ruined-skyline strip, blurred by its distance, with fog at its foot
-function skylineStrip(T, L, VH) {
+function skylineStrip(T, L, VH, theme) {
   const W = 1536, c = mk(W, VH), g = c.getContext('2d');
   const base = VH * L.base;
   const kind = T.bldg;
@@ -165,14 +220,26 @@ function skylineStrip(T, L, VH) {
       if (rnd(i, 31, L.seed) > 0.6) { g.fillRect(x + bw * 0.5, top - 40, 3, 42); g.fillRect(x + bw * 0.5 - 12, top - 36, 24, 2); }
     }
     // a few lit windows on the nearer layers
-    if (L.seed > 1) {
-      for (let wy = top + 14; wy < base - 10; wy += 18) for (let wx = x + 8; wx < x + bw - 10; wx += 14) {
-        if (rnd(wx, wy, L.seed) > 0.94) { g.fillStyle = rgba(T.glow, 0.5); g.fillRect(wx, wy, 4, 6); g.fillStyle = L.col; }
+    // v2.28: lit windows: some whole floors still lit, most dark, bigger on the nearer layers; red lights on the
+    // tall ones and the odd neon sign, so the city reads as a real place at night
+    {
+      const ws = L.seed === 3 ? [5, 7, 13, 17] : L.seed === 2 ? [3, 5, 10, 13] : [2, 3, 8, 10], al = L.seed === 1 ? 0.35 : L.seed === 2 ? 0.6 : 0.75;
+      const busy = rnd(i, 50, L.seed);
+      for (let wy = top + 12; wy < base - 10; wy += ws[3]) {
+        const rowLit = rnd(i, wy, L.seed + 60) < busy * 0.35;
+        for (let wx = x + 6; wx < x + bw - ws[0] - 4; wx += ws[2]) {
+          const r = rnd(wx, wy, L.seed); if (!(rowLit ? r > 0.35 : r > 0.93)) continue;
+          g.fillStyle = r > 0.97 ? `rgba(150,210,255,${al})` : r > 0.9 && rowLit ? rgba(T.rim, al * 0.8) : rgba(T.glow, al); g.fillRect(wx, wy, ws[0], ws[1]);
+        }
       }
+      g.fillStyle = L.col;
+      if (L.seed > 1 && bh > VH * L.h * 0.7) { g.fillStyle = `rgba(255,70,60,${al})`; g.fillRect(x + bw / 2 - 2, top - 3, 4, 4); g.fillStyle = L.col; }
+      if (L.seed === 3 && rnd(i, 70, 3) > 0.78 && bh > 80) { const nc = rnd(i, 71, 3) > 0.5 ? '255,80,170' : '80,230,255', sx = x + (rnd(i, 72, 3) > 0.5 ? 4 : bw - 14); g.fillStyle = `rgba(${nc},0.8)`; g.fillRect(sx, top + 20, 10, 44); g.fillStyle = `rgba(${nc},0.18)`; g.fillRect(sx - 8, top + 12, 26, 60); g.fillStyle = L.col; }
     }
     x += bw + 4; i++;
   }
   g.fillRect(0, base, W, VH - base);
+  if (L.seed === 1) landmark(g, theme, T, W * 0.6, VH, L.col);
   const out = blurred(c, L.blur), og = out.getContext('2d');
   og.fillStyle = grad(og, 0, base - 100, 0, base + 24, [rgba(T.fog, 0), rgba(T.fog, 0.3)]); og.fillRect(0, base - 100, W, 124);
   return out;
@@ -295,7 +362,7 @@ function buildRoom(world, room, scale = 1) {
   const seed = room.index * 13 + 1;
 
   // 1) interior back wall, or low ground fog outdoors so the floor sits inside the night
-  if (!T.out) drawWall(g, T, W, H, seed);
+  if (!T.out) { drawWall(g, T, W, H, seed); roomScenery(g, room, T, solid, seed); }
   else {
     const hz = g.createLinearGradient(0, H - 300, 0, H);
     hz.addColorStop(0, rgba(T.fog, 0)); hz.addColorStop(1, rgba(T.fog, 0.16));
@@ -303,6 +370,7 @@ function buildRoom(world, room, scale = 1) {
   }
   // 2) back deco as dim silhouettes
   decoPass(g, room.deco.filter((d) => BACK.has(d.kind)), T, room, scale, cw, ch, 0.8);
+  decoLights(g, room.deco.filter((d) => d.kind === 'housefront' || d.kind === 'building' || d.kind === 'houses'), T);
 
   // 3) soft shadow on air tiles next to solids
   for (let y = 0; y < room.h; y++) for (let x = 0; x < room.w; x++) {
@@ -384,6 +452,36 @@ function buildRoom(world, room, scale = 1) {
 
 // v2.26: wet floors outside (puddles that catch the moonlight), dark drips under ledges, damp stains and
 // cables indoors, and soft shadow where walls meet the floor. All very low contrast, so rooms stay dark and moody.
+
+// v2.28: where a house front's windows go, and drawing them lit (warm or cold, a few dark) after the dark pass
+function houseWins(d, x, y, w, h) {
+  const out = [[x + w * 0.12, y + 66], [x + w * 0.66, y + 66]];
+  if (h > 300) out.push([x + w * 0.12, y + 170], [x + w * 0.66, y + 170]);
+  return out;
+}
+function houseRowWins(hx, hy, hw) { return [[hx + 20, hy + 30], [hx + hw - 56, hy + 30]]; }
+function decoLights(g, list, T) {
+  g.save();
+  for (const d of list) {
+    const x = d.x * TILE, y = d.y * TILE, w = d.w * TILE, h = d.h * TILE;
+    let wins = [];
+    if (d.kind === 'housefront') wins = houseWins(d, x, y, w, h).map(([wx, wy]) => [wx, wy, 52, 42]);
+    else if (d.kind === 'houses') for (let k = 0; k < 3; k++) { const hx = x + 40 + k * (w / 3), hw = w / 3 - 80, hy = y + 60; for (const [wx, wy] of houseRowWins(hx, hy, hw)) wins.push([wx, wy, 36, 30]); wins.push([hx + hw / 2 - 4, hy + (h - 60) - 80, 8, 8]); }
+    else if (d.kind === 'building') for (let wy = y + 14; wy < y + h - 20; wy += 34) for (let wx = x + 14; wx < x + w - 24; wx += 34) if (rnd(wx, wy) > 0.35) wins.push([wx, wy, 16, 18]);
+    wins.forEach(([wx, wy, ww, wh], k) => {
+      const r = rnd(wx | 0, wy | 0, 91); if (r < 0.25) return; // a dark window
+      const c = r > 0.8 ? '150,200,255' : '255,190,110';
+      g.globalCompositeOperation = 'source-over';
+      const gr = g.createLinearGradient(0, wy, 0, wy + wh); gr.addColorStop(0, `rgba(${c},0.75)`); gr.addColorStop(1, `rgba(${c},0.45)`); g.fillStyle = gr;
+      const inset = d.kind === 'housefront' ? 10 : 0, win2 = d.kind === 'houses'; g.fillRect(wx + inset, wy, ww - inset * 2, wh);
+      if (d.kind === 'housefront' || (win2 && ww > 10)) { g.fillStyle = 'rgba(14,12,20,0.85)'; g.fillRect(wx + ww / 2 - 1.5, wy, 3, wh); g.fillRect(wx + inset, wy + wh / 2 - 1.5, ww - inset * 2, 3); if (r > 0.55) { g.fillStyle = 'rgba(10,8,14,0.7)'; g.beginPath(); g.arc(wx + ww * 0.62, wy + wh * 0.55, 6, 0, 7); g.fill(); g.fillRect(wx + ww * 0.62 - 7, wy + wh * 0.62, 14, wh * 0.38); } }
+      g.globalCompositeOperation = 'lighter';
+      const cx = wx + ww / 2, cy = wy + wh / 2, R = Math.max(ww, wh) * 1.6, hg = g.createRadialGradient(cx, cy, 0, cx, cy, R); hg.addColorStop(0, `rgba(${c},0.22)`); hg.addColorStop(1, `rgba(${c},0)`); g.fillStyle = hg; g.fillRect(cx - R, cy - R, R * 2, R * 2);
+      if (d.kind === 'housefront') { g.fillStyle = `rgba(${c},0.1)`; g.beginPath(); g.moveTo(wx, wy + wh + 6); g.lineTo(wx + ww, wy + wh + 6); g.lineTo(wx + ww + 18, wy + wh + 70); g.lineTo(wx - 18, wy + wh + 70); g.fill(); }
+    });
+  }
+  g.restore();
+}
 function roomDetail(g, room, T, solid, seed) {
   const W = room.w, H = room.h, rim = (a) => rgba(T.rim, a);
   g.save();
@@ -462,6 +560,107 @@ function roomDetail(g, room, T, solid, seed) {
     }
   }
   g.restore();
+}
+
+
+// v2.28: layered depth for every area, baked into the room once (no cost per frame).
+// Indoors: the back wall is broken into deep bays between pillars, each with its own far wall, light and
+// props for that kind of place. Outdoors: a row of building fronts or structures behind the play space.
+const SCENE = {
+  tunnel: { bay: 15, pil: '#1a2329', far: '#0a1014', acc: '255,200,120', arch: true },
+  basement: { bay: 13, pil: '#211a1d', far: '#0d0a0c', acc: '255,160,80' },
+  house: { bay: 12, pil: '#2a2030', far: '#140f18', acc: '255,200,140' },
+  store: { bay: 13, pil: '#16302c', far: '#0a1413', acc: '120,255,220' },
+  hangar: { bay: 16, pil: '#14262b', far: '#081114', acc: '110,240,230' },
+  lab: { bay: 13, pil: '#2a121c', far: '#12070c', acc: '255,80,90' },
+  shaft: { bay: 11, pil: '#1c1418', far: '#0b0709', acc: '255,110,70' },
+};
+const bayLampMap = new Map();
+const bayKey = (room) => room.id + ':' + room.w + 'x' + room.h + ':' + room.index;
+function roomScenery(g, room, T, solid, seed) {
+  const S = SCENE[room.theme]; if (!S || T.out) return;
+  const lamps = []; bayLampMap.set(bayKey(room), lamps); g._bayLamps = lamps;
+  const W = room.w * TILE, H = room.h * TILE, P = S.bay * TILE, pw = 34;
+  const off = Math.round(rnd(seed, 3, 77) * P * 0.5) - P * 0.25;
+  const acc = (a) => rgba(S.acc, a), rim = (a) => rgba(T.rim, a);
+  g.save();
+  for (let bx = off, i = 0; bx < W; bx += P, i++) {
+    const x0 = bx + pw, x1 = bx + P, bw = x1 - x0; if (x1 < 0 || x0 > W) continue;
+    const top = 26, d = 30; // recess depth in px
+    // the recess: side walls and ceiling in shade, then the far wall
+    g.fillStyle = 'rgba(0,0,6,0.38)'; g.fillRect(x0, top, bw, H - top);
+    g.fillStyle = S.far;
+    if (S.arch) { g.beginPath(); g.moveTo(x0 + d, H); g.lineTo(x0 + d, top + d + 60); g.quadraticCurveTo(x0 + bw / 2, top + d - 30, x1 - d, top + d + 60); g.lineTo(x1 - d, H); g.closePath(); g.fill(); }
+    else g.fillRect(x0 + d, top + d, bw - d * 2, H - top - d);
+    // a lighter edge where the side walls turn into the far wall, so the bay reads as deep
+    g.strokeStyle = rim(0.3); g.lineWidth = 2; g.beginPath(); g.moveTo(x0, top); g.lineTo(x0 + d, top + d); g.moveTo(x1, top); g.lineTo(x1 - d, top + d); g.stroke();
+    g.fillStyle = rim(0.05); g.beginPath(); g.moveTo(x0, top); g.lineTo(x1, top); g.lineTo(x1 - d, top + d); g.lineTo(x0 + d, top + d); g.closePath(); g.fill();
+    const fx = x0 + d, fw = bw - d * 2, fh = H - top - d, fy = top + d;
+    // what is in the far wall, by area
+    themeBay(g, room.theme, fx, fy, fw, fh, S, T, seed + i * 17, i);
+    // far haze in the area's colour, brightest low down, so each bay has its own pool of light
+    const hz = g.createLinearGradient(0, fy, 0, H); hz.addColorStop(0, acc(0.02)); hz.addColorStop(1, acc(0.16)); g.fillStyle = hz; g.fillRect(fx, fy, fw, fh);
+    // the pillar between bays: a lit edge on one side, shade on the other, a capital and a base
+    const px = bx;
+    g.fillStyle = S.pil; g.fillRect(px, 0, pw, H);
+    const pg = g.createLinearGradient(px, 0, px + pw, 0); pg.addColorStop(0, rim(0.34)); pg.addColorStop(0.18, rim(0.1)); pg.addColorStop(0.7, 'rgba(0,0,6,0.2)'); pg.addColorStop(1, 'rgba(0,0,6,0.5)');
+    g.fillStyle = pg; g.fillRect(px, 0, pw, H);
+    g.fillStyle = 'rgba(0,0,6,0.5)'; g.fillRect(px - 5, top - 10, pw + 10, 10); g.fillStyle = rim(0.18); g.fillRect(px - 5, top - 10, pw + 10, 1.5);
+    for (let yy = top + 90; yy < H; yy += 160) { g.fillStyle = 'rgba(0,0,6,0.35)'; g.fillRect(px, yy, pw, 3); g.fillStyle = rim(0.1); g.fillRect(px, yy + 3, pw, 1); }
+  }
+  g.restore(); g._bayLamps = null;
+}
+function themeBay(g, theme, x, y, w, h, S, T, seed, i) {
+  const acc = (a) => rgba(S.acc, a), rim = (a) => rgba(T.rim, a), H = y + h;
+  const lamp = (lx, ly, r, a) => { if (g._bayLamps) g._bayLamps.push({ x: lx, y: ly, r, a }); g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(lx, ly, 0, lx, ly, r); gr.addColorStop(0, acc(a)); gr.addColorStop(0.35, acc(a * 0.35)); gr.addColorStop(1, acc(0)); g.fillStyle = gr; g.fillRect(lx - r, ly - r, r * 2, r * 2); g.restore(); g.fillStyle = acc(Math.min(1, a * 2.4)); g.beginPath(); g.arc(lx, ly, 3, 0, 7); g.fill(); };
+  if (theme === 'tunnel') {
+    // tiled bands along the far wall and caged lamps
+    for (let yy = H - 220; yy > y + 60; yy -= 260) { g.fillStyle = rim(0.13); g.fillRect(x, yy, w, 26); g.fillStyle = 'rgba(0,0,6,0.3)'; for (let k = x; k < x + w; k += 24) g.fillRect(k, yy, 1.5, 26); g.fillStyle = acc(0.12); g.fillRect(x, yy + 30, w, 3); }
+    for (let yy = H - 150; yy > y + 80; yy -= 300) lamp(x + w / 2, yy, 150, 0.42);
+    g.fillStyle = 'rgba(0,0,6,0.5)'; g.fillRect(x, H - 40, w, 40);
+  } else if (theme === 'basement') {
+    // pipes along the top with joints, a hanging bulb, shelves of old boxes
+    for (const [py, r] of [[y + 18, 7], [y + 36, 4]]) { g.fillStyle = '#2a2224'; g.fillRect(x, py - r, w, r * 2); g.fillStyle = rim(0.16); g.fillRect(x, py - r, w, 1.5); for (let k = x + 30; k < x + w; k += 90) { g.fillStyle = '#3a2e2a'; g.fillRect(k, py - r - 2, 8, r * 2 + 4); } }
+    const bx = x + w * (0.3 + rnd(seed, 1, 5) * 0.4); g.strokeStyle = 'rgba(0,0,0,0.7)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(bx, y + 40); g.lineTo(bx, y + 120); g.stroke(); lamp(bx, y + 126, 190, 0.5);
+    for (let yy = H - 100; yy > y + 180; yy -= 200) { g.fillStyle = '#1e1719'; g.fillRect(x + 12, yy, w - 24, 6); for (let k = x + 20; k < x + w - 40; k += 34 + rnd(k, yy, seed) * 20) { g.fillStyle = rnd(k, yy, seed + 1) > 0.5 ? '#2a2018' : '#231c1e'; const bh = 18 + rnd(k, yy, seed + 2) * 22; g.fillRect(k, yy - bh, 26, bh); } }
+  } else if (theme === 'house') {
+    // wainscot panels low down, a picture rail, frames and a warm wall light
+    const wy = H - 120; g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x, wy, w, 120); g.fillStyle = rim(0.28); g.fillRect(x, wy, w, 2.5);
+    for (let k = x + 10; k < x + w - 40; k += 64) { g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 2; g.strokeRect(k, wy + 18, 50, 80); }
+    for (let yy = wy - 90; yy > y + 40; yy -= 220) { const fw = 40 + rnd(seed, yy, 3) * 40, fx = x + 20 + rnd(seed, yy, 4) * (w - fw - 40); g.fillStyle = '#3a2a22'; g.fillRect(fx - 4, yy - 4, fw + 8, 50); g.fillStyle = ['#3a5070', '#6a3434', '#3a6a50'][Math.abs(i + yy) % 3]; g.fillRect(fx, yy, fw, 42); g.fillStyle = 'rgba(255,220,170,0.12)'; g.fillRect(fx, yy, fw, 8); lamp(fx + fw / 2, yy - 18, 130, 0.5); }
+  } else if (theme === 'store') {
+    // a neon sign over the far shelves, and shelving fading into the dark
+    const words = ['OPEN', '24/7', 'SNACKS', 'COLD', 'DEALS']; const word = words[(seed + i) % words.length];
+    g.save(); g.font = '26px Pop'; g.textAlign = 'center'; g.globalCompositeOperation = 'lighter';
+    const nc = (i % 2) ? '255,90,170' : '90,240,220';
+    for (const [b, a] of [[10, 0.12], [4, 0.25], [0, 0.85]]) { g.shadowColor = `rgba(${nc},${a})`; g.shadowBlur = b; g.fillStyle = `rgba(${nc},${a})`; g.fillText(word, x + w / 2, y + 44); }
+    g.restore();
+    for (let yy = H - 40; yy > y + 80; yy -= 90) { g.fillStyle = '#0f1d1b'; g.fillRect(x + 8, yy, w - 16, 5); for (let k = x + 12; k < x + w - 20; k += 9) { if (rnd(k, yy, seed) > 0.25) { g.fillStyle = ['#2a3a5a', '#5a2a3a', '#3a5a2a', '#5a4a2a'][Math.floor(rnd(k, yy, seed + 1) * 4)]; const bh = 14 + rnd(k, yy, seed + 2) * 20; g.fillRect(k, yy - bh, 7, bh); } } }
+    g.fillStyle = 'rgba(0,0,6,0.35)'; g.fillRect(x, y + 60, w, h - 60);
+  } else if (theme === 'hangar') {
+    // a big ribbed shutter door with hazard chevrons and a bay number, under a cyan work light
+    const sy = y + 70; g.fillStyle = '#0f1c20'; g.fillRect(x + 10, sy, w - 20, H - sy);
+    for (let yy = sy; yy < H; yy += 14) { g.fillStyle = 'rgba(0,0,6,0.45)'; g.fillRect(x + 10, yy, w - 20, 2); g.fillStyle = rim(0.05); g.fillRect(x + 10, yy + 2, w - 20, 1); }
+    g.save(); g.beginPath(); g.rect(x + 10, H - 46, w - 20, 22); g.clip(); for (let k = x - 30; k < x + w; k += 26) { g.fillStyle = 'rgba(216,162,58,0.55)'; g.beginPath(); g.moveTo(k, H - 46); g.lineTo(k + 13, H - 46); g.lineTo(k + 35, H - 24); g.lineTo(k + 22, H - 24); g.fill(); } g.restore();
+    g.font = '40px Pop'; g.textAlign = 'center'; g.fillStyle = rim(0.26); g.fillText(`BAY ${i + 1}`, x + w / 2, sy + 70); g.textAlign = 'left';
+    g.fillStyle = '#0a1316'; g.fillRect(x - 30, y + 30, w + 60, 12); lamp(x + w / 2, y + 46, 200, 0.42);
+    g.save(); g.globalCompositeOperation = 'lighter'; const cg = g.createLinearGradient(0, y + 46, 0, H); cg.addColorStop(0, acc(0.16)); cg.addColorStop(1, acc(0.02)); g.fillStyle = cg; g.beginPath(); g.moveTo(x + w / 2 - 14, y + 46); g.lineTo(x + w / 2 + 14, y + 46); g.lineTo(x + w / 2 + 120, H); g.lineTo(x + w / 2 - 120, H); g.fill(); g.restore();
+  } else if (theme === 'lab') {
+    // a long window into a red-lit room: tanks and racks behind the glass, with a Korp stripe under it
+    const gy = y + 50, gh = Math.min(170, h - 150); if (gh > 60) {
+      g.fillStyle = '#2a0a12'; g.fillRect(x + 10, gy, w - 20, gh);
+      g.save(); g.globalCompositeOperation = 'lighter'; const rg = g.createLinearGradient(0, gy, 0, gy + gh); rg.addColorStop(0, acc(0.04)); rg.addColorStop(1, acc(0.17)); g.fillStyle = rg; g.fillRect(x + 10, gy, w - 20, gh); g.restore();
+      for (let k = x + 30; k < x + w - 40; k += 70) { g.fillStyle = '#12050a'; if (rnd(k, gy, seed) > 0.5) { g.beginPath(); g.ellipse(k + 16, gy + gh - 60, 16, 8, 0, 0, 7); g.fill(); g.fillRect(k, gy + gh - 60, 32, 60); } else { g.fillRect(k, gy + 30, 30, gh - 30); g.fillStyle = 'rgba(120,255,160,0.5)'; for (let j = gy + 40; j < gy + gh - 10; j += 14) g.fillRect(k + 6, j, 3, 2); } }
+      g.strokeStyle = 'rgba(0,0,0,0.7)'; g.lineWidth = 4; g.strokeRect(x + 10, gy, w - 20, gh); for (let k = x + 10 + (w - 20) / 3; k < x + w - 20; k += (w - 20) / 3) { g.beginPath(); g.moveTo(k, gy); g.lineTo(k, gy + gh); g.stroke(); }
+      g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 6; g.beginPath(); g.moveTo(x + 40, gy + gh - 10); g.lineTo(x + 90, gy + 10); g.stroke();
+      g.fillStyle = 'rgba(200,40,50,0.4)'; g.fillRect(x, gy + gh + 14, w, 5);
+    }
+    for (let yy = H - 60; yy > gy + gh + 60; yy -= 120) { for (let k = x + 12; k < x + w - 12; k += 18) { g.fillStyle = rnd(k, yy, seed) > 0.7 ? 'rgba(255,90,90,0.6)' : 'rgba(255,90,90,0.15)'; g.fillRect(k, yy, 6, 2); } }
+  } else if (theme === 'shaft') {
+    // guide rails, cross beams, a floor number and red emergency lamps
+    for (const rx of [x + w * 0.25, x + w * 0.75]) { g.fillStyle = '#1e1619'; g.fillRect(rx - 6, y, 12, h); g.fillStyle = rim(0.12); g.fillRect(rx - 6, y, 2, h); }
+    for (let yy = H - 40, n = 1; yy > y + 40; yy -= 180, n++) { g.fillStyle = '#18111a'; g.fillRect(x, yy, w, 8); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 2; for (let k = x; k < x + w - 30; k += 40) { g.beginPath(); g.moveTo(k, yy); g.lineTo(k + 20, yy + 8); g.lineTo(k + 40, yy); g.stroke(); } g.font = '22px Pop'; g.textAlign = 'center'; g.fillStyle = rim(0.3); g.fillText(`B${n + (seed % 3)}`, x + w / 2, yy - 20); g.textAlign = 'left'; lamp(x + 18 + (n % 2) * (w - 36), yy - 30, 110, 0.45); }
+  }
 }
 
 function drawWall(g, T, W, H, seed) {
@@ -757,13 +956,21 @@ function drawDeco(g, d, T, room) {
       break;
     }
     case 'houses': {
+      // v2.28: three terraced houses behind the street, with brick, roof tiles, a chimney, a door with a
+      // porch lamp and framed windows (lit in the window pass after the dark pass)
+      const cols = ['#a0705a', '#6a86a6', '#a6925a'];
       for (let k = 0; k < 3; k++) {
-        const hx = x + 40 + k * (w / 3), hw = w / 3 - 80, hy = y + 60;
-        g.fillStyle = ['#c98a6a', '#8aa6c9', '#c9b46a'][k]; g.fillRect(hx, hy, hw, h - 60);
-        g.fillStyle = shade(['#c98a6a', '#8aa6c9', '#c9b46a'][k], -0.35); g.beginPath(); g.moveTo(hx - 16, hy); g.lineTo(hx + hw / 2, hy - 56); g.lineTo(hx + hw + 16, hy); g.closePath(); g.fill();
-        g.strokeStyle = INK; g.lineWidth = 3; g.stroke(); g.strokeRect(hx, hy, hw, h - 60);
-        g.fillStyle = '#fff1b8'; for (const wx of [hx + 20, hx + hw - 56]) { g.fillRect(wx, hy + 30, 36, 30); g.strokeRect(wx, hy + 30, 36, 30); }
-        g.font = '20px Pop'; g.fillStyle = INK; g.textAlign = 'center'; g.fillText(String(k + 1), hx + hw / 2, hy - 14);
+        const hx = x + 40 + k * (w / 3), hw = w / 3 - 80, hy = y + 60, hh = h - 60, col = cols[k];
+        g.fillStyle = grad(g, 0, hy, 0, hy + hh, [shade(col, 0.05), col, shade(col, -0.35)]); g.fillRect(hx, hy, hw, hh);
+        g.fillStyle = 'rgba(0,0,0,0.18)'; for (let ky = hy + 10, r = 0; ky < hy + hh; ky += 10, r++) { g.fillRect(hx, ky, hw, 1.2); for (let bx = hx + (r % 2) * 11; bx < hx + hw; bx += 22) g.fillRect(bx, ky - 10, 1.2, 10); }
+        g.fillStyle = shade(col, -0.55); g.fillRect(hx + hw * 0.7, hy - 52, 14, 34);
+        g.fillStyle = shade(col, -0.4); g.beginPath(); g.moveTo(hx - 16, hy); g.lineTo(hx + hw / 2, hy - 56); g.lineTo(hx + hw + 16, hy); g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 1.2; for (let t = 0.25; t < 1; t += 0.25) { g.beginPath(); g.moveTo(hx - 16 + (hw / 2 + 16) * t, hy - 56 * t); g.lineTo(hx + hw + 16 - (hw / 2 + 16) * t, hy - 56 * t); g.stroke(); }
+        g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(hx - 16, hy); g.lineTo(hx + hw / 2, hy - 56); g.lineTo(hx + hw + 16, hy); g.closePath(); g.stroke(); g.strokeRect(hx, hy, hw, hh);
+        // door and step
+        const dx = hx + hw / 2 - 15; g.fillStyle = shade(col, -0.6); g.fillRect(dx, hy + hh - 64, 30, 64); g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(dx - 6, hy + hh - 6, 42, 6); g.fillStyle = '#d8b04a'; g.fillRect(dx + 22, hy + hh - 34, 3, 3);
+        for (const [wx, wy] of houseRowWins(hx, hy, hw)) { g.fillStyle = '#16121c'; g.fillRect(wx - 3, wy - 3, 42, 36); g.fillStyle = '#0c0a12'; g.fillRect(wx, wy, 36, 30); g.fillStyle = shade(col, -0.5); g.fillRect(wx - 5, wy + 31, 46, 4); }
+        g.font = '20px Pop'; g.fillStyle = INK; g.textAlign = 'center'; g.fillText(String(k + 1), hx + hw / 2, hy - 14); g.textAlign = 'left';
       }
       break;
     }
@@ -803,13 +1010,29 @@ function drawDeco(g, d, T, room) {
     }
     case 'counter': { glossBox(g, x, y + 8, w, h - 8, '#e86f9a', 4); glossBox(g, x - 4, y, w + 8, 12, '#fafafa', 3, 2.5); glossBox(g, x + 20, y - 26, 34, 26, '#3a3640', 3, 2.5); break; }
     case 'housefront': {
-      // a house front on the street: wall, roof, windows and the big door you can walk through
-      g.fillStyle = d.c || '#4a3e58'; g.fillRect(x, y + 34, w, h - 34);
-      g.fillStyle = 'rgba(0,0,0,0.25)'; for (let k = y + 50; k < y + h; k += 16) g.fillRect(x, k, w, 2);
-      g.fillStyle = '#2a2232'; g.beginPath(); g.moveTo(x - 14, y + 36); g.lineTo(x + w / 2, y - 10); g.lineTo(x + w + 14, y + 36); g.closePath(); g.fill();
-      g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 3; g.stroke();
-      for (const wx of [0.12, 0.66]) { glossBox(g, x + w * wx, y + 58, 52, 42, '#2b3550', 3, 2.5); g.fillStyle = 'rgba(255,190,110,0.55)'; g.fillRect(x + w * wx + 6, y + 64, 40, 30); }
-      g.font = '15px Pop'; g.fillStyle = 'rgba(255,240,210,0.75)'; g.textAlign = 'center'; g.fillText(d.label || '', x + w / 2, y + 52); g.textAlign = 'left';
+      // v2.28: a proper house front: brick, a shingled roof with a chimney, framed windows with sills and
+      // curtains, a drainpipe and a name board. Its windows are lit in a separate pass, after the dark pass
+      const col = d.c || '#4a3e58';
+      g.fillStyle = grad(g, 0, y + 34, 0, y + h, [shade(col, 0.08), col, shade(col, -0.3)]); g.fillRect(x, y + 34, w, h - 34);
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      for (let k = y + 44, r = 0; k < y + h; k += 12, r++) { g.fillRect(x, k, w, 1.5); for (let bx = x + (r % 2) * 14; bx < x + w; bx += 28) g.fillRect(bx, k - 12, 1.5, 12); }
+      g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x, y + h - 26, w, 26);
+      // roof and chimney
+      g.fillStyle = '#2a2232'; g.fillRect(x + w * 0.72, y - 20, 18, 40);
+      g.beginPath(); g.moveTo(x - 14, y + 36); g.lineTo(x + w / 2, y - 10); g.lineTo(x + w + 14, y + 36); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.06)'; g.lineWidth = 1.5; for (let k = 1; k < 5; k++) { const t = k / 5; g.beginPath(); g.moveTo(x - 14 + (w / 2 + 14) * t, y + 36 - 46 * t); g.lineTo(x + w + 14 - (w / 2 + 14) * t, y + 36 - 46 * t); g.stroke(); }
+      g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 14, y + 36); g.lineTo(x + w / 2, y - 10); g.lineTo(x + w + 14, y + 36); g.stroke();
+      // drainpipe
+      g.fillStyle = '#20202a'; g.fillRect(x + w - 10, y + 36, 5, h - 36); g.fillRect(x - 6, y + 34, w + 12, 5);
+      // windows: frames, sills and curtains (the glass is lit later)
+      for (const [wx, wy] of houseWins(d, x, y, w, h)) {
+        g.fillStyle = '#1a1622'; g.fillRect(wx - 4, wy - 4, 60, 50); g.fillStyle = '#0e0c14'; g.fillRect(wx, wy, 52, 42);
+        g.fillStyle = shade(col, -0.45); g.fillRect(wx - 7, wy + 44, 66, 6);
+        g.fillStyle = 'rgba(120,40,50,0.6)'; g.fillRect(wx, wy, 10, 42); g.fillRect(wx + 42, wy, 10, 42);
+      }
+      // name board
+      g.fillStyle = 'rgba(0,0,0,0.45)'; roundRect(g, x + w / 2 - 70, y + 38, 140, 20, 4); g.fill();
+      g.font = '15px Pop'; g.fillStyle = 'rgba(255,240,210,0.75)'; g.textAlign = 'center'; g.fillText(d.label || '', x + w / 2, y + 53); g.textAlign = 'left';
       break;
     }
     case 'portaldoor': {
@@ -964,8 +1187,12 @@ export function roomLights(room) {
     if (d.kind === 'pump') L.push({ x: x + w / 2, y: y + 28, r: 70, c: 'rgba(120,255,170,', a: 0.4 });
     if (d.kind === 'dronerack') L.push({ x: x + w / 2, y: y + h - 26, r: 110, c: 'rgba(255,70,60,', a: 0.35, flick: 0.4 });
   }
-  if (!L.length && !T.out && !room.dark) L.push({ x: (room.gx + room.w / 2) * TILE, y: (room.gy + 2) * TILE, r: 420, c: `rgba(${T.glow},`, a: 0.22, flick: 0.05 });
-  if (!L.length && room.dark) L.push({ x: (room.gx + room.w / 2) * TILE, y: (room.gy + 3) * TILE, r: 260, c: 'rgba(255,220,160,', a: 0.3 });
+  // v2.28: in dark rooms the lamps in the back-wall bays cut through the dark too (their glow is already baked in)
+  const bayL = room.dark ? bayLampMap.get(bayKey(room)) : null, Sc = SCENE[room.theme];
+  const hadOwn = L.length;
+  if (bayL && Sc) for (const b of bayL) L.push({ x: room.gx * TILE + b.x, y: room.gy * TILE + b.y, r: b.r * 1.25, c: `rgba(${Sc.acc},`, a: Math.min(0.8, b.a * 1.6), bay: 1 });
+  if (!hadOwn && !T.out && !room.dark) L.push({ x: (room.gx + room.w / 2) * TILE, y: (room.gy + 2) * TILE, r: 420, c: `rgba(${T.glow},`, a: 0.22, flick: 0.05 });
+  if (!hadOwn && room.dark) L.push({ x: (room.gx + room.w / 2) * TILE, y: (room.gy + 3) * TILE, r: 260, c: 'rgba(255,220,160,', a: 0.3 });
   return L;
 }
 

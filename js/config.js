@@ -1,9 +1,21 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.27.0';
-export const VERSION_LABEL = 'v2.27';
+export const VERSION = '2.28.0';
+export const VERSION_LABEL = 'v2.28';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.28.0', date: '2026-12-22', title: 'Lights On',
+    summary: 'Every area looks different now: deep halls with their own lights indoors, and a lit-up city with landmarks outside. Still dark, still the same layouts.',
+    items: [
+      'Indoors, the back walls open into deep bays between pillars, and each kind of place has its own: tiled tunnels with caged lamps, basement pipes and a hanging bulb, a house with picture frames and wall lights, a corner store with neon signs, hangar shutter doors under cyan work lights, a lab with a red-lit window into the next room, and an elevator shaft with floor numbers and emergency lamps',
+      'In the darkest rooms those lamps light up the dark too, so you can see more of where you are going',
+      'Outside, the city behind you is lit: whole floors with their lights on, red lights on the tall towers and neon signs on the near buildings',
+      'Each outdoor area has its own landmark far off: a Korp airship over the motorway, the Enlinement Tower with its searchlight over the streets, a crane over the scrapyard, a billboard over the rooftops and a mast by the radio tower',
+      'The houses on the street have brick, roof tiles, doors with porch lamps, and windows lit warm or cold (some with someone inside)',
+      'All of it is drawn once when you enter an area, so it does not slow the game down',
+    ],
+  },
   {
     version: '2.27.0', date: '2026-12-22', title: 'Night Shift',
     summary: 'Free Roam has jobs your whole crew works on together, a Korp Captain with a bounty, a two-key vault, and 8 Korp posters to tag.',

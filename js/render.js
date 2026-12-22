@@ -104,6 +104,7 @@ export class Renderer {
     if (q === 'high') {
       g.save(); g.globalCompositeOperation = 'lighter';
       for (const r of vis) for (const L of this.lightsFor(r)) {
+        if (L.bay || L.x + L.r < cam.x || L.x - L.r > cam.x + WVW || L.y + L.r < cam.y || L.y - L.r > cam.y + WVH + 230) continue;
         const fk = this.flick(L);
         this.glow(g, L.x, L.y, L.r, L.c, L.a * 0.55 * fk);
         if (L.cone) {
@@ -316,7 +317,8 @@ export class Renderer {
     const b = game.me.body;
     hole(b.x + b.w / 2, b.y + b.h / 2, game.me.isDiboy ? 260 : 190, 1);
     for (const p of game.players.values()) if (p.seen && !p.out && !p.es) hole(p.rx + p.w / 2, p.ry + p.h / 2, 130, 0.8);
-    for (const r of vis) for (const L of this.lightsFor(r)) hole(L.x, L.y, L.r * 1.1, 0.85 * this.flick(L));
+    // v2.28: only lights whose glow reaches the screen cut a hole
+    for (const r of vis) for (const L of this.lightsFor(r)) { const R1 = L.r * 1.1; if (L.x + R1 < cam.x || L.x - R1 > cam.x + WVW || L.y + R1 < cam.y || L.y - R1 > cam.y + WVH) continue; hole(L.x, L.y, R1, 0.85 * this.flick(L)); }
     const E = game.enemies;
     if (E) {
       for (const d of E.drones) if (!d.dead) { this.cone(lg, (d.rx - cam.x) * S * Z, (d.ry - cam.y) * S * Z, S * Z, d.alert); hole(d.rx, d.ry, 60, 0.7); }
