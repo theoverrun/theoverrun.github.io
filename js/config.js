@@ -1,9 +1,16 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.40.0';
-export const VERSION_LABEL = 'v2.40.0';
+export const VERSION = '2.40.1';
+export const VERSION_LABEL = 'v2.40.1';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.40.1', date: '2026-12-23', title: 'Sharper Menus',
+    summary: 'A small fix found while checking the new menus on the live site.',
+    items: [
+      "Fixed: in the Wardrobe, the colour dot on the character card covered the first letter of Sarah's name",
+    ],
+  },
   {
     version: '2.40.0', date: '2026-12-23', title: 'Sharper Menus',
     summary: 'A polish pass on the menus, found by checking every screen at Chromebook size.',

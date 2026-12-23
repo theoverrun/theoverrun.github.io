@@ -1937,6 +1937,7 @@ html body .panel.controls .cgroup h3 { margin: 0 0 2px; padding: 0 12px; height:
 /* ----- v2.40 refinement pass (UnSlop, Taste, UI UX Pro Max, Agent Skills) ----- */
 /* wardrobe: one accent. The picked option is cream with a red rail, not neon green; labels at reading size */
 html body .panel.wardrobe .opt { --ac: transparent; padding: 7px 12px 7px 14px !important; }
+html body .panel.wardrobe .opt.wide { padding-left: 36px !important; }
 html body .panel.wardrobe .opt b { font: 600 13px/1.2 'PopT' !important; font-style: normal !important; color: var(--sg-cream) !important; }
 html body .panel.wardrobe .opt span { font: 500 11px/1.3 'PopT' !important; color: var(--sg-muted) !important; }
 html body .panel.wardrobe .opt.cost span { color: var(--sg-gold) !important; }
