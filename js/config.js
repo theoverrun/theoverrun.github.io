@@ -1,9 +1,19 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.40.1';
-export const VERSION_LABEL = 'v2.40.1';
+export const VERSION = '2.41.0';
+export const VERSION_LABEL = 'v2.41';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.41.0', date: '2026-12-23', title: 'Raid Ticket',
+    summary: 'The menus are made of rounded colour tiles now. The game itself is the same.',
+    items: [
+      'Your next raid is a ticket: pick a difficulty, then tear off the stub to deploy',
+      'Each mode on the home screen has its own colour, so you can find it at a glance',
+      'The side menu shows the page you are on as a solid red tile',
+      'Rounded cards, buttons and key caps on every page and pop-up',
+    ],
+  },
   {
     version: '2.40.1', date: '2026-12-23', title: 'Sharper Menus',
     summary: 'A small fix found while checking the new menus on the live site.',

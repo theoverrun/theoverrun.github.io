@@ -1970,3 +1970,72 @@ html body .panel ::-webkit-scrollbar-thumb { background: rgba(241,236,224,.2); b
 html body .panel ::-webkit-scrollbar-track { background: transparent; }
 /* people who ask their computer for less motion get it in the menus too */
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+/* ================= Tiles: rounded blocks, solid colour, the raid as a tear-off ticket =================
+   Same Signal look, art and fonts. Only the shapes and the colour blocks change. */
+:root { --tr: 14px; --tr2: 9px; --t-gold: #ffc531; --t-sky: #a9cbe6; }
+/* rail: a floating block, the page you are on is a solid red tile */
+.sgrail { left: 8px; top: 8px; bottom: 8px; width: 60px; border-radius: var(--tr); background: rgba(16,18,23,.96); box-shadow: none; padding: 8px 5px 4px; }
+.sgtab { border-radius: var(--tr2); font-size: 10px; }
+.sgtab.on, .sgtab.on:hover { background: var(--sg-red); color: #fff; }
+.sgtab.on::before { display: none; }
+.home.sg .sgtop { left: 68px; background: none; }
+.home.sg .sgtop h1 { font-size: 21px; }
+.sgchip { border-radius: 99px; background: rgba(16,18,23,.92); box-shadow: none; }
+.home.sg .sgnews { border-radius: var(--tr); background: rgba(16,18,23,.92); box-shadow: none; padding-left: 14px; }
+.home.sg .rankbadge { border-radius: var(--tr); background: rgba(16,18,23,.92); box-shadow: none; padding: 7px 14px 8px; }
+.home.sg .rankbadge:hover, .home.sg .rankbadge:focus-visible { box-shadow: 0 0 0 1.5px var(--rk); }
+/* modes: one solid colour each, dark text on the light ones */
+.sgmode { border-radius: var(--tr); box-shadow: none; overflow: hidden; transition: transform .14s, filter .14s; }
+.sgmode .sgmtop, .sgmode.primary .sgmtop { background: none; height: 24px; padding: 0 9px; }
+.sgmode.primary, .sgmode.primary:hover { background: var(--sg-red); box-shadow: none; }
+.sgmode.primary small, .sgmode.primary b { color: #fff; }
+.sgmode:nth-child(2):not(.locked), .sgmode:nth-child(2):not(.locked):hover { background: var(--t-gold); }
+.sgmode:nth-child(3):not(.locked), .sgmode:nth-child(3):not(.locked):hover { background: var(--t-sky); }
+.sgmode:nth-child(4):not(.locked), .sgmode:nth-child(4):not(.locked):hover { background: var(--sg-cream); }
+.sgmode:not(.primary, .locked) :is(b, small, .sgkey) { color: #15161a; }
+.sgmode:hover { box-shadow: none; transform: translateY(-3px); }
+.sgmode:active { transform: scale(.98); }
+/* the raid is a ticket: the picture, the details, then a stub you tear off to deploy */
+.home.sg .sgraid { border-radius: 18px; background: rgba(16,18,23,.96); box-shadow: none; overflow: hidden; -webkit-mask: radial-gradient(circle 8px at 0 calc(100% - 82px), #0000 97%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 8px at 100% calc(100% - 82px), #0000 97%, #000) 100% 0 / 51% 100% no-repeat; mask: radial-gradient(circle 8px at 0 calc(100% - 82px), #0000 97%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 8px at 100% calc(100% - 82px), #0000 97%, #000) 100% 0 / 51% 100% no-repeat; }
+.home.sg .sgraid::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: 81px; border-top: 2px dashed rgba(241,236,224,.28); }
+.home.sg .sgraid .sghead { background: none; height: 32px; padding: 0 14px; }
+.home.sg .sgraid .sgart { margin: 0 10px; border-radius: var(--tr2); height: 116px; }
+.home.sg .sgrinfo { padding: 9px 14px 4px; }
+.home.sg .sgrinfo b { font-size: 25px; }
+.home.sg .sgdiffs { gap: 5px; }
+.sgdiff { border-radius: var(--tr2); background: rgba(241,236,224,.06); box-shadow: none; height: 40px; }
+.sgdiff.on, .sgdiff.on:hover { background: var(--sg-cream); box-shadow: none; }
+.sgdiff.on :is(b, small) { color: #15161a !important; }
+.sgdiff.on .sgradio { box-shadow: inset 0 0 0 5px var(--sg-red); }
+.sgdeploy { border-radius: var(--tr); position: relative; }
+.sgdeploy::after { content: ''; order: 2; margin-left: 10px; width: 46px; height: 32px; flex: none; background: linear-gradient(90deg, #fff 0 3px, #0000 0 5px, #fff 0 6px, #0000 0 9px, #fff 0 13px, #0000 0 15px, #fff 0 16px, #0000 0 18px, #fff 0 20px, #0000 0 24px, #fff 0 25px, #0000 0 27px, #fff 0 31px, #0000 0 33px, #fff 0 34px, #0000 0 37px, #fff 0 39px, #0000 0 41px, #fff 0 42px, #0000 0 43px, #fff 0 46px); opacity: .85; }
+.sgdeploy .sgkey { margin-left: auto; border-radius: 5px; }
+/* every page and pop-up */
+html body .panel { border-radius: 18px !important; box-shadow: 0 18px 50px rgba(0,0,0,.6) !important; }
+html body .panel.fullpage { border-radius: 0 !important; box-shadow: none !important; }
+html body .panel .btn, html body #screen .row .btn { border-radius: 99px !important; }
+html body .panel .seg, html body .panel .seg > * { border-radius: 99px !important; }
+html body .panel :is(input:not([type=range], [type=checkbox], [type=radio], [type=color]), select, .invsearch) { border-radius: 99px !important; }
+html body :is(.phead .px, .panel > .px) { border-radius: 99px !important; }
+.sgkey, .ckeys kbd { border-radius: 5px; }
+html body .panel :is(.sgpanel, .invtile, .invtab, .opt, .chcard, .upd, .star, .page, .cgroup, .rk, .rkhead, .cityprow, .wlock, .newbest, .invstat) { border-radius: var(--tr2) !important; }
+html body .panel :is(.sgpanel, .chcard, .upd, .cgroup, .invtile, .opt) { overflow: hidden; }
+html body .panel .cgroup { background: rgba(241,236,224,.05); }
+#updnudge .un { border-radius: 18px; } #updnudge button { border-radius: 99px; }
+/* the older page rules set square corners with more weight, so these name each part */
+html:not(#_):not(#_) body .home.sg .sgchip { border-radius: 99px !important; background: rgba(16,18,23,.92) !important; box-shadow: none !important; }
+html:not(#_):not(#_) body .panel :is(.pback, .invsort, .invcash, .invsearch) { border-radius: 99px !important; }
+html:not(#_):not(#_) body .panel :is(.pagekey, .invempt, .sw) { border-radius: 7px !important; }
+html:not(#_):not(#_) body .panel :is(.preview, .opt, .wlock, .invbigw, .tdeal, .tlocked, .page, .pghole, .cgroup) { border-radius: 12px !important; }
+html:not(#_):not(#_) body .panel :is(.invl, .invr) { border-radius: var(--tr) !important; }
+html:not(#_):not(#_) body .panel .tpic { border-radius: var(--tr2) !important; }
+html:not(#_):not(#_) body .panel :is(.tdeal, .page) { overflow: hidden; }
+html:not(#_):not(#_) body .panel.wardrobe .opts { box-shadow: none !important; background: none !important; }
+html:not(#_):not(#_) body .panel.wardrobe .opt:not(.on), html:not(#_):not(#_) body .panel .tdeal:not(.on) { background: rgba(241,236,224,.07) !important; box-shadow: none !important; }
+html:not(#_):not(#_) body .panel.wardrobe .opt.on { background: var(--sg-cream) !important; box-shadow: none !important; --ac: transparent; }
+html:not(#_):not(#_) body .panel.wardrobe .opt.on :is(b, span) { color: #15161a !important; }
+/* small fixes to the tiles: no old rail strip on rounded cards */
+html:not(#_):not(#_) body .panel .tdeal::before, html:not(#_):not(#_) body .panel .page::before { display: none !important; }
+html:not(#_):not(#_) body .panel .tdeal.on { box-shadow: inset 0 0 0 2px var(--sg-cream) !important; }
+html:not(#_):not(#_) body .panel .cgroup { box-shadow: none !important; }
