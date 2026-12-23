@@ -2422,7 +2422,7 @@ export class Renderer {
       g.font = '600 13.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)';
       const players = game.roster.size;
       g.fillText(game.net.online ? `${players} in the room${game.net.roomCode ? ' · code ' + game.net.roomCode : ''}` : `Solo · ${diffOf({ diff: game.lobby.diff }).name}`, 124, 36);
-      g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(`Next: ${game.lobby.chapter === 5 ? 'Free Roam' : 'Chapter ' + game.lobby.chapter + ', ' + ((CHAPTERS[game.lobby.chapter - 1] || {}).title || '')}${game.lobby.mode === 'player' ? ' · a player is the Enforcer' : ''}`, 124, 56);
+      g.fillStyle = 'rgba(244,234,214,0.78)'; g.fillText(`Next: ${game.lobby.chapter === 5 ? 'Free Roam' : 'Chapter ' + game.lobby.chapter + ', ' + ((CHAPTERS[game.lobby.chapter - 1] || {}).title || '')}${game.lobby.mode === 'player' ? ' · a player is the Enforcer' : ''}`, 124, 56);
       }
       g.restore(); g.save(); if (this.touch) g.translate(0, 64); this.uiAt(g, VW, 0); this.scrapCount(g, VW - 150, 12); g.restore();
       // v2.15: a pointer to the mission door while it is off to the right, so new players know where raids start
@@ -2449,7 +2449,7 @@ export class Renderer {
       this.card(g, px0, py0, PW, PH, m.isDiboy || low ? '#ff6a5e' : null, { noLine: !(m.isDiboy || low) });
       if (m.isDiboy) {
         g.font = '700 14px Cond'; g.fillStyle = '#ff6a5e'; g.fillText('You are the Enforcer', px0 + 12, py0 + 17);
-        g.font = '500 10px PopT'; g.fillStyle = 'rgba(241,236,224,0.65)'; g.fillText('Catch them all before they escape', px0 + 12, py0 + 31);
+        g.font = '500 10px PopT'; g.fillStyle = 'rgba(241,236,224,0.78)'; g.fillText('Catch them all before they escape', px0 + 12, py0 + 31);
       } else {
         g.font = '700 9px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.fillText(R.free ? `${charDef(m.look.char).name} · Level ${this.sv.level || 1}` : charDef(m.look.char).name, px0 + 10, py0 + 14);
         const sh = H.shake > 0 ? Math.sin(t * 95) * H.shake * 12 : 0;
@@ -2566,7 +2566,7 @@ export class Renderer {
     if (game.lootPanel) this.drawLootPanel(g, game, game.lootPanel);
     this.drawPops(g, game);
     // v2.12: in a raid the version sits on the hotbar's key line, so the scrap slot never covers it
-    if (!game.R || this.touch) { g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.4)'; g.textAlign = 'right'; g.fillText(VERSION_LABEL, VW - 14, VH - 12); }
+    if (!game.R || this.touch) { g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)'; g.textAlign = 'right'; g.fillText(VERSION_LABEL, VW - 14, VH - 12); }
     g.restore();
   }
 
@@ -2762,7 +2762,7 @@ export class Renderer {
     g.fillStyle = 'rgba(10,12,16,0.9)'; g.fillRect(x0, y0, PW, HH); g.fillStyle = '#ffc83d'; g.fillRect(x0, y0, 3, HH);
     g.font = '700 11px Cond'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#f4ead6';
     { const tt = String(L.title || ''); g.fillText(tt.charAt(0).toUpperCase() + tt.slice(1).toLowerCase(), x0 + 10, y0 + HH / 2 + 1); }
-    if (L.bag) { g.textAlign = 'right'; g.font = '600 9px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(L.bag, x0 + PW - 8, y0 + HH / 2 + 1); }
+    if (L.bag) { g.textAlign = 'right'; g.font = '600 9px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)'; g.fillText(L.bag, x0 + PW - 8, y0 + HH / 2 + 1); }
     for (let i = 0; i < n; i++) {
       const r0 = L.rows[i], y = y0 + HH + 2 + i * (RH + 2), ts = tin - 0.12 - i * 0.12;
       const pop = Math.max(0, Math.min(1, ts / 0.16)); if (pop <= 0) continue;
@@ -2782,7 +2782,7 @@ export class Renderer {
       const tx = bx + box + 8;
       g.textAlign = 'left';
       const sub = r0.kind === 'kit' ? RNAME[r0.r] || 'Common' : r0.kind === 'note' ? (r0.sub || '') : r0.kind === 'pick' ? (r0.sub || 'Pickup') : 'Material';
-      g.font = '700 7.5px PopT'; g.fillStyle = r0.kind === 'kit' ? col : 'rgba(244,234,214,0.5)'; g.fillText(String(sub).charAt(0).toUpperCase() + String(sub).slice(1).toLowerCase(), tx, y + RH / 2 - 6);
+      g.font = '700 7.5px PopT'; g.fillStyle = r0.kind === 'kit' ? col : 'rgba(244,234,214,0.78)'; g.fillText(String(sub).charAt(0).toUpperCase() + String(sub).slice(1).toLowerCase(), tx, y + RH / 2 - 6);
       g.font = '700 11px Cond'; g.fillStyle = '#f4ead6';
       const nm = r0.kind === 'mat' ? `${r0.name} ×${r0.qty}` : r0.name; let nmx = nm; while (g.measureText(nmx).width > PW - (tx - x0) - 52 && nmx.length > 4) nmx = nmx.slice(0, -2); if (nmx !== nm) nmx += '…';
       g.fillText(nmx, tx, y + RH / 2 + 5);
@@ -3145,7 +3145,7 @@ export class Renderer {
     }
     this._objA = (this._objA == null ? 1 : this._objA) + ((behind ? 0.3 : 1) - (this._objA == null ? 1 : this._objA)) * 0.15;
     g.save(); g.globalAlpha = this._objA;
-    this.card(g, x0, 12, w, h, m.isDiboy || R.exitOpen ? acc : '#e8233a'); this._objBox = { x: x0, y: 12, w, h };
+    this.card(g, x0, 12, w, h, m.isDiboy || R.exitOpen ? acc : '#d91c34'); this._objBox = { x: x0, y: 12, w, h };
     g.font = '700 12.5px Cond'; g.fillStyle = m.isDiboy || R.exitOpen ? acc : '#d9b860';
     g.fillText(m.isDiboy ? 'Hunt' : R.exitOpen ? 'Extract now' : 'To extract', x0 + 13, 29);
     if (!m.isDiboy && !R.exitOpen) {
@@ -3423,22 +3423,22 @@ export class Renderer {
     g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(PW, 0, 1, VH);
     const acc = R.free ? '#c79bff' : '#ffc83d';
     g.fillStyle = acc; g.fillRect(0, 0, PW, 3);
-    g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.5)'; g.textAlign = 'left';
+    g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)'; g.textAlign = 'left';
     g.fillText(R.free ? 'FREE ROAM' : `CHAPTER ${String(R.ch.n).padStart(2, '0')}`, 20, 30);
     g.font = '800 30px Pop'; g.fillStyle = '#f4ead6';
     let ttl = (R.free ? 'Enlinement City' : R.ch.title); while (ttl.length > 4 && g.measureText(ttl).width > PW - 36) ttl = ttl.slice(0, -2) + '.';
     g.fillText(ttl, 20, 60);
-    g.font = '600 13px PopT'; g.fillStyle = 'rgba(244,234,214,0.62)'; g.fillText(R.free ? diffOf(R.cfg).name + ' raid' : R.ch.place, 20, 80);
+    g.font = '600 13px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)'; g.fillText(R.free ? diffOf(R.cfg).name + ' raid' : R.ch.place, 20, 80);
     // current position
     let py = 108;
-    const sect = (label) => { g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(20, py, PW - 40, 1); g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.45)'; g.fillText(label, 20, py + 17); py += 30; };
+    const sect = (label) => { g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(20, py, PW - 40, 1); g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)'; g.fillText(label, 20, py + 17); py += 30; };
     sect('YOUR POSITION');
     g.font = '800 18px Pop'; g.fillStyle = acc; g.fillText(here ? here.name : 'UNKNOWN', 20, py + 8); py += 30;
     // exploration progress
     const seenN = w.rooms.filter((r) => seenRoom(r.id)).length, k = seenN / Math.max(1, w.rooms.length);
     sect('EXPLORED');
     g.font = '800 22px Pop'; g.fillStyle = '#f4ead6'; g.fillText(Math.round(k * 100) + '%', 20, py + 10);
-    g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(`${seenN} of ${w.rooms.length} areas`, 80, py + 8);
+    g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)'; g.fillText(`${seenN} of ${w.rooms.length} areas`, 80, py + 8);
     g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(20, py + 18, PW - 40, 4); g.fillStyle = acc; g.fillRect(20, py + 18, (PW - 40) * k, 4);
     py += 38;
     // objectives in words only
@@ -3462,7 +3462,7 @@ export class Renderer {
     let ly = VH - (R.free ? (R.outposts && R.outposts.length ? 154 : 136) : 122), lx0 = 0;
     g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(20, ly - 16, PW - 40, 1);
     let li = 0;
-    const leg = (sw, label) => { const cx = li % 2 ? 128 : 20, yy = ly + Math.floor(li / 2) * 18; sw(cx + 8, yy - 4); g.font = '700 10.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.7)'; g.fillText(label, cx + 22, yy); li++; };
+    const leg = (sw, label) => { const cx = li % 2 ? 128 : 20, yy = ly + Math.floor(li / 2) * 18; sw(cx + 8, yy - 4); g.font = '700 10.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)'; g.fillText(label, cx + 22, yy); li++; };
     leg((x, y) => { g.fillStyle = '#ff9d3d'; g.beginPath(); g.moveTo(x + 6, y); g.lineTo(x - 4, y - 5); g.lineTo(x - 4, y + 5); g.closePath(); g.fill(); }, 'YOU');
     leg((x, y) => { g.fillStyle = '#7fe3ff'; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 5, y); g.lineTo(x, y + 5); g.lineTo(x - 5, y); g.closePath(); g.fill(); }, 'SQUAD');
     leg((x, y) => { g.fillStyle = '#5dff7a'; g.fillRect(x - 5, y - 5, 10, 10); g.fillStyle = '#07080b'; g.beginPath(); g.moveTo(x - 3, y - 1); g.lineTo(x + 1, y - 1); g.lineTo(x + 1, y - 3); g.lineTo(x + 4, y); g.lineTo(x + 1, y + 3); g.lineTo(x + 1, y + 1); g.lineTo(x - 3, y + 1); g.closePath(); g.fill(); }, 'EXTRACT');
@@ -3596,7 +3596,7 @@ export class Renderer {
           if (!r0 || !shown(r0.id)) continue;
           const o0 = offR(r0), x = ox + (tx + 0.5 + o0.x) * TILE * sc, y = oy + (ty - 1 + o0.y) * TILE * scY;
           g.fillStyle = '#f4ead6'; g.fillRect(x - 3, y - 6, 6, 10);
-          g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(244,234,214,0.6)';
+          g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(244,234,214,0.78)';
           g.fillText(r1 && seenRoom(r1.id) ? r1.name : 'DOOR', x, y - 10); g.textAlign = 'left';
         }
         continue;
@@ -3608,7 +3608,7 @@ export class Renderer {
       // the few doors whose two areas can't sit side by side (the city loops round) say where they go instead of a line
       { const A = { x: RX(ra), y: RY(ra), w: ra.w, h: ra.h }, B = { x: RX(rb), y: RY(rb), w: rb.w, h: rb.h };
         const tch = ((A.x + A.w === B.x || B.x + B.w === A.x) && Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y) > 0) || ((A.y + A.h === B.y || B.y + B.h === A.y) && Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x) > 0);
-        if (!tch) { g.font = '700 8.5px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(244,234,214,0.7)'; for (const [x, y, r1] of [[x1, y1, rb], [x2, y2, ra]]) label('to ' + r1.name.replace(/^Metro: /, '').split(' (')[0], x, y - 7, 'center'); g.textAlign = 'left'; } }
+        if (!tch) { g.font = '700 8.5px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(244,234,214,0.78)'; for (const [x, y, r1] of [[x1, y1, rb], [x2, y2, ra]]) label('to ' + r1.name.replace(/^Metro: /, '').split(' (')[0], x, y - 7, 'center'); g.textAlign = 'left'; } }
     }
     // extract points you have already found
     for (const e of R.exits || [R.exit]) {
@@ -3664,13 +3664,13 @@ export class Renderer {
     g.fillStyle = '#ff9d3d'; g.beginPath(); g.moveTo(px + 8 * f, pyy); g.lineTo(px - 5 * f, pyy - 6); g.lineTo(px - 2 * f, pyy); g.lineTo(px - 5 * f, pyy + 6); g.closePath(); g.fill();
     g.restore();
     // top strip
-    g.textAlign = 'left'; g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.45)';
+    g.textAlign = 'left'; g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)';
     g.fillText(this.touch ? 'Pinch to zoom · drag to move · tap to mark (up to ' + MAX_MARKS + ')' : 'Scroll or +/- to zoom · drag or arrows to move · click or Space to mark (up to ' + MAX_MARKS + ')', ax, 24);
     g.textAlign = 'right'; g.fillText(this.touch ? (game.mapZoom ? 'Map button: close the map' : 'Map button: zoom in on your area') : (game.mapZoom ? 'Tab or Esc: close the map' : 'Tab: zoom in on your area · Esc: close'), VW - 24, 24);
     // the middle of the view, where Space drops a marker
     if (!this.touch) { const cx = ax + aw / 2, cy = ay + ah / 2; g.strokeStyle = 'rgba(255,111,181,0.4)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - 7, cy); g.lineTo(cx - 3, cy); g.moveTo(cx + 3, cy); g.lineTo(cx + 7, cy); g.moveTo(cx, cy - 7); g.lineTo(cx, cy - 3); g.moveTo(cx, cy + 3); g.lineTo(cx, cy + 7); g.stroke(); }
     // zoom level, bottom right of the map
-    { const zi = Math.round(V.tz * 10) / 10; g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.45)'; g.fillText(`ZOOM ${zi}x` + ((R.marks || []).length ? `   MARKERS ${(R.marks || []).length}/${MAX_MARKS}  (Backspace clears)` : ''), VW - 24, VH - 14); }
+    { const zi = Math.round(V.tz * 10) / 10; g.font = '700 10px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)'; g.fillText(`ZOOM ${zi}x` + ((R.marks || []).length ? `   MARKERS ${(R.marks || []).length}/${MAX_MARKS}  (Backspace clears)` : ''), VW - 24, VH - 14); }
     g.restore();
   }
 

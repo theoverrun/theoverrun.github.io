@@ -1361,30 +1361,48 @@ export class UI {
     // v2.40: the controls grouped by what you are doing, with every key drawn as a keycap, in two columns
     const box = this.panel('Controls', 'controls', () => this.close());
     box.dataset.soft = '1';
-    const K = (...ks) => ks; // keys: plain strings are keycaps, strings starting with '~' are words between them
+    // [action, note, keyboard, controller, touch]. Capitalised words and symbols are keys, lower case words are plain text.
+    // Keep in step with KEYMAP and the gamepad buttons in input.js.
+    const has = (id) => (this.sv.abilities || []).includes(id);
+    const abil = (id, note, ...k) => [ABILITIES[id].verb, has(id) ? note : `Unlocks in chapter ${CHAPTERS.find((c) => c.reward === id).n}`, ...k, !has(id)];
     const groups = [
-      ['Moving', [
-        ['Move', K('A', 'D', '~or', 'Arrows')], ['Jump', K('W', 'Space', 'Z')], ['Crouch and sneak', K('~hold', 'S')],
-        ...Object.entries(ABILITIES).map(([id, ab]) => [ab.verb, id === 'walljump' ? K('~push into a wall, then', 'Jump') : id === 'double' ? K('~press', 'Jump', '~in the air') : id === 'grapple' ? K('F', 'I', '~near a hook') : K(...ab.keys.split(/,? or /)), true]),
+      ['Move', [
+        ['Move', '', 'A D or ← →', 'Stick', 'Stick'], ['Jump', '', 'Space or W ↑ Z', 'A', 'Jump'], ['Crouch and sneak', 'Harder to spot. Gets you under high lasers', 'hold S or ↓', 'hold Stick ↓', 'hold Stick ↓'],
       ]],
-      ['Fighting', [
-        ['Swing your weapon', K('J', 'X', 'Left click')], ['Charge a heavy swing', K('~hold', 'J')], ['Fire your sidearm', K('H', 'U', 'Right click')], ['Gadget', K('G', 'K')],
-        ['Throw a scrap lure (10 scrap)', K('~hold', 'T', 'O')],
+      ['Abilities', [
+        abil('dash', 'Works in the air', 'Shift or L C', 'B', 'Dash'), abil('walljump', 'Hold toward a wall, then jump', 'Space', 'A', 'Jump'),
+        abil('grapple', 'Near a hook. Jump to let go', 'F or I', 'LB', 'Rope'), abil('double', 'Jump again in the air', 'Space', 'A', 'Jump'),
       ]],
-      ['Using things', [
-        ['Use, pick up, hide, talk', K('E', 'Enter')], ['Search a body or crate', K('~hold', 'E')], ['Pick a reply', K('1', '2', '3')], ['Hotbar', K('1', '~to', '5')], ['Drop an item', K('Q')], ['Inventory', K('M')],
+      ['Fight', [
+        ['Swing', 'Hold to charge some weapons', 'Left-click or J X', 'X', 'Hit'], ['Fire sidearm', '', 'Right-click or H U', 'RT', 'Shoot'], ['Use gadget', '', 'G or K', 'RB', 'Gadget'],
+        ['Throw scrap', 'A lure, costs 10. Hold to throw further, Swing to put it away', 'hold T or O', 'hold Stick-press', 'hold Throw'],
+      ]],
+      ['Items and people', [
+        ['Use, pick up, hide, talk', 'Hold to search', 'E or Enter', 'Y', 'Use'], ['Pick a reply', '', '1 to 3', '', 'tap it'], ['Hotbar slots', '', '1 to 5', '', ''], ['Drop item', '', 'Q', 'LT', 'Drop'], ['Inventory', '', 'M', '', 'Bag'],
       ]],
       ['Map and team', [
-        ['Map (again to zoom in)', K('Tab')], ['Map: zoom, move, mark', K('~scroll, drag, click')], ['Ping what is ahead', K('V', 'N')], ['Emotes and callouts', K('B')], ['Pause', K('Esc', 'P')],
+        ['Map', 'Press again to zoom in on your area', 'Tab', 'View', 'Map'], ['Zoom, move, mark the map', '', 'Scroll drag or click', '', ''], ['Ping what is ahead', 'Your team sees it', 'V or N', '', 'Ping'], ['Emotes and callouts', '', 'B', '', ':)'], ['Pause', '', 'Esc or P', 'Menu', 'II'],
       ]],
     ];
-    const keys = (ks) => el('span', { class: 'kc' }, ks.map((k) => k[0] === '~' ? el('i', { text: k.slice(1) }) : el('kbd', { text: k })));
-    box.appendChild(el('div', { class: 'ctlgrid' }, groups.map(([title, rows]) => el('section', { class: 'ctlgrp' }, [
-      el('h4', { text: title }),
-      ...rows.map(([a, ks, unlock]) => el('div', { class: 'ctlrow' }, [el('span', { class: 'ca' }, [a, unlock ? el('em', { text: 'unlock' }) : null]), keys(ks)])),
-    ]))));
-    box.appendChild(el('p', { class: 'hint', text: 'On a touch screen, use the stick on the left and the buttons on the right. A gamepad works too.' }));
-    box.appendChild(el('div', { class: 'row' }, [btn('Done', () => this.close(), 'primary')]));
+    const caps = (str) => el('span', { class: 'ckeys' }, str.split(' ').map((k) => el(/^[a-z]/.test(k) ? 'i' : 'kbd', { text: k.replace('-', ' ') })));
+    const list = el('div', { class: 'cgrid' });
+    const show = (dev) => {
+      list.replaceChildren(...groups.map(([title, rows]) => el('section', { class: 'cgroup sgpanel' }, [
+        el('h3', { text: title }),
+        ...rows.filter((r) => r[dev]).map((r) => el('div', { class: 'crow' + (r[5] ? ' locked' : '') }, [
+          el('span', { class: 'cact' }, [el('b', { text: r[0] }), r[1] ? el('small', { text: r[1] }) : null]), caps(r[dev]),
+        ])),
+      ])));
+      for (const b of seg.children) { b.classList.toggle('on', b.dev === dev); b.setAttribute('aria-pressed', b.dev === dev); }
+    };
+    const seg = el('div', { class: 'seg' }, [['Keyboard', 2], ['Controller', 3], ['Touch', 4]].map(([t, dev]) => {
+      const b = el('button', { type: 'button', text: t, onclick: (e) => { e.preventDefault(); sfx('click'); show(dev); } });
+      b.dev = dev;
+      return b;
+    }));
+    const pad = navigator.getGamepads && [...navigator.getGamepads()].some(Boolean);
+    show(document.body.classList.contains('tdev') ? 4 : pad ? 3 : 2);
+    box.append(el('div', { class: 'ctop' }, [seg, btn('Done', () => this.close(), 'primary')]), list);
   }
 
   // v2.14: what you say back in a conversation: a row of choices under the play area (click, tap or press 1 to 3)
@@ -1437,7 +1455,7 @@ export class UI {
   }
 
   emotePicker(emotes, onPick) {
-    const box = this.panel('', 'emotes');
+    const box = this.panel('Emotes', 'emotes', () => this.close());
     box.dataset.soft = '1';
     const g = el('div', { class: 'egrid' });
     emotes.forEach((e, i) => g.appendChild(btn(e, () => { this.close(); onPick(i); })));

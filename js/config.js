@@ -9,7 +9,6 @@ export const UPDATE_LOG = [
     summary: 'A polish pass on the menus, found by checking every screen at Chromebook size.',
     items: [
       'Controls and Settings open as pages of their own, so the page you were on no longer shows through behind them',
-      'The Controls page is grouped into moving, fighting, using things and map and team, with every key drawn as a keycap',
       'The Story page shows each film as a card with its picture, and locks the chapter intros you have not reached yet',
       'The Wardrobe picks out your choice in cream with a red edge instead of bright green, with smaller labels and a short note about playing as Sarah',
       'The Inventory opens on your weapon and shows your name, and the empty sidearm slot no longer says it is on',
@@ -17,6 +16,19 @@ export const UPDATE_LOG = [
       'Quieter scrollbars in every menu, and less motion in the menus for people who turn motion down on their computer',
       'A new tab icon: the Overrun mark instead of a letter D',
       'At camp, the person who sorts supplies by the camp board stands a little further off, so their name plate no longer covers the board',
+    ],
+  },
+  {
+    version: '2.39.2', date: '2026-12-22', title: 'Clearer Menus',
+    summary: 'A new Controls page, and menus that are easier to read and press.',
+    items: [
+      'The Controls page shows each key as a button, sorted by what you are doing',
+      'Controls has lists for keyboard, controller and touch, and opens on the one you use',
+      'Abilities you have not found yet say which chapter unlocks them',
+      'Bigger text and buttons in the menus, the inventory and the pause menu',
+      'Small text in raids and on the map is brighter',
+      'Fixed: on wide phones the home menu showed through opened pages',
+      'Fixed: the Camp rank window scrolls as one page, and the emotes menu has a close button',
     ],
   },
   {

@@ -132,9 +132,6 @@ button:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 .seg button { font: 18px 'Pop'; background: #fffdf5; border: 0; border-left: 2px solid var(--ink); padding: 4px 12px; cursor: pointer; }
 .seg button:first-child { border-left: 0; }
 .seg button.on { background: var(--yellow); }
-.controls table { border-collapse: collapse; font-size: 20px; }
-.controls td { padding: 2px 14px 2px 0; border-bottom: 1px dashed #b9ad95; }
-.controls td:first-child { font-family: 'Pop'; font-size: 17px; }
 .emotes { padding: 12px; }
 .egrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 
@@ -207,7 +204,6 @@ button:focus-visible { outline: 2px solid var(--amber); }
 .opt.wide i { border-color: rgba(255,255,255,.5); }
 .page { color: var(--mist); background: rgba(10,16,28,.8); border: 1px solid rgba(var(--rim),.2); }
 .page.got { color: var(--pale); background: rgba(22,32,50,.9); box-shadow: 0 0 14px rgba(var(--rim),.18); border-color: rgba(var(--rim),.5); }
-.controls td { border-bottom: 1px dashed rgba(var(--rim),.2); }
 .chip { background: rgba(4,8,16,.75); border: 1px solid rgba(var(--rim),.4); color: var(--pale); }
 #touch .stick { background: rgba(140,190,220,.08); border: 1px solid rgba(var(--rim),.35); }
 #touch .knob { background: rgba(200,230,245,.3); border: 1px solid rgba(var(--rim),.6); }
@@ -348,9 +344,6 @@ input::placeholder { color: var(--cream3); }
 .sw.on { box-shadow: 0 0 0 2px #120b1c, 0 0 0 4px var(--gG), 0 0 14px rgba(93,255,122,.45); }
 
 /* --- controls --- */
-.controls table { font: 600 15px 'PopT'; color: var(--cream2); }
-.controls td { border-bottom: 1px solid var(--line); padding: 4px 16px 4px 0; }
-.controls td:first-child { font: italic 14px 'Pop'; text-transform: none; letter-spacing: .03em; color: var(--cream); }
 
 /* --- results --- */
 .results { width: 470px; text-align: left; }
@@ -1554,10 +1547,10 @@ body.tdev .hidekeys, body.tdev .sgkey.hidekeys { display: none !important; }
 .sgmode b { font: 700 15.5px/1.1 'Cond'; letter-spacing: .01em; }
 .sgmode small { font: 500 9px/1.2 'PopT'; color: var(--sg-muted); margin-top: 4px; }
 .sgmode:hover { background: rgba(28,31,38,.94); box-shadow: inset 0 0 0 1px var(--sg-line2); }
-.sgmode.primary { background: rgba(232,35,58,.16); box-shadow: inset 0 0 0 1.5px var(--sg-red); }
+.sgmode.primary { background: rgba(217,28,52,.16); box-shadow: inset 0 0 0 1.5px var(--sg-red); }
 .sgmode.primary .sgmtop { background: var(--sg-red); }
 .sgmode.primary .sgmtop .sgkey { color: var(--sg-cream); }
-.sgmode.primary:hover { background: rgba(232,35,58,.26); }
+.sgmode.primary:hover { background: rgba(217,28,52,.26); }
 .sgmode.locked b { color: var(--sg-dim); }
 .sgmode.locked small { opacity: .6; }
 .home.sg .sgmodes .status { margin: 6px 0 0; min-height: 0; font: 500 10px 'PopT'; color: var(--sg-gold); text-shadow: none; }
@@ -1836,7 +1829,7 @@ html body .panel.rankroad { width: 420px !important; max-width: 94% !important; 
 html body .panel.rankroad .rkhead { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: rgba(255,255,255,.04); box-shadow: inset 3px 0 0 var(--rk); }
 html body .panel.rankroad .rkhead b { display: block; font: 600 18px 'Cond'; color: var(--rk); text-transform: none; }
 html body .panel.rankroad .rkhead small { font: 500 11.5px 'PopT'; color: var(--sg-cream, #f1ece0); }
-html body .panel.rankroad .rkroad { list-style: none; margin: 0 0 8px; padding: 0; max-height: 236px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+html body .panel.rankroad .rkroad { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 html body .panel.rankroad .rk { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 9px; padding: 6px 10px; background: rgba(255,255,255,.03); }
 html body .panel.rankroad .rk.here { background: color-mix(in srgb, var(--rk) 16%, rgba(10,12,18,.8)); box-shadow: inset 3px 0 0 var(--rk); }
 html body .panel.rankroad .rk.next { opacity: .62; }
@@ -1852,6 +1845,95 @@ html body .panel.rankroad .hint { text-align: left !important; font-size: 11px !
 .rankres .rkd { margin-left: auto; font: 700 13px 'PopT'; color: var(--sg-muted, #9a9fa8); }
 .rankres .rkd.up { color: #8fe39a; } .rankres .rkd.down { color: #ff8a8a; }
 .rankres small { font: 500 10.5px/1.3 'PopT'; color: var(--sg-muted, #9a9fa8); text-align: left; }
+
+/* ================= Signal polish: same look, easier to read and press =================
+   brighter secondary text (4.5:1 or better), no tiny labels, bigger buttons, one focus ring, less dead space */
+:root { --sg-muted: #b6bac3; --sg-dim: #9a9faa; --sg-line: rgba(241,236,224,.18); --sg-red: #d91c34; }
+html body button:focus-visible, html body input:focus-visible, html body select:focus-visible { outline: 2px solid var(--sg-cream) !important; outline-offset: 2px !important; }
+html body .sgtab:focus-visible { outline-offset: -3px !important; }
+/* rail */
+.sgtab { font-size: 10.5px; height: 48px; margin-bottom: 4px; }
+.sgtab .ic { width: 19px; height: 19px; }
+.sgtab.sgsmall { height: 40px; }
+html body .sgrail .sgver { font-size: 10.5px !important; padding: 9px 0 7px !important; }
+/* home */
+.sgkey { font-size: 10.5px; height: 17px; }
+.sgdeploy .sgkey { background: rgba(8,9,12,.45); }
+.home.sg .sgnews { height: 40px; width: 230px; gap: 5px; }
+.home.sg .sgnews b { font-size: 12px; }
+.home.sg .sgnews small, .sghead span, .sgmode small, .sgdiff small, .home.sg .sgrinfo small { font-size: 11px; }
+.home.sg .sglevel { font-size: 11.5px; color: var(--sg-cream); text-shadow: 0 1px 3px #000; }
+.home.sg .sglabel { font-size: 12px; color: var(--sg-cream); }
+.sgmode { height: 84px; }
+.home.sg .sgmodes { bottom: 44px; } /* clear of the rank badge above */
+.sgmode b { font-size: 17px; }
+.sgmode .sgmtop .sgkey { font-size: 10.5px; }
+.sgmode.primary .sgmtop .sgkey { color: #fff; }
+.sghead { height: 26px; }
+.sghead b { font-size: 12px; }
+.home.sg .sgraid .sgart { height: 128px; }
+.home.sg .sgrinfo b { font-size: 23px; }
+.home.sg .sgrinfo .ncstars .ic { width: 14px; height: 14px; color: rgba(241,236,224,.45); }
+.sgdiff { height: 42px; }
+.sgdiff b { font-size: 13px; color: var(--sg-cream); }
+.sgdeploy { height: 56px; color: #fff; }
+/* pages */
+html body .panel.fullpage .pagehead .pback { height: 30px !important; padding: 0 12px 0 8px !important; color: var(--sg-cream) !important; }
+html body .panel.fullpage .pagehead .pback, html body .panel.fullpage .pagehead .pback b { font-size: 12px !important; }
+html body .panel.fullpage .pagehead .pagekey { font-size: 11px !important; }
+html body .panel.fullpage .btn { min-height: 34px !important; }
+html body .panel .seg > * { min-height: 32px; }
+html body .panel input[type=range] { height: 28px; }
+html body .panel.pages .pghole { color: var(--sg-muted) !important; opacity: 1 !important; }
+html body .panel.pages .page, html body .panel.pages .page * { opacity: 1; }
+html body .panel.pages .page b { color: var(--sg-cream) !important; }
+/* inventory and traders */
+.sgthree .sghead { height: 28px; }
+.sgthree .sghead b, .sgthree .sghead .invtitle { font-size: 14px !important; }
+.sgthree .sghead span, .sgthree .invbaghead span, html body .panel.inv.fullpage .sgthree .invhead .invstash { font-size: 11px !important; }
+html body .panel.inv.fullpage .sgthree .invhead .invsort, html body .panel.inv.fullpage .sgthree .invhead .invdrop { height: 22px; font-size: 11px !important; }
+html body .panel.inv.fullpage .sgthree .invtabs { flex-wrap: nowrap; gap: 4px; }
+html body .panel.inv.fullpage .sgthree .invtab { flex: 1 1 auto; justify-content: center; height: 28px; padding: 0 5px !important; font-size: 11px !important; }
+html body .panel.inv.fullpage .sgthree .invtab em { font-size: 11px; opacity: .85; }
+html body .panel.inv.fullpage .sgthree .invsearch { height: 30px !important; font-size: 11.5px !important; }
+html body .panel.inv.fullpage .sgthree .invgrid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); grid-auto-rows: 88px; gap: 7px; }
+html body .panel.inv.fullpage .sgthree .invgrid .invtile { width: auto; height: 88px; }
+html body .panel.inv.fullpage .sgthree .invgrid .invtile .invtn { font-size: 10.5px !important; }
+html body .panel.inv.fullpage .sgthree .invslots .invslab, html body .panel.inv.fullpage .sgthree .invlv em, .sgthree .invsrow .invkeys { font-size: 10.5px !important; }
+html body .panel.inv.fullpage .sgthree .invnote, html body .panel.inv.fullpage .sgthree .invhint, html body .panel.inv.fullpage .sgthree .invdh p, html body .panel.inv.fullpage .sgthree .invstat { font-size: 11px !important; }
+html body .panel.inv.fullpage .sgthree .invtile .invon, html body .panel.inv.fullpage .sgthree .invtile .invnew { height: 14px !important; line-height: 14px !important; }
+html body .panel.inv.fullpage .sgthree .invtile .invon::before { font: 700 9.5px/14px 'PopT'; }
+html body .panel.inv.fullpage .sgthree .invact .btn, html body .panel.inv.fullpage .sgthree .invsrow .row .btn { height: 34px; font-size: 12px !important; }
+html body .panel.pause .stack .btn { height: 36px; font-size: 13px !important; }
+html body .panel .hint, html body .panel p.sgsub { font-size: 11.5px; }
+@media (prefers-reduced-motion: reduce) { .sgmode, .sgtab, .sgdeploy { animation: none !important; transition: none !important; } }
+html body .panel.inv.fullpage .sgthree .invslots .invtile .invon { display: none !important; }
+html body .panel.trade em { font-size: 11px !important; }
+/* the home rail sat above opened pages on wide phones: keep it inside the home screen's own layer */
+#screen.menu.home.sg { z-index: 0; isolation: isolate; }
+/* results: flat goal cards, gold only when earned */
+html body .panel.results .star { border: 0 !important; border-radius: 0 !important; background: rgba(255,255,255,.035) !important; box-shadow: inset 0 0 0 1px var(--sg-line) !important; }
+html body .panel.results .star.on { background: rgba(217,184,96,.12) !important; box-shadow: inset 0 0 0 1.5px var(--sg-gold) !important; }
+html body .panel.results .star small { color: var(--sg-cream) !important; text-shadow: none !important; }
+html body .panel.results .star.on .ic svg { color: var(--sg-gold) !important; filter: none !important; }
+html body .panel.results .star::before, html body .panel.results .star::after { display: none !important; }
+html body .panel.results .newbest { transform: none !important; border: 0 !important; border-radius: 0 !important; background: var(--sg-red) !important; box-shadow: none !important; font: 700 11px/1 'PopT' !important; right: 0 !important; }
+/* controls: keys as caps, grouped, one list per device */
+.ctop { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; }
+html body .panel.controls .ctop .btn { margin: 0 !important; }
+.cgrid { columns: 3; column-gap: 12px; }
+.cgroup { break-inside: avoid; margin: 0 0 10px; }
+html body .panel.controls .cgroup h3 { margin: 0 0 2px; padding: 0 12px; height: 26px; font: 700 14px/26px 'Cond'; color: var(--sg-cream); background: rgba(241,236,224,.06); }
+.crow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 4px 10px; }
+.crow + .crow { box-shadow: inset 0 1px 0 rgba(241,236,224,.08); }
+.cact { min-width: 0; }
+.cact b { display: block; font: 600 12.5px/1.25 'PopT'; color: var(--sg-cream); }
+.cact small { display: block; margin-top: 1px; font: 500 11px/1.3 'PopT'; color: var(--sg-muted); }
+.crow.locked b { color: var(--sg-muted); }
+.crow.locked .ckeys { opacity: .6; }
+.ckeys { display: flex; flex: none; align-items: center; gap: 4px; }
+.ckeys kbd { min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; font: 700 11px/20px 'PopT'; text-align: center; color: var(--sg-cream); background: rgba(241,236,224,.1); box-shadow: inset 0 0 0 1px var(--sg-line2), inset 0 -2px 0 var(--sg-line2); }
+.ckeys i { font: 500 11px 'PopT'; color: var(--sg-muted); }
 /* ----- v2.40 refinement pass (UnSlop, Taste, UI UX Pro Max, Agent Skills) ----- */
 /* wardrobe: one accent. The picked option is cream with a red rail, not neon green; labels at reading size */
 html body .panel.wardrobe .opt { --ac: transparent; padding: 7px 12px 7px 14px !important; }
@@ -1877,16 +1959,6 @@ html body .panel.story .chn { font: 600 26px/1 'Cond' !important; font-style: no
 html body .panel.story .chinfo { background: transparent !important; border-top: 1px solid var(--sg-line) !important; padding: 8px 10px 9px !important; }
 html body .panel.story .chinfo b { font: 600 14px 'Cond' !important; font-style: normal !important; text-shadow: none !important; color: var(--sg-cream) !important; }
 html body .panel.story .chinfo span { font: 500 10.5px 'PopT' !important; color: var(--sg-muted) !important; }
-/* controls: groups in two columns, keys as keycaps */
-html body .panel.controls .ctlgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
-html body .panel.controls .ctlgrp { background: var(--sg-panel); box-shadow: inset 0 0 0 1px var(--sg-line); padding: 10px 12px 8px; }
-html body .panel.controls .ctlgrp h4 { margin: 0 0 6px; font: 600 13px 'Cond'; color: var(--sg-cream); text-transform: none; letter-spacing: 0; }
-html body .panel.controls .ctlrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; border-top: 1px solid rgba(241,236,224,.06); }
-html body .panel.controls .ca { font: 500 12px 'PopT'; color: var(--sg-cream); }
-html body .panel.controls .ca em { margin-left: 6px; font: 500 9.5px 'PopT'; font-style: normal; color: var(--sg-gold); }
-html body .panel.controls .kc { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-html body .panel.controls kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 19px; padding: 0 6px; font: 600 10.5px/1 'PopT'; color: var(--sg-cream); background: rgba(241,236,224,.08); box-shadow: inset 0 0 0 1px var(--sg-line2), inset 0 -2px 0 rgba(0,0,0,.35); border-radius: 2px; }
-html body .panel.controls .kc i { font: 500 10.5px 'PopT'; font-style: normal; color: var(--sg-muted); }
 /* What's New: the newest card is marked by its rail, not a glowing gold frame; nothing scrolls sideways */
 html body .panel.news { overflow-x: hidden !important; }
 html body .panel.news .upd.new { border-color: var(--sys-line, rgba(241,236,224,.14)) !important; border-left-color: var(--sg-gold) !important; box-shadow: none !important; }
