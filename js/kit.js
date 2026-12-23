@@ -14,7 +14,7 @@ export const RARITY = [
   { id: 'mythic', name: 'Mythic', col: '#ff4d6d', w: 0.3 },
 ];
 // how much a chest gives back when it rolls something you already own
-export const SALVAGE = [8, 14, 24, 40, 70, 120];
+export const SALVAGE = [6, 10, 18, 30, 50, 90]; // v2.39: was 8, 14, 24, 40, 70, 120
 
 // melee: dmg (hits on soldiers), fin (finisher), reach, cd (swing cooldown multiplier), parry (bullet window)
 const M = (id, name, r, base, dmg, fin, reach, cd, parry, desc, cost = null) => ({

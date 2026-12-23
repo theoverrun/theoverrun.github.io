@@ -380,6 +380,12 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     if (!flat) { g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(sh.x - 4, sh.y + 4); g.quadraticCurveTo(-9 - flow * 0.7, sh.y + 14, -6 - flow * 0.8, hip.y + 9); g.stroke(); }
   }
   if (hairStyle === 'long') drawHairBack(g, hd, R, hairCol, t, moving, C, ink);
+  // v2.39: while you carry something in both hands (a car battery, a fuel can), your weapon is strapped across your back
+  if (st.carry && !red && !st.noRacket && anim !== 'down' && anim !== 'hide' && anim !== 'dangle') {
+    const bx = hip.x + 3, by = hip.y + 3;
+    drawRacket(g, bx, by, -2.5 + lean * 0.5, 0, C, ink, null, look.tool || 'racket', 0.8, tint);
+    if (!flat) { g.save(); g.translate(bx, by); g.rotate(-0.52 + lean * 0.5); g.fillStyle = C('#3a2e24'); g.strokeStyle = ink; g.lineWidth = 1.4; rr(g, -3.5, -9, 7, 3.2, 1); g.fill(); g.stroke(); g.restore(); }
+  }
   if (look.extra === 'backpack' && !red) {
     g.save(); g.translate(sh.x - SW + 1, sh.y + 2); g.rotate(lean);
     rr(g, -6, 0, 9, 15, 3); g.fillStyle = C('#e8a627'); g.fill(); g.lineWidth = 2.4; g.strokeStyle = ink; g.stroke();
@@ -921,7 +927,7 @@ function drawRifle(g, hF, hB, aim, C, ink, flat, t, tint = null) {
   const ang = Math.atan2(hF.y - hB.y, hF.x - hB.x) || 0;
   g.save(); g.translate(hF.x, hF.y); g.rotate(aim ? 0 : Math.max(-0.2, Math.min(0.9, ang * 0.5 + 0.35)));
   // v2.34: the Korp carbine's painted picture (metal, polymer, rails, sling), with its sight dot lit live
-  if (drawItem(g, 'npc', 'rifle', 1, tint)) { if (!flat) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = aim ? 'rgba(255,90,50,0.95)' : 'rgba(242,163,58,0.8)'; g.fillRect(3.4, -6, 1.4, 1.6); if (aim) { const gl = g.createRadialGradient(4.1, -5.2, 0, 4.1, -5.2, 5); gl.addColorStop(0, 'rgba(255,90,50,0.5)'); gl.addColorStop(1, 'rgba(255,90,50,0)'); g.fillStyle = gl; g.fillRect(-1, -10, 10, 10); } g.restore(); } g.restore(); return; }
+  if (drawItem(g, 'npc', 'rifle', 1, tint)) { if (!flat) { g.fillStyle = 'rgba(242,163,58,0.55)'; g.fillRect(3.4, -6, 1.4, 1.6); } g.restore(); return; } // v2.39: no glowing red sight dot (fimi)
   g.lineWidth = 2; g.strokeStyle = ink;
   // stock
   g.fillStyle = C('#2a2b2c'); g.beginPath(); g.moveTo(-14, -2); g.lineTo(-6, -3); g.lineTo(-6, 2.5); g.lineTo(-15, 4); g.closePath(); g.fill(); g.stroke();
@@ -932,6 +938,6 @@ function drawRifle(g, hF, hB, aim, C, ink, flat, t, tint = null) {
   g.fillStyle = C('#2a2b2c'); g.beginPath(); g.moveTo(1, 2.5); g.lineTo(5.5, 2.5); g.lineTo(6.5, 9); g.lineTo(2.5, 9.5); g.closePath(); g.fill(); g.stroke();
   // sight with an amber dot
   g.fillStyle = C('#1d1e20'); g.fillRect(-1, -6.5, 6, 2.6);
-  if (!flat) { g.fillStyle = aim ? 'rgba(255,90,50,0.95)' : 'rgba(242,163,58,0.8)'; g.fillRect(3.4, -6, 1.4, 1.6); g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(-6, -3.5, 16, 1.2); }
+  if (!flat) { g.fillStyle = 'rgba(242,163,58,0.55)'; g.fillRect(3.4, -6, 1.4, 1.6); g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(-6, -3.5, 16, 1.2); }
   g.restore();
 }

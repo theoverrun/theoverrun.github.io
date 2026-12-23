@@ -11,6 +11,7 @@ import { paintKit } from './icons.js';
 import { kitOf, rarityOf, kitItem } from './kit.js';
 import { rarCd, LURE_COST as LURE_COST_R, JOBS as JOBS_REF } from './game.js';
 import { mapView, MAX_MARKS } from './mapview.js';
+import { RANKS, rankIndex, rankProgress, ensureRep } from './ranks.js';
 import { makeRagdoll, stepRagdoll, drawRagdoll, ragHead, ragPelvis } from './ragdoll.js';
 import { DECOR, decorById, drawDecor } from './decor.js';
 import { DEALERS, dealerById, PRISONERS, PRISON_LINES } from './dealers.js';
@@ -472,8 +473,135 @@ export class Renderer {
       });
     });
   }
+  // v2.39: the camp at night, dressed up: string lights over the fence, lit signs, wet ground that catches the fire
+  // light, smoke off the barrels, crates and a generator in the gaps. More of it switches on as your camp rank goes up:
+  // lights over the whole camp, bunting, flags at the gate, coloured bulbs, a banner, lanterns, a beacon, gold.
+  hqSprite(key, r, col) {
+    const C = this._hqs || (this._hqs = {}); if (C[key]) return C[key];
+    const c = A.makeCanvas(r * 2, r * 2), g = c.getContext('2d'), gr = g.createRadialGradient(r, r, 0, r, r, r);
+    gr.addColorStop(0, col + '0.9)'); gr.addColorStop(0.25, col + '0.35)'); gr.addColorStop(1, col + '0)');
+    g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2); return (C[key] = c);
+  }
+  drawHQDress(g, game) {
+    const fy = 15 * TILE, t = this.t, sv = this.sv, rk = rankIndex(ensureRep(sv));
+    const W = 96 * TILE;
+    // crates, pallets, tyres and a generator in the gaps between things (drawn with the props, so they sit in the night)
+    const crate = (x, y, w, h, c = '#5a4630') => { this.box(g, x, y - h, w, h, c, 3); g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x + 3, y - h + 3); g.lineTo(x + w - 3, y - 3); g.moveTo(x + w - 3, y - h + 3); g.lineTo(x + 3, y - 3); g.stroke(); };
+    const tyre = (x, y) => { g.fillStyle = '#16161a'; g.beginPath(); g.ellipse(x, y - 9, 14, 9, 0, 0, 7); g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); g.fillStyle = '#26262c'; g.beginPath(); g.ellipse(x, y - 9, 6, 3.6, 0, 0, 7); g.fill(); };
+    crate(30.0 * TILE, fy, 30, 26); crate(30.3 * TILE, fy - 26, 22, 18, '#4e3d2a');
+    tyre(16.4 * TILE, fy); tyre(16.4 * TILE, fy - 14);
+    crate(39.0 * TILE, fy, 26, 22, '#3e4a3a');
+    // generator: a box with a fuel cap, a little amber light, and the cable that runs up to the string lights
+    { const x = 56.2 * TILE; this.box(g, x, fy - 30, 52, 30, '#4a5248', 4); g.fillStyle = '#2a302a'; for (let k = 0; k < 4; k++) g.fillRect(x + 6 + k * 6, fy - 24, 3, 14); g.fillStyle = '#c9a24a'; g.fillRect(x + 38, fy - 36, 8, 6);
+      g.strokeStyle = '#111215'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + 50, fy - 18); g.bezierCurveTo(x + 70, fy - 10, x + 66, fy - 90, x + 62, fy - 132); g.stroke();
+      this.led(g, x + 44, fy - 20, 2.2, Math.sin(t * 2.2) > -0.6 ? '#ffb347' : '#5a3a14');
+      g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x + 2, fy - 4, 48, 4); }
+    crate(59.0 * TILE, fy, 28, 24); crate(84.6 * TILE, fy, 24, 20, '#4e3d2a'); tyre(86.6 * TILE, fy);
+    // smoke drifting up off the fire barrels
+    this.after(g, (gg) => {
+      gg.save();
+      for (const bx of [6.6, 25.9, 39.6, 73.6]) for (let k = 0; k < 4; k++) {
+        const ph = ((t * 0.22 + k * 0.25 + bx * 0.13) % 1), x = bx * TILE + Math.sin(ph * 5 + k + bx) * 10 + ph * 18, y = fy - 46 - ph * 120, r = 8 + ph * 22;
+        gg.globalAlpha = 0.09 * Math.sin(ph * Math.PI); gg.fillStyle = '#b8b2ba'; gg.beginPath(); gg.arc(x, y, r, 0, 7); gg.fill();
+      }
+      gg.restore();
+    });
+    // the wet ground in front of the fence: a faint sheen, and puddles that catch the fire barrels
+    this.after(g, (gg) => {
+      gg.save(); gg.globalCompositeOperation = 'lighter';
+      const sh = gg.createLinearGradient(0, fy, 0, fy + 16); sh.addColorStop(0, 'rgba(150,190,220,0.07)'); sh.addColorStop(1, 'rgba(150,190,220,0)'); gg.fillStyle = sh; gg.fillRect(0, fy, W, 16);
+      for (const bx of [6.6, 25.9, 39.6, 73.6]) {
+        const x = bx * TILE, fl = 0.8 + Math.sin(t * 9 + bx) * 0.12;
+        const pg = gg.createRadialGradient(x + 14, fy + 7, 0, x + 14, fy + 7, 70); pg.addColorStop(0, `rgba(255,150,70,${0.22 * fl})`); pg.addColorStop(1, 'rgba(255,150,70,0)');
+        gg.fillStyle = pg; gg.beginPath(); gg.ellipse(x + 14, fy + 7, 70, 6, 0, 0, 7); gg.fill();
+        gg.fillStyle = `rgba(255,190,120,${0.18 * fl})`; for (let k = 0; k < 3; k++) gg.fillRect(x + 2 + k * 9 + Math.sin(t * 3 + k) * 2, fy + 5 + k % 2, 6, 1.2);
+      }
+      gg.restore();
+    });
+    // lit signs: a hooded lamp over each sign, and the words painted clean over the wood
+    for (const [sx, text] of [[1.5, 'Safe camp'], [61.2, 'Rescue row']]) {
+      const x = sx * TILE, y = 8.6 * TILE, w = 6 * TILE, h = 2 * TILE, cx = x + w / 2;
+      g.strokeStyle = '#1a1b1f'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx, y - 2); g.lineTo(cx, y - 22); g.lineTo(cx + 16, y - 22); g.stroke();
+      g.fillStyle = '#2a2c32'; g.beginPath(); g.moveTo(cx + 6, y - 22); g.lineTo(cx + 26, y - 22); g.lineTo(cx + 30, y - 14); g.lineTo(cx + 2, y - 14); g.closePath(); g.fill();
+      const fl = 0.92 + Math.sin(t * 17 + sx) * 0.03 + (Math.sin(t * 0.7 + sx) > 0.985 ? -0.4 : 0);
+      this.after(g, (gg) => {
+        gg.save(); gg.globalCompositeOperation = 'lighter';
+        const cg = gg.createLinearGradient(0, y - 14, 0, y + h); cg.addColorStop(0, `rgba(255,226,170,${0.24 * fl})`); cg.addColorStop(1, 'rgba(255,226,170,0)');
+        gg.fillStyle = cg; gg.beginPath(); gg.moveTo(cx + 4, y - 14); gg.lineTo(cx + 28, y - 14); gg.lineTo(x + w + 10, y + h + 6); gg.lineTo(x - 10, y + h + 6); gg.closePath(); gg.fill();
+        gg.drawImage(this.hqSprite('lamp', 20, 'rgba(255,230,180,'), cx + 16 - 20, y - 14 - 12);
+        gg.restore();
+        gg.save(); gg.translate(cx, y + h / 2); gg.rotate(-0.05);
+        gg.font = `${Math.round(h * 0.42)}px Pop`; gg.textAlign = 'center'; gg.textBaseline = 'middle';
+        gg.fillStyle = 'rgba(0,0,0,0.45)'; gg.fillText(text, 1.5, 3.5);
+        gg.fillStyle = `rgba(241,232,210,${0.88 * fl})`; gg.fillText(text, 0, 2);
+        gg.fillStyle = `rgba(226,69,60,${0.9 * fl})`; gg.fillRect(-w / 2 + 8, h / 2 - 9, w - 16, 3);
+        gg.restore();
+      });
+    }
+    // string lights hung along the fence: everyone gets them over the Safe Camp end; from Scrap Shack they run the whole camp
+    {
+      const top = 11 * TILE - 10, span = 6 * TILE, sag = 20, x1 = rk >= 1 ? W : 33 * TILE;
+      const pal = rk >= 9 ? ['#ffd65a', '#ffe9a0', '#ffc83d'] : rk >= 4 ? ['#ffd8a0', '#ff8a6a', '#7fe3ff', '#a8ff8f', '#ffc83d', '#d9a0ff'] : ['#ffe2b0', '#ffd08a'];
+      const strand = (x0, xe, yy, sg, off) => {
+        g.strokeStyle = '#121317'; g.lineWidth = 1.4; g.beginPath();
+        for (let x = x0; x < xe; x += span) { const xb = Math.min(xe, x + span); g.moveTo(x, yy); g.quadraticCurveTo((x + xb) / 2, yy + sg * 2, xb, yy); }
+        g.stroke();
+        const bulbs = [];
+        for (let x = x0; x < xe; x += span) { const xb = Math.min(xe, x + span), n = Math.max(2, Math.round((xb - x) / 24)); for (let i = 1; i < n; i++) { const q = i / n, bx = x + (xb - x) * q, by = yy + 4 * sg * q * (1 - q); bulbs.push([bx, by, (bulbs.length + off) % pal.length, bulbs.length]); } }
+        for (const [bx, by] of bulbs) { g.fillStyle = '#1a1b20'; g.fillRect(bx - 1.5, by, 3, 3); }
+        this.after(g, (gg) => {
+          gg.save(); gg.globalCompositeOperation = 'lighter';
+          for (const [bx, by, ci, i] of bulbs) {
+            const tw = 0.8 + 0.2 * Math.sin(t * 2.3 + i * 1.7) - (Math.sin(t * 0.9 + i * 13.1) > 0.996 ? 0.6 : 0);
+            const col = pal[ci], key = 'b' + col; gg.globalAlpha = Math.max(0, tw);
+            gg.drawImage(this.hqSprite(key, 14, 'rgba(' + hexRGB(col) + ','), bx - 14, by + 5 - 14);
+          }
+          gg.restore();
+          for (const [bx, by, ci] of bulbs) { gg.fillStyle = pal[ci]; gg.beginPath(); gg.ellipse(bx, by + 5, 2.2, 2.8, 0, 0, 7); gg.fill(); }
+        });
+      };
+      strand(0, x1, top, sag, 0);
+      if (rk >= 6) strand(60 * TILE, W, top - 34, 14, 3);
+    }
+    // bunting over Rescue Row
+    if (rk >= 2) {
+      const cols = ['#e2453c', '#ffc83d', '#5ea7c9', '#7fc06a', '#f1e8d2'], yy = 9.3 * TILE, x0 = 66 * TILE, x1 = 90 * TILE, span = 4 * TILE;
+      for (let x = x0; x < x1; x += span) {
+        g.strokeStyle = '#141519'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, yy); g.quadraticCurveTo(x + span / 2, yy + 22, x + span, yy); g.stroke();
+        for (let i = 1; i < 8; i++) { const q = i / 8, bx = x + span * q, by = yy + 22 * 2 * q * (1 - q), sw = Math.sin(t * 2 + i + x) * 1.5;
+          g.fillStyle = cols[(i + x / span) % cols.length | 0]; g.beginPath(); g.moveTo(bx - 5, by); g.lineTo(bx + 5, by); g.lineTo(bx + sw, by + 12); g.closePath(); g.fill(); }
+      }
+    }
+    // flags on poles: one by the mission door (Barricade), one by the camp board (Stronghold); gold at Haven
+    const flag = (x, col) => {
+      g.strokeStyle = '#3a3e44'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, fy); g.lineTo(x, fy - 168); g.stroke();
+      g.fillStyle = '#9aa0a8'; g.beginPath(); g.arc(x, fy - 170, 3, 0, 7); g.fill();
+      g.save(); g.beginPath(); g.moveTo(x, fy - 164);
+      for (let k = 0; k <= 10; k++) { const q = k / 10; g.lineTo(x + q * 46, fy - 164 + Math.sin(t * 3.2 - q * 5) * 3 * q); }
+      for (let k = 10; k >= 0; k--) { const q = k / 10; g.lineTo(x + q * 46, fy - 136 + Math.sin(t * 3.2 - q * 5) * 3 * q); }
+      g.closePath(); g.fillStyle = col; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); g.restore();
+      this.after(g, (gg) => { gg.save(); gg.globalAlpha = 0.85; gg.fillStyle = col; gg.beginPath(); gg.moveTo(x + 14, fy - 150 + Math.sin(t * 3.2 - 1.5) * 1); gg.lineTo(x + 20, fy - 156); gg.lineTo(x + 26, fy - 150); gg.lineTo(x + 20, fy - 144); gg.closePath(); gg.fillStyle = 'rgba(255,255,255,0.75)'; gg.fill(); gg.restore(); });
+    };
+    const rcol = RANKS[rk].col;
+    if (rk >= 3) flag(89.6 * TILE, rk >= 9 ? '#ffc83d' : rcol);
+    if (rk >= 6) flag(60.4 * TILE, rk >= 9 ? '#ffc83d' : rcol);
+    // lanterns on every tent (Fortress)
+    if (rk >= 7) for (const [tx, tw] of [[0.4, 4.2], [34.6, 4], [67.8, 4], [82.4, 4.2]]) {
+      const x = (tx + tw / 2) * TILE, y = 11.4 * TILE + 26, sw = Math.sin(t * 1.6 + tx) * 2;
+      g.strokeStyle = '#141519'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y - 18); g.lineTo(x + sw, y); g.stroke();
+      g.fillStyle = '#2a2c32'; g.fillRect(x + sw - 4, y, 8, 10);
+      this.after(g, (gg) => { gg.save(); gg.globalCompositeOperation = 'lighter'; gg.drawImage(this.hqSprite('lant', 40, 'rgba(255,190,110,'), x + sw - 40, y + 5 - 40); gg.restore(); gg.fillStyle = '#ffd08a'; gg.fillRect(x + sw - 2.5, y + 2, 5, 6); });
+    }
+    // a beacon on the lookout (Citadel)
+    if (rk >= 8) { const x = 80.2 * TILE + 11, y = fy - 134, a = t * 1.4;
+      g.fillStyle = '#2a2c32'; g.fillRect(x - 5, y, 10, 8);
+      this.after(g, (gg) => { gg.save(); gg.globalCompositeOperation = 'lighter'; const lx = Math.cos(a) * 260, gr = gg.createLinearGradient(x, y, x + lx, y - 40); gr.addColorStop(0, 'rgba(94,224,208,0.22)'); gr.addColorStop(1, 'rgba(94,224,208,0)'); gg.fillStyle = gr; gg.beginPath(); gg.moveTo(x, y); gg.lineTo(x + lx, y - 70); gg.lineTo(x + lx, y - 10); gg.closePath(); gg.fill(); gg.drawImage(this.hqSprite('bea', 18, 'rgba(160,255,240,'), x - 18, y + 2 - 18); gg.restore(); });
+    }
+  }
+
   drawHQProps(g, game) {
     const fy = 15 * TILE, t = this.t;
+    this.drawHQDress(g, game);
     // v2.15: the camp at night. Korp searchlights sweep the sky past the fence, a drone drifts over now and then,
     // and fire barrels are the only warm light
     {
@@ -583,8 +711,12 @@ export class Renderer {
           g.fillStyle = '#3a2e24'; g.fillRect(x + 8, fy - 70, 6, 70); g.fillRect(x + w - 14, fy - 70, 6, 70);
           this.box(g, x - 6, fy - 128, w + 12, 66, '#6a5440', 4);
           g.fillStyle = '#efe3c8'; g.fillRect(x + 2, fy - 120, w - 4, 50);
-          g.font = '800 15px Pop'; g.textAlign = 'center'; g.fillStyle = '#2a2018'; g.fillText('CAMP LV ' + L, x + w / 2, fy - 101);
-          g.font = '700 9.5px PopT'; g.fillText(`Value ${campValue(this.sv)}`, x + w / 2, fy - 88);
+          // v2.39: the board leads with your camp rank, then the camp level that sets what your people do
+          const RK = rankIndex(ensureRep(this.sv)), RC = RANKS[RK];
+          g.fillStyle = RC.col; g.fillRect(x + 2, fy - 120, w - 4, 4);
+          g.font = '700 13px Cond'; g.textAlign = 'center'; g.fillStyle = '#2a2018'; g.fillText(RC.n, x + w / 2, fy - 101);
+          g.font = '700 9px PopT'; g.fillText(`Lv ${L} · ${this.sv.rep} Rep`, x + w / 2, fy - 88);
+          if (RK >= 5) { this.box(g, x - 14, fy - 62, w + 28, 14, RC.col, 2); this.after(g, (gg) => { gg.font = '700 8.5px PopT'; gg.textAlign = 'center'; gg.fillStyle = '#1a140e'; gg.fillText(RC.n, x + w / 2, fy - 52); gg.textAlign = 'left'; }); }
           g.fillStyle = n ? '#2f7a3a' : 'rgba(42,32,24,0.55)'; g.fillText(n ? `${n} THING${n > 1 ? 'S' : ''} TO COLLECT` : 'NOTHING NEW', x + w / 2, fy - 76); g.textAlign = 'left';
           if (n) this.after(g, (gg) => { gg.save(); gg.globalCompositeOperation = 'lighter'; this.glow(gg, x + w / 2, fy - 96, 70, 'rgba(120,255,140,', 0.22 + 0.08 * Math.sin(t * 3)); gg.restore(); });
           break;
@@ -1061,7 +1193,15 @@ export class Renderer {
         // v2.16: no wake-up ring over knocked-out soldiers (fimi asked)
         continue;
       }
-      if (gr._rd) gr._rd = null;
+      if (gr._rd) { const hd = ragHead(gr._rd), pv = ragPelvis(gr._rd); gr._rside = Math.sign(hd.x - pv.x) || -(gr.f || 1); gr._rd = null; }
+      // v2.39: getting up after a knock-out: dazed on the ground with stars, up on one knee, then a slow wobbly stand
+      if (gr.rise > 0) {
+        if (gr._riseAt == null) { gr._riseAt = this.t; gr._riseLen = gr.rise; }
+        const k = Math.min(1, (this.t - gr._riseAt) / Math.max(1, gr._riseLen || 4.5)), side = gr._rside || -(gr.f || 1);
+        this.riseFig(g, x, feet, {}, null, k, side, { red: true, soldier: true, rifle: false, noRacket: true, seed: gr.id, t: t + gr.id }, true);
+        continue;
+      }
+      gr._riseAt = null;
       const hitk = gr.fl > 0 ? Math.min(1, gr.fl / 0.12) : 0;
       // v2.15: soldiers walk and run with their legs when they move, instead of sliding along standing still
       const gdx = gr._lx == null ? 0 : gr.rx - gr._lx; gr._lx = gr.rx;
@@ -1069,6 +1209,10 @@ export class Renderer {
       const moving = gr._spd > 18, ganim = hitk ? 'stun' : gr.helpT > 0 && gr.help != null ? 'hide' : moving ? 'run' : 'idle';
       this.fig(g, x - gr.f * 4 * hitk, feet, {}, { anim: ganim, walk: moving && gr._spd <= 80, t: (moving ? t * (gr._spd > 80 ? 1 : 0.62) : t) + gr.id, f: gr.f, vx: moving ? gr.f * gr._spd : 0, red: true, soldier: true, rifle: !gr.gunAt && !gr.cuff, carry: !!gr.cuff, chase: gr.cuff ? 0 : gr.aim, noRacket: true, seed: gr.id, flash: gr.fl > 0.06 ? 1 : 0, hurt: hitk > 0 });
       if (gr.type === 'shield') this.riotShield(g, x + gr.f * 13, feet - 26, gr.f, gr.guardT > 0);
+      // v2.39: rifle-butt swing: he pulls the rifle back (a red mark warns you), then a quick swoosh in front of him
+      { const gt = game.time || 0;
+        if (gr.buttUp != null && gt - gr.buttUp < 0.8) { const k = Math.min(1, (gt - gr.buttUp) / 0.25); g.save(); g.globalAlpha = 0.9; g.fillStyle = '#e2453c'; g.font = '800 15px Cond'; g.textAlign = 'center'; g.fillText('!', x, feet - 64 - k * 3); g.strokeStyle = 'rgba(226,69,60,0.75)'; g.lineWidth = 2.2; g.beginPath(); g.arc(x - gr.f * 6, feet - 30, 13, gr.f > 0 ? Math.PI * 0.9 : -Math.PI * 0.1, gr.f > 0 ? Math.PI * 1.35 : Math.PI * 0.35 - Math.PI * 0.2); g.stroke(); g.restore(); }
+        if (gr.buttHit != null && gt - gr.buttHit < 0.2) { const k = (gt - gr.buttHit) / 0.2; g.save(); g.globalAlpha = 1 - k; g.strokeStyle = '#fff3d6'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); if (gr.f > 0) g.arc(x + 8, feet - 30, 20, -Math.PI * 0.55, Math.PI * 0.25); else g.arc(x - 8, feet - 30, 20, Math.PI * 0.75, Math.PI * 1.55); g.stroke(); g.restore(); } }
       // v2.30: pips count against the soldier's real health (later chapters, the captain and Overrun have more than 3)
       { const mx = game.gruntHp ? game.gruntHp(gr) : 3, hp = gr.hp ?? mx; if (hp < mx && hp > 0) this.pips(g, x, feet - 64, Math.min(hp, mx), mx); }
       // v2.27: the Free Roam bounty: a Korp Captain with a gold band and a gold mark over his head
@@ -1080,7 +1224,8 @@ export class Renderer {
         g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = '#ffd97a'; g.fillText('CAPTAIN', x, by - 13); g.textAlign = 'left';
       }
       // the gun
-      if (gr.aim) { g.strokeStyle = 'rgba(255,60,40,0.5)'; g.lineWidth = 1.5; g.setLineDash([4, 6]); g.beginPath(); g.moveTo(x + gr.f * 40, feet - 35); g.lineTo(x + gr.f * 300, feet - 35); g.stroke(); g.setLineDash([]); }
+      // v2.39: no red dotted line out of the gun any more (fimi). While he aims, a small pale glint blinks at the muzzle instead
+      if (gr.aim) { const gx = x + gr.f * 31, gy = feet - 35, k = 0.55 + 0.45 * Math.sin(t * 18 + gr.id); this.after(g, (gg) => { gg.save(); gg.globalCompositeOperation = 'lighter'; this.glow(gg, gx, gy, 12, 'rgba(255,244,214,', 0.5 * k); gg.restore(); gg.save(); gg.translate(gx, gy); gg.fillStyle = `rgba(255,248,226,${0.6 + 0.4 * k})`; gg.beginPath(); for (let q = 0; q < 8; q++) { const a = q * Math.PI / 4, r = q % 2 ? 1.2 : 3.6 * k + 1.4; gg.lineTo(Math.cos(a) * r, Math.sin(a) * r); } gg.closePath(); gg.fill(); gg.restore(); }); }
     }
     // v2.13: the Korp helicopter bringing the Enforcer in on a rope ladder
     const HL = game.R && game.R.heli;
@@ -1729,24 +1874,62 @@ export class Renderer {
     g.restore();
   }
 
+  // v2.39: a body getting up off the floor. k runs 0 (lying, head toward side) to 1 (standing). Soldiers sit up dazed
+  // first and wobble as they stand; players get up in one smooth go
+  riseFig(g, x, feet, look, cd, k, side, st, dazed) {
+    const ease = (a, b, q) => { q = Math.max(0, Math.min(1, (q - a) / (b - a))); return q * q * (3 - 2 * q); };
+    const lieA = dazed ? 1.42 - 0.35 * ease(0.08, 0.4, k) - 0.75 * ease(0.4, 0.62, k) - 0.32 * ease(0.62, 0.96, k)
+      : 1.42 - 0.95 * ease(0, 0.45, k) - 0.47 * ease(0.45, 0.95, k);
+    const wob = dazed && k > 0.62 ? Math.sin(this.t * 5.3 + (st.seed || 0)) * 0.06 * (1 - k) * 2.6 : 0;
+    const crouch = dazed ? (k < 0.62 ? 1 : 1 - ease(0.64, 0.97, k)) : 1 - ease(0.5, 1, k);
+    g.save(); g.translate(x, feet - 8 * Math.sin(lieA)); g.rotate(side * lieA + wob);
+    const cull = this._cullFig; this._cullFig = false;
+    this.fig(g, 0, 0, look || {}, { anim: dazed && k < 0.4 ? 'stun' : 'idle', f: -side, crouch, noShadow: lieA > 0.4, ...st }, cd);
+    this._cullFig = cull; g.restore();
+    if (dazed && k < 0.72) { const L = 30 + 14 * (1 - crouch * 0.4); this.stars(g, x + side * Math.sin(lieA) * L, feet - Math.cos(lieA) * L - 10); }
+  }
+
   // v2.32: thrown by the Enforcer, a player goes limp like the soldiers' ragdolls. The body still decides where you
   // are (so it never goes through a wall); the floppy limbs just follow it, then you get up where you landed.
   ragFig(g, key, x, feet, look, cd, f, vx, anim, world) {
     const M = this._prag || (this._prag = new Map());
     let R = M.get(key);
-    if (R && anim === 'down') R.dn = (R.dn || 0) + 1 / 60; else if (R) R.dn = 0;
-    if (anim !== 'thrown' && !(anim === 'down' && R && R.dn < 1.4)) { if (R) M.delete(key); return false; }
-    if (!R) { R = { rd: makeRagdoll(x, feet, f || 1, Math.sign(vx || 0) || -(f || 1), Math.random()) }; M.set(key, R); }
-    const rd = R.rd, now = this.t, n = Math.min(4, Math.round(((now - (rd._lt ?? now - 1 / 60)) * 60))); rd._lt = now;
-    rd.x0 = x; rd.sleep = false;
-    if (n > 0) stepRagdoll(rd, world, n);
-    // keep the hips with the body
-    const pv = ragPelvis(rd), dx = (x - pv.x) * 0.45, dy = (feet - 16 - pv.y) * 0.45;
-    for (const q of rd.pts) { q.x += dx; q.y += dy; q.px += dx; q.py += dy; }
+    const now = this.t, dt = R ? Math.min(0.1, Math.max(0, now - (R.lt ?? now))) : 0;
+    if (R) R.lt = now;
+    if (R && anim === 'down') R.dn = (R.dn || 0) + dt; else if (R) R.dn = 0;
     const sk = /^#[0-9a-f]{6}$/i.test(look.skin || '') ? look.skin : '#f6d7b8', sh = /^#[0-9a-f]{6}$/i.test(look.shirt || '') ? look.shirt : '#5b9bd5';
-    drawRagdoll(g, rd, INK, { shirt: sh, pants: '#3b4870', skin: sk, shoe: '#3a3440', hair: cd && cd.hair !== 'none' ? cd.hairColor : null });
+    const pal = { shirt: sh, pants: '#3b4870', skin: sk, shoe: '#3a3440', hair: cd && cd.hair !== 'none' ? cd.hairColor : null };
+    // v2.39: getting up after a throw: the body fades from the limp pose into a quick get-up, with no jump between them
+    if (anim === 'rise') {
+      const P = this._prise || (this._prise = new Map()); let q = P.get(key);
+      if (!q) { const rd = R && R.rd; q = { t0: now, side: rd ? (Math.sign(ragHead(rd).x - ragPelvis(rd).x) || -(f || 1)) : -(f || 1), last: rd ? this.ragDraw(rd) : null }; P.set(key, q); }
+      M.delete(key);
+      const k = Math.min(1, (now - q.t0) / 1.1);
+      if (q.last && k < 0.2) { g.save(); g.globalAlpha *= 1 - k / 0.2; drawRagdoll(g, { pts: q.last }, INK, pal); g.restore(); }
+      g.save(); g.globalAlpha *= Math.min(1, k / 0.2 + 0.15);
+      this.riseFig(g, x, feet, look, cd, k, q.side, { t: now }, false); g.restore();
+      return true;
+    }
+    if (this._prise) this._prise.delete(key);
+    if (anim !== 'thrown' && !(anim === 'down' && R && R.dn < 1.4)) { if (R) M.delete(key); return false; }
+    if (!R) { R = { rd: makeRagdoll(x, feet, f || 1, Math.sign(vx || 0) || -(f || 1), Math.random()), lt: now, acc: 0 }; M.set(key, R); }
+    // v2.39: fixed 60 steps a second whatever the frame rate, and drawn part way between the last two steps, so it moves
+    // smoothly instead of in jerks. The hips are pulled toward the body a little each step, not a big tug each frame.
+    const rd = R.rd; rd.x0 = x; rd.sleep = false;
+    R.acc = (R.acc || 0) + dt; let n = Math.min(4, Math.floor(R.acc * 60)); R.acc -= n / 60; if (R.acc > 1 / 30) R.acc = 0;
+    for (let i = 0; i < n; i++) {
+      R.prev = rd.pts.map((p) => ({ x: p.x, y: p.y }));
+      stepRagdoll(rd, world, 1);
+      const pv = ragPelvis(rd), dx = (x - pv.x) * 0.22, dy = (feet - 16 - pv.y) * 0.22;
+      for (const p of rd.pts) { p.x += dx; p.y += dy; p.px += dx; p.py += dy; }
+    }
+    const a = Math.max(0, Math.min(1, R.acc * 60));
+    const pts = R.prev ? rd.pts.map((p, i) => ({ x: R.prev[i].x + (p.x - R.prev[i].x) * a, y: R.prev[i].y + (p.y - R.prev[i].y) * a })) : rd.pts;
+    R.drawn = pts;
+    drawRagdoll(g, { pts }, INK, pal);
     return true;
   }
+  ragDraw(rd) { const R = [...(this._prag || new Map()).values()].find((q) => q.rd === rd); return (R && R.drawn) || rd.pts.map((p) => ({ x: p.x, y: p.y })); }
 
   // v2.33: while you hold the throw button: the arc of the lure and where it lands, and how hard you are throwing
   lureArc(g, game, m) {
@@ -1803,8 +1986,10 @@ export class Renderer {
       g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 3; g.beginPath(); g.moveTo(-22, 0); g.lineTo(-6, 0); g.stroke();
       g.fillStyle = '#c9a26b'; g.strokeStyle = INK; g.lineWidth = 2; A.roundRect(g, -6, -4, 12, 8, 2); g.fill(); g.stroke();
     } else if (p.k === 'pellet') {
-      g.globalCompositeOperation = 'lighter'; this.glow(g, p.x, p.y, 16, 'rgba(255,90,60,', 0.8); g.globalCompositeOperation = 'source-over';
-      g.fillStyle = '#ffd0a0'; g.beginPath(); g.arc(p.x, p.y, 3.5, 0, 7); g.fill();
+      // v2.39: a drone's shot is a short pale streak like the soldiers' bullets, not a glowing red dot (fimi)
+      g.translate(p.x, p.y); g.rotate(Math.atan2(p.vy, p.vx));
+      g.strokeStyle = 'rgba(200,240,255,0.75)'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(-20, 0); g.lineTo(0, 0); g.stroke();
+      g.fillStyle = '#eafaff'; g.beginPath(); g.arc(0, 0, 2.6, 0, 7); g.fill();
     } else if (p.k === 'bullet') {
       g.translate(p.x, p.y); g.rotate(Math.atan2(p.vy, p.vx));
       g.strokeStyle = 'rgba(255,220,120,0.8)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-26, 0); g.lineTo(0, 0); g.stroke();
@@ -2014,7 +2199,9 @@ export class Renderer {
       const name = (p.dib ? 'Enforcer' : (p.name || ''));
       const tw = g.measureText(name).width + 20;
       g.fillStyle = 'rgba(14,9,22,0.82)'; this.rr(g, x - tw / 2, y - 12, tw, 16, 8); g.fill();
-      g.fillStyle = p.dib ? '#ff6a5e' : '#7fe3ff'; g.beginPath(); g.arc(x - tw / 2 + 7, y - 4, 2.2, 0, 7); g.fill();
+      // v2.39: the mark by a name is a small gem in the colour of that player's camp rank
+      if (p.dib) { g.fillStyle = '#ff6a5e'; g.beginPath(); g.arc(x - tw / 2 + 7, y - 4, 2.2, 0, 7); g.fill(); }
+      else { const rc = (RANKS[p.rk | 0] || RANKS[0]).col, gx = x - tw / 2 + 7.5, gy = y - 4; g.fillStyle = rc; g.beginPath(); g.moveTo(gx, gy - 4); g.lineTo(gx + 3.4, gy); g.lineTo(gx, gy + 4); g.lineTo(gx - 3.4, gy); g.closePath(); g.fill(); }
       g.fillStyle = p.dib ? '#ffd8d0' : '#f4ead6'; g.fillText(name, x + 3, y);
     }
     // context hint over me: a pop card with a key cap
@@ -2257,6 +2444,7 @@ export class Renderer {
       // or top left on touch screens where the stick sits bottom left
       const low = m.hp === 1 && !m.isDiboy;
       const tl = this.touch, PW = m.isDiboy ? 250 : Math.max(204, 26 + m.maxHp * 45 + 66), PH = 39, px0 = 14, py0 = tl ? 12 : VH - 14 - PH;
+      { const u = this.uiS(); this._hpRect = tl ? { x: px0 * u, y: py0 * u, w: PW * u, h: PH * u } : { x: px0 * u, y: VH - (VH - py0) * u, w: PW * u, h: PH * u }; }
       g.save(); this.uiAt(g, 0, tl ? 0 : VH);
       this.card(g, px0, py0, PW, PH, m.isDiboy || low ? '#ff6a5e' : null, { noLine: !(m.isDiboy || low) });
       if (m.isDiboy) {
@@ -2538,10 +2726,16 @@ export class Renderer {
     const ob = this._objBox; if (ob) { const ax = ob.ax || 0; add(ax + (ob.x - ax) * u - 6, ob.y * u - 6, ob.w * u + 12, ob.h * u + 12); } else add(VW - 300, 0, 300, 140);
     if (!this.touch) add(VW - 230, VH - 110, 230, 110);
     else for (const r of this.touchRects()) add(r.x - 8, r.y - 8, r.w + 16, r.h + 16);
-    const x = VW - 12 - PW, top = 70, bot = VH - 12 - PH, over = (y) => keep.reduce((a, r) => a + Math.max(0, Math.min(x + PW, r.x + r.w) - Math.max(x, r.x)) * Math.max(0, Math.min(y + PH, r.y + r.h) - Math.max(y, r.y)), 0);
+    // v2.39: the pop-up sits on the left, just above your health bar (on touch, just under it), and moves up or down
+    // only as far as it must to stay off you, your followers and the panels
+    const hp = this._hpRect; if (hp) add(hp.x - 4, hp.y - 26 * u, hp.w + 8, hp.h + 30 * u);
+    if (this.touch) add(0, VH - 230, 250, 230); // the move stick
+    const x = 14, top = this.touch ? 60 : 70, bot = VH - 12 - PH;
+    const pref = this.touch ? (hp ? hp.y + hp.h + 54 * u : 110) : (hp ? hp.y - 26 * u - 6 - PH : VH - 90 - PH);
+    const over = (y) => keep.reduce((a, r) => a + Math.max(0, Math.min(x + PW, r.x + r.w) - Math.max(x, r.x)) * Math.max(0, Math.min(y + PH, r.y + r.h) - Math.max(y, r.y)), 0);
     let best = null;
-    for (let y = top; y <= bot; y += 6) { const o = over(y), sc = o * 10 + Math.abs(y - 190); if (!best || sc < best.sc) best = { y, sc, o }; }
-    return best || { y: top, o: 0 };
+    for (let y = top; y <= bot; y += 6) { const o = over(y), sc = o * 10 + Math.abs(y - pref); if (!best || sc < best.sc) best = { y, sc, o }; }
+    return best || { y: Math.max(top, Math.min(bot, pref)), o: 0 };
   }
   touchRects() {
     const now = this.t; if (this._tr && now - this._trT < 0.5) return this._tr;
@@ -2557,20 +2751,20 @@ export class Renderer {
     const t = L.t, n = L.rows.length, life = lootLife(L);
     if (t > life) return;
     const RCOL = ['#b9bfcc', '#5dd67a', '#4fa3ff', '#b26bff', '#ffb020', '#ff4d6d'], RNAME = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'];
-    const PW = this.touch ? 206 : 224, RH = this.touch ? 32 : 34, HH = 22, PH = HH + n * (RH + 3) + 4;
+    const PW = this.touch ? 170 : 178, RH = this.touch ? 27 : 26, HH = 18, PH = HH + n * (RH + 2) + 3; // v2.39: smaller (was 224 wide, 34 a row)
     if (L._y == null || t - (L._yT || 0) > 0.25) { const sp = this.lootSpot(game, PW, PH); L._yT = t; L._y = L._y == null ? sp.y : L._y + (sp.y - L._y) * (sp.o > 0 || Math.abs(sp.y - L._y) > 60 ? 1 : 0); L._o = sp.o; }
     const T0 = L.instant ? 0.85 : 0, tin = Math.max(0, t - T0), ein = Math.min(1, tin / 0.28), eout = t > life - 0.3 ? Math.min(1, (t - (life - 0.3)) / 0.3) : 0;
     const ease = (k) => 1 - Math.pow(1 - k, 3), slide = (1 - ease(ein)) + ease(eout);
     if (t < T0) return;
-    const x0 = VW - 12 - PW + slide * (PW + 24), y0 = L._y; L._rect = { x: VW - 12 - PW, y: y0, w: PW, h: PH };
+    const x0 = 14 - slide * (PW + 24), y0 = L._y; L._rect = { x: 14, y: y0, w: PW, h: PH };
     g.save(); g.globalAlpha = (L._o > 0 ? 0.82 : 1) * (1 - eout * 0.4);
     // header: what you searched, and how full your bag is
     g.fillStyle = 'rgba(10,12,16,0.9)'; g.fillRect(x0, y0, PW, HH); g.fillStyle = '#ffc83d'; g.fillRect(x0, y0, 3, HH);
-    g.font = '800 13px Pop'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#f4ead6';
+    g.font = '700 11px Cond'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#f4ead6';
     { const tt = String(L.title || ''); g.fillText(tt.charAt(0).toUpperCase() + tt.slice(1).toLowerCase(), x0 + 10, y0 + HH / 2 + 1); }
-    if (L.bag) { g.textAlign = 'right'; g.font = '600 10.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(L.bag, x0 + PW - 8, y0 + HH / 2 + 1); }
+    if (L.bag) { g.textAlign = 'right'; g.font = '600 9px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(L.bag, x0 + PW - 8, y0 + HH / 2 + 1); }
     for (let i = 0; i < n; i++) {
-      const r0 = L.rows[i], y = y0 + HH + 3 + i * (RH + 3), ts = tin - 0.12 - i * 0.12;
+      const r0 = L.rows[i], y = y0 + HH + 2 + i * (RH + 2), ts = tin - 0.12 - i * 0.12;
       const pop = Math.max(0, Math.min(1, ts / 0.16)); if (pop <= 0) continue;
       const col = r0.kind === 'kit' ? RCOL[r0.r] || RCOL[0] : r0.kind === 'note' ? '#9aa0b8' : r0.kind === 'pick' ? '#ffc83d' : '#8d939c';
       const dx = (1 - ease(pop)) * 30;
@@ -2578,7 +2772,7 @@ export class Renderer {
       g.fillStyle = 'rgba(14,17,22,0.9)'; g.fillRect(x0, y, PW, RH);
       if (r0.kind === 'kit') { const gr = g.createLinearGradient(x0, 0, x0 + PW, 0); gr.addColorStop(0, `rgba(${hexRGB(col)},0.5)`); gr.addColorStop(1, `rgba(${hexRGB(col)},0.08)`); g.fillStyle = gr; g.fillRect(x0, y, PW, RH); }
       g.fillStyle = col; g.fillRect(x0, y, 3, RH);
-      const box = RH - 6, bx = x0 + 7, by = y + 3;
+      const box = RH - 6, bx = x0 + 6, by = y + 3;
       g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(bx, by, box, box);
       if (r0.kind === 'kit' || (r0.kind === 'pick' && r0.slot)) { const ic = this.kitIcon(r0.slot, r0.id); g.drawImage(ic, bx, by, box, box); if (r0.kind === 'kit') { g.fillStyle = col; g.fillRect(bx, by + box - 2, box, 2); } }
       else if (r0.key) this.keyIcon(g, bx + box / 2, by + box / 2, 1.05);
@@ -2588,13 +2782,13 @@ export class Renderer {
       const tx = bx + box + 8;
       g.textAlign = 'left';
       const sub = r0.kind === 'kit' ? RNAME[r0.r] || 'Common' : r0.kind === 'note' ? (r0.sub || '') : r0.kind === 'pick' ? (r0.sub || 'Pickup') : 'Material';
-      g.font = '700 9.5px PopT'; g.fillStyle = r0.kind === 'kit' ? col : 'rgba(244,234,214,0.5)'; g.fillText(String(sub).charAt(0).toUpperCase() + String(sub).slice(1).toLowerCase(), tx, y + RH / 2 - 8);
-      g.font = '800 13.5px Pop'; g.fillStyle = '#f4ead6';
+      g.font = '700 7.5px PopT'; g.fillStyle = r0.kind === 'kit' ? col : 'rgba(244,234,214,0.5)'; g.fillText(String(sub).charAt(0).toUpperCase() + String(sub).slice(1).toLowerCase(), tx, y + RH / 2 - 6);
+      g.font = '700 11px Cond'; g.fillStyle = '#f4ead6';
       const nm = r0.kind === 'mat' ? `${r0.name} ×${r0.qty}` : r0.name; let nmx = nm; while (g.measureText(nmx).width > PW - (tx - x0) - 52 && nmx.length > 4) nmx = nmx.slice(0, -2); if (nmx !== nm) nmx += '…';
-      g.fillText(nmx, tx, y + RH / 2 + 6);
+      g.fillText(nmx, tx, y + RH / 2 + 5);
       g.textAlign = 'right';
-      if (r0.kind === 'kit') { const tag = r0.tag; g.font = '800 9.5px PopT'; const tw = g.measureText(tag).width + 10; g.fillStyle = tag === 'NEW' ? '#ffc83d' : 'rgba(244,234,214,0.14)'; g.fillRect(x0 + PW - 8 - tw, y + 6, tw, 14); g.fillStyle = tag === 'NEW' ? '#11141a' : 'rgba(244,234,214,0.8)'; g.textAlign = 'center'; g.fillText(tag, x0 + PW - 8 - tw / 2, y + 13.5); }
-      else if (r0.val) { g.font = '800 12.5px Pop'; g.fillStyle = '#ffc83d'; g.fillText(r0.kind === 'mat' ? `+${r0.val}` : r0.val, x0 + PW - 9, y + RH / 2 + 1); }
+      if (r0.kind === 'kit') { const tag = r0.tag; g.font = '800 7.5px PopT'; const tw = g.measureText(tag).width + 8; g.fillStyle = tag === 'NEW' ? '#ffc83d' : 'rgba(244,234,214,0.14)'; g.fillRect(x0 + PW - 6 - tw, y + 7, tw, 11); g.fillStyle = tag === 'NEW' ? '#11141a' : 'rgba(244,234,214,0.8)'; g.textAlign = 'center'; g.fillText(tag, x0 + PW - 6 - tw / 2, y + 12.8); }
+      else if (r0.val) { g.font = '700 10.5px Cond'; g.fillStyle = '#ffc83d'; g.fillText(r0.kind === 'mat' ? `+${r0.val}` : r0.val, x0 + PW - 7, y + RH / 2 + 1); }
       g.restore();
     }
     g.restore();
@@ -2611,7 +2805,7 @@ export class Renderer {
     const S = this.touch ? 46 : 58, GAP = 6;
     const slots = [
       { key: '1', label: 'CARRY', item: m.carry, col: '#ffc83d' },
-      { key: '2', label: 'WEAPON', kit: ['tool', kit.tool], cd: (m.swingCd || 0) / Math.max(0.1, 0.5 * (kit.tool.cd || 1) * rarCd(kit.tool)) },
+      { key: '2', label: 'WEAPON', kit: ['tool', kit.tool], cd: (m.swingCd || 0) / Math.max(0.1, m.swingCdMax || 0.5) },
       { key: '3', label: 'SIDEARM', kit: ['gun', kit.gun], n: kit.gun.id === 'none' ? null : m.corks, cd: kit.gun.id === 'none' ? 0 : (m.shootCd || 0) / Math.max(0.1, m.shootCdMax || kit.gun.cd), off: kit.gun.id === 'none' },
       { key: '4', label: 'GADGET', kit: ['gadget', kit.gadget], n: m.grenades, cd: (m.throwCd || 0) / Math.max(0.1, m.throwCdMax || 0.8), off: !(m.grenades > 0) },
       { key: '5', label: 'SCRAP', scrap: true, n: this.sv.scraps, cd: (m.tossCd || 0) / 0.5, off: !(this.sv.scraps > 0) },

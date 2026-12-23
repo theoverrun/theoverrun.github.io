@@ -1805,3 +1805,50 @@ html body .panel.cityppl .cityprow { display: flex !important; align-items: cent
 html body .panel.cityppl .cityprow b { font: 600 13px 'PopT' !important; color: var(--sg-cream, #f1ece0) !important; text-transform: none !important; }
 html body .panel.cityppl .cityprow span { font: 500 11px 'PopT' !important; color: var(--sg-muted, #9a9fa8) !important; }
 html body .panel.cityppl .cityprow button { min-height: 0 !important; height: 26px !important; padding: 0 10px !important; font-size: 11px !important; width: auto !important; flex: none !important; }
+/* v2.39: the update nudge (like Hoop Havoc's), in the Signal look */
+#updnudge { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 60; width: 320px; max-width: calc(100vw - 36px); }
+#updnudge .un { background: rgba(10,11,14,.96); box-shadow: inset 0 0 0 1px var(--sg-line, rgba(255,255,255,.14)), inset 3px 0 0 var(--sg-red, #e8233a), 0 10px 30px rgba(0,0,0,.5); padding: 14px 16px 14px 18px; color: var(--sg-cream, #f1ece0); font-family: 'PopT', sans-serif; }
+#updnudge .unb { display: inline-block; font: 600 10px 'PopT'; color: var(--sg-muted, #9a9fa8); letter-spacing: .02em; margin-bottom: 4px; }
+#updnudge h3 { margin: 0 0 6px; font: 700 17px 'Cond'; color: var(--sg-cream, #f1ece0); text-transform: none; letter-spacing: 0; }
+#updnudge p { margin: 0 0 12px; font: 500 12px/1.4 'PopT'; color: rgba(241,236,224,.72); }
+#updnudge .unr { display: flex; gap: 8px; }
+#updnudge button { height: 32px; padding: 0 14px; border: 0; border-radius: 0; font: 600 12px 'PopT'; cursor: pointer; }
+#updnudge .ungo { background: var(--sg-cream, #f1ece0); color: #111318; flex: 1; }
+#updnudge .ungo b { font-weight: 700; }
+#updnudge .unlater { background: transparent; color: var(--sg-cream, #f1ece0); box-shadow: inset 0 0 0 1px var(--sg-line, rgba(255,255,255,.18)); }
+#updnudge button:focus-visible { outline: 2px solid var(--sg-red, #e8233a); outline-offset: 2px; }
+/* v2.39: camp ranks */
+.ranktag { display: inline-flex; align-items: center; gap: 5px; font: 600 10.5px/1 'PopT'; color: var(--rk, #9aa1ab); text-transform: none; }
+.ranktag i, .rkgem { display: inline-block; width: 9px; height: 9px; background: var(--rk, #9aa1ab); transform: rotate(45deg); flex: none; box-shadow: 0 0 8px color-mix(in srgb, var(--rk, #9aa1ab) 55%, transparent); }
+.rkgem.big { width: 18px; height: 18px; margin: 0 6px; }
+html body .panel.cityppl .cityprow .ranktag { margin-right: auto; color: var(--rk) !important; }
+.home.sg .rankbadge { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 9px; margin: 7px auto 0; padding: 6px 12px 7px 11px; min-width: 196px; max-width: 250px; background: rgba(10,12,18,.62); border: 0; border-radius: 3px; box-shadow: inset 3px 0 0 var(--rk), 0 0 0 1px rgba(255,255,255,.07); cursor: pointer; text-align: left; color: inherit; }
+.home.sg .rankbadge:hover, .home.sg .rankbadge:focus-visible { background: rgba(20,24,34,.8); outline: none; box-shadow: inset 3px 0 0 var(--rk), 0 0 0 1px color-mix(in srgb, var(--rk) 60%, transparent); }
+.home.sg .rankbadge .rkgem { grid-row: span 2; }
+.home.sg .rankbadge .rkt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.home.sg .rankbadge .rkt b { font: 600 13px/1.1 'Cond'; color: var(--rk); text-transform: none; letter-spacing: .01em; }
+.home.sg .rankbadge .rkt small { font: 500 9.5px/1.1 'PopT'; color: var(--sg-muted, #9a9fa8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rkbar { display: block; height: 4px; background: rgba(255,255,255,.08); border-radius: 2px; overflow: hidden; }
+.rkbar i { display: block; height: 100%; background: var(--rk, #ffc83d); border-radius: 2px; }
+.home.sg .rankbadge .rkbar { grid-column: 2; margin-top: 2px; }
+.rkbar.wide { margin: 8px 0 10px; height: 6px; }
+html body .panel.rankroad { width: 420px !important; max-width: 94% !important; }
+html body .panel.rankroad .rkhead { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: rgba(255,255,255,.04); box-shadow: inset 3px 0 0 var(--rk); }
+html body .panel.rankroad .rkhead b { display: block; font: 600 18px 'Cond'; color: var(--rk); text-transform: none; }
+html body .panel.rankroad .rkhead small { font: 500 11.5px 'PopT'; color: var(--sg-cream, #f1ece0); }
+html body .panel.rankroad .rkroad { list-style: none; margin: 0 0 8px; padding: 0; max-height: 236px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+html body .panel.rankroad .rk { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 9px; padding: 6px 10px; background: rgba(255,255,255,.03); }
+html body .panel.rankroad .rk.here { background: color-mix(in srgb, var(--rk) 16%, rgba(10,12,18,.8)); box-shadow: inset 3px 0 0 var(--rk); }
+html body .panel.rankroad .rk.next { opacity: .62; }
+html body .panel.rankroad .rk.next .rkgem { background: transparent; box-shadow: inset 0 0 0 1.5px var(--rk); }
+html body .panel.rankroad .rkinfo b, html body .panel.rankroad .rkneed b { display: block; font: 600 12.5px 'PopT'; color: var(--sg-cream, #f1ece0); text-transform: none; }
+html body .panel.rankroad .rk.here .rkinfo b { color: var(--rk); }
+html body .panel.rankroad .rkinfo small, html body .panel.rankroad .rkneed small { font: 500 10px 'PopT'; color: var(--sg-muted, #9a9fa8); }
+html body .panel.rankroad .rkneed { text-align: right; }
+html body .panel.rankroad .hint { text-align: left !important; font-size: 11px !important; }
+.rankres { margin: 8px 0; padding: 8px 12px 9px 14px; background: rgba(10,12,18,.7); box-shadow: inset 3px 0 0 var(--rk); display: flex; flex-direction: column; gap: 6px; animation: cardIn .4s .7s both; }
+.rankres .rkline { display: flex; align-items: center; gap: 8px; }
+.rankres .rkline b { font: 600 15px 'Cond'; color: var(--rk); text-transform: none; }
+.rankres .rkd { margin-left: auto; font: 700 13px 'PopT'; color: var(--sg-muted, #9a9fa8); }
+.rankres .rkd.up { color: #8fe39a; } .rankres .rkd.down { color: #ff8a8a; }
+.rankres small { font: 500 10.5px/1.3 'PopT'; color: var(--sg-muted, #9a9fa8); text-align: left; }

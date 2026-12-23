@@ -1,4 +1,5 @@
 // The Overrun — game state, rules, host authority, enemies and the local player.
+import { raidRep, addRep, ensureRep, rankIndex, RANK_MAX } from './ranks.js';
 import { TILE, PLAYER_W, PLAYER_H, PHYS, MAX_PLAYERS, VERSION, VIEW_W, VIEW_H, ZOOM, diffOf } from './config.js';
 import { World, T_SOLID, T_ONEWAY, T_SPIKE } from './world.js';
 import { makeBody, stepBody, groundCheck, overlapsSolid } from './physics.js';
@@ -206,9 +207,11 @@ export class Game {
     });
     net.on('warn', (t) => this.toast(t));
     // the host is a player too
-    this.roster.set(this.me.pid, { name: this.me.name, look: this.me.look });
+    // v2.39: your camp rank goes along with your name, so friends see it
+    const myRk = rankIndex(ensureRep(this.sv));
+    this.roster.set(this.me.pid, { name: this.me.name, look: this.me.look, rk: myRk });
     if (!net.isHost) {
-      net.send({ t: 'hello', name: this.me.name, look: this.me.look, ver: VERSION });
+      net.send({ t: 'hello', name: this.me.name, look: this.me.look, ver: VERSION, rk: myRk });
     }
   }
 
@@ -229,7 +232,7 @@ export class Game {
         p = { pid, x: 0, y: 0, rx: 0, ry: 0, w: PLAYER_W, h: PLAYER_H, vx: 0, vy: 0, f: 1, a: 'idle', hp: 3, dn: 0, hd: null, car: null, es: 0, out: 0, dib: 0, emo: null, emoT: 0, seen: false };
         this.players.set(pid, p);
       }
-      p.name = r[pid].name; p.look = r[pid].look;
+      p.name = r[pid].name; p.look = r[pid].look; p.rk = Math.max(0, Math.min(RANK_MAX, r[pid].rk | 0));
     }
     this.roster = new Map(Object.entries(r));
   }
@@ -244,7 +247,7 @@ export class Game {
         const why = nameProblem(m.name);
         if (why) { net.sendTo(from, { t: 'badname', why }); return; }
         const nm = uniqueName(String(m.name).trim(), [...this.roster].filter(([k]) => k !== from).map(([, v]) => v.name));
-        this.roster.set(from, { name: nm, look: sanitizeLook(m.look) });
+        this.roster.set(from, { name: nm, look: sanitizeLook(m.look), rk: Math.max(0, Math.min(RANK_MAX, m.rk | 0)) });
         this.broadcastRoster();
         this.toast(`${nm} joined!`);
         sfx('emote');
@@ -502,9 +505,13 @@ export class Game {
     // v2.12: one trinket hidden in each raid until you have them all; found ones go on the shelf in your HQ
     R.trinket = null;
     const tk = TRINKETS.findIndex((x, i) => x.ch === (ch.free ? 5 : ch.n) && !(this.sv.trinkets || []).includes(i));
-    if (tk >= 0 && R._spots && R._spots.length) {
-      const trng = mulberry32((cfg.seed ^ 0x6b43a9b5 ^ tk) >>> 0);
-      const ok = R._spots.filter((q) => Math.hypot((q.gx + 0.5) * TILE - R.spawn.x, q.gy * TILE - R.spawn.y) > 10 * TILE && !R.caches.some((c) => Math.abs(c.x - (q.gx + 0.5) * TILE) < 3 * TILE && Math.abs(c.y - q.gy * TILE) < 2 * TILE) && !R.items.some((i) => Math.abs(i.x - (q.gx + 0.5) * TILE) < 3 * TILE && Math.abs(i.y - q.gy * TILE) < 2 * TILE));
+    // v2.39: trinkets are rare now: one only turns up in some raids (Scout 12%, Raider 18%, Overrun 25% of raids,
+    // never in the online city), and far from where you start
+    const tchance = cfg.city ? 0 : [0.12, 0.18, 0.25][diffOf(cfg).id] ?? 0.18;
+    const trng = mulberry32((cfg.seed ^ 0x6b43a9b5 ^ tk) >>> 0);
+    if (tk >= 0 && R._spots && R._spots.length && (trng() < tchance || (typeof window !== 'undefined' && window.__overrunForceTrinket))) {
+      const ok = R._spots.filter((q) => Math.hypot((q.gx + 0.5) * TILE - R.spawn.x, q.gy * TILE - R.spawn.y) > 24 * TILE && !R.caches.some((c) => Math.abs(c.x - (q.gx + 0.5) * TILE) < 3 * TILE && Math.abs(c.y - q.gy * TILE) < 2 * TILE) && !R.items.some((i) => Math.abs(i.x - (q.gx + 0.5) * TILE) < 3 * TILE && Math.abs(i.y - q.gy * TILE) < 2 * TILE));
+      if (!ok.length) ok.push(...R._spots.filter((q) => Math.hypot((q.gx + 0.5) * TILE - R.spawn.x, q.gy * TILE - R.spawn.y) > 10 * TILE));
       const q = ok[Math.floor(trng() * ok.length) % Math.max(1, ok.length)];
       if (q) R.trinket = { i: tk, x: (q.gx + 0.5) * TILE, y: q.gy * TILE - 12, got: false };
     }
@@ -764,11 +771,11 @@ export class Game {
         if (R.caches) R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, x: e.x, y: e.y, open: false, sup: 1 });
         this.burst(e.x, e.y - 30, '#ffc83d', 20); sfx('granted', this.hearing(e.x, e.y));
         const b = m.body, near = b && Math.abs(b.x - e.x) < 20 * TILE && Math.abs(b.y - e.y) < 8 * TILE;
-        if (!m.isDiboy && near) { m.scrapsRound += 50; this.sv.scraps += 50; this.addXP(40, true); this.toast(`Outpost taken! +50 scrap. Its supply drop is open.`); }
+        if (!m.isDiboy && near) { m.scrapsRound += 35; this.sv.scraps += 35; this.addXP(40, true); this.toast(`Outpost taken! +35 scrap. Its supply drop is open.`); }
         else if (!m.isDiboy) this.toast(`Someone took the outpost${o.room ? ' in ' + o.room : ''}. Its supply drop is open.`);
         break;
       }
-      case 'bounty': if (R && !R.bountyDone) { R.bountyDone = 1; if (R.caches) R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, x: e.x, y: e.y, open: false, sup: 1 }); this.burst(e.x, e.y - 20, '#ffc83d', 16); if (!m.isDiboy) { m.scrapsRound += 40; this.sv.scraps += 40; this.voice('The Korp Captain is down! He dropped a crate, and there is a 40 scrap bounty on him.', 4); } } break;
+      case 'bounty': if (R && !R.bountyDone) { R.bountyDone = 1; if (R.caches) R.caches.push({ id: R.caches.length, kind: 'chest', rare: e.rare, x: e.x, y: e.y, open: false, sup: 1 }); this.burst(e.x, e.y - 20, '#ffc83d', 16); if (!m.isDiboy) { m.scrapsRound += 30; this.sv.scraps += 30; this.voice('The Korp Captain is down! He dropped a crate, and there is a 30 scrap bounty on him.', 4); } } break;
       case 'sparask': { this.sparAsk = { from: e.from, to: e.to, at: this.time }; const nm = (this.roster.get(e.from) || {}).name || 'Someone'; if (e.to === m.pid) this.toast(`${nm} wants to spar. Walk up to them and press E to accept. First to 3 hits wins, and nobody loses anything.`); else if (e.from === m.pid) this.toast('Asked. They walk up to you and press E to accept.'); break; }
       case 'spar': { this.spar = { a: e.a, b: e.b, sa: 0, sb: 0, at: this.time }; this.sparAsk = null; if (e.a === m.pid || e.b === m.pid) { sfx('granted'); this.toast('Spar! First to 3 hits wins. Nothing is lost.'); } break; }
       case 'sparhit': { if (!this.spar) break; this.spar.sa = e.sa; this.spar.sb = e.sb; if (e.to === m.pid && m.body) { m.body.vx += (e.f || 1) * 260; m.body.vy = Math.min(m.body.vy, -180); m.sparHitT = 0.3; sfx('hit'); this.addShake(3); } break; }
@@ -877,6 +884,7 @@ export class Game {
       case 'release': R.released = true; sfx('alarm'); this.chat('release'); break;
       case 'tip': if (e.pid === m.pid) this.toast(e.text); break;
       case 'push': if (e.pid === m.pid) { m.body.vx = e.vx; sfx('clink'); } break;
+      case 'gbutt': { const g = this.enemies && this.enemies.grunts[e.g]; if (g) { if (e.ph === 1) { g.buttUp = this.time; sfx('clink', this.hearing(g.x, g.y)); } else { g.buttUp = null; g.buttHit = this.time; } } break; }
       case 'clatter': sfx('clatter', this.hearing(e.x, e.y)); this.burst(e.x, e.y, '#e8c227', 4); (this.noiseRings = this.noiseRings || []).push({ x: e.x, y: e.y, t: 0, big: 0 }); break;
       case 'rattle': (this.rattles = this.rattles || []).push({ x: e.x, y: e.y, t: e.t || 7 }); break;
       case 'calling': { const d = this.enemies && this.enemies.drones[e.id]; if (d) { d.call = 0.001; d.callAt = this.time; } sfx('radio', this.hearing(e.x, e.y)); break; }
@@ -1357,7 +1365,7 @@ export class Game {
         const front = Math.sign((pl.x + pl.w / 2) - (g.x + 11)) === g.f;
         if (g.type === 'shield' && front && dir === 'side' && !(g.guardT > 0)) {
           if (fin) { g.guardT = 1.6; g.kx = f * 300; this.hostEvent({ k: 'fx', text: 'GUARD BREAK', x: g.x + 11, y: g.y - 10, c: '#7fe3ff', s: 'clink', shake: 4 }); this.hostEvent({ k: 'tip', pid, text: 'Guard broken! Hit him now.' }); }
-          else { this.hostEvent({ k: 'fx', text: 'BLOCK', x: g.x + 11 + g.f * 14, y: g.y + 16, c: '#9aa0b8', s: 'clink' }); this.hostEvent({ k: 'push', pid, vx: f * -260 }); }
+          else { this.hostEvent({ k: 'fx', text: 'BLOCK', x: g.x + 11 + g.f * 14, y: g.y + 16, c: '#9aa0b8', s: 'clink' }); if (!r.noEnf) this.hostEvent({ k: 'push', pid, vx: f * -260 }); /* v2.39: Stan's or Chloe's blocked hit no longer shoves you */ }
           hitAny = true; continue;
         }
         // v2.18: an unaware soldier hit from behind goes down in one hit
@@ -1564,11 +1572,12 @@ export class Game {
       stepBody(b, {}, w, dt, {}, []); m.anim = b.onGround ? 'down' : 'thrown'; // v2.32: limp, like a ragdoll
       if (b.onGround) {
         const k = m.thrown; m.thrown = null; this.dust(b.x + b.w / 2, b.y + b.h, 8); this.addShake(5); sfx('land');
-        if (k === 'caught') this.downMe(true); else { m.floorT = 0.85; b.vx = 0; m.invuln = Math.max(m.invuln, 2.3); }
+        if (k === 'caught') this.downMe(true); else { m.floorT = PLAYER_FLOOR + PLAYER_RISE; b.vx = 0; m.invuln = Math.max(m.invuln, 2.6); }
       }
       return;
     }
-    if (m.floorT > 0) { m.floorT -= dt; b.vx *= 0.8; stepBody(b, {}, w, dt, {}, []); m.anim = 'down'; return; }
+    // v2.39: on the floor for a moment, then a quick get-up (much quicker than a soldier's, so you are not stuck under fire)
+    if (m.floorT > 0) { m.floorT -= dt; b.vx *= 0.8; stepBody(b, {}, w, dt, {}, []); m.anim = m.floorT > PLAYER_RISE ? 'down' : 'rise'; return; }
     // hiding in a closet
     // v2.21: moving no longer gets you out. Left and right pick which way you'd throw, T throws a lure from inside,
     // and E or Space gets you out
@@ -1646,14 +1655,14 @@ export class Game {
       swingNow = (p.attack || m.atkBuf > 0) && m.swingCd <= 0; if (swingNow) m.atkBuf = 0;
     }
     if (swingNow) {
-      m.combo = this.time - (m.lastSwingAt ?? -9) < 0.6 ? (m.combo % 3) + 1 : 1;
+      m.combo = this.time - (m.lastSwingAt ?? -9) < (m.swingCdMax || 0.3) + 0.45 ? (m.combo % 3) + 1 : 1; // v2.39: the combo window grows with the wait
       m.lastSwingAt = this.time;
       const dir = h.up && !h.left && !h.right ? 'up' : h.down && !b.onGround ? 'down' : 'side';
       const fin = (charged || m.combo === 3) && dir === 'side';
       m.charged = charged && dir === 'side';
       m.swingDir = dir; m.swingFin = fin;
       const tool = kitOf(m.look).tool;
-      m.lastAtk = this.time; m.swingT = 0.22; m.swingCd = (fin ? 0.5 : 0.28) * tool.cd * rarCd(tool); sfx((tool.base === 'bat' || tool.base === 'sledge') ? 'swingHeavy' : 'swing');
+      m.lastAtk = this.time; m.swingT = 0.22; m.swingCd = meleeWait(tool, fin); m.swingCdMax = m.swingCd; sfx((tool.base === 'bat' || tool.base === 'sledge') ? 'swingHeavy' : 'swing');
       if (dir === 'side' && b.onGround) b.vx += b.facing * (fin ? 160 : 80);
       this.req({ k: 'hit', f: b.facing, dir, fin: fin ? 1 : 0, ch: m.charged ? 1 : 0 });
       if (m.charged) { this.addShake(5); this.burst(b.x + b.w / 2 + b.facing * 26, b.y + 18, '#ffd36b', 10); }
@@ -1825,7 +1834,7 @@ export class Game {
     if (this.scene === 'hq') {
       for (const s of HQ_STATIONS) {
         let label = s.label;
-        if (s.id === 'board') { const H = this.sv.campHaul || {}, n = (H.sc ? 1 : 0) + (H.items || []).length; label = n ? `E: collect what the camp found (${n})` : `E: camp board (level ${campLevel(this.sv)}, value ${campValue(this.sv)})`; }
+        if (s.id === 'board') { const H = this.sv.campHaul || {}, n = (H.sc ? 1 : 0) + (H.items || []).length; label = n ? `E: collect what the camp found (${n})` : 'E: camp board and rank road'; }
         if (s.dealer) { const dd = dealerById(s.dealer); label = (this.sv.dealers || []).includes(dd.id) ? (dd.id === 'decor' ? `E: buy decorations from ${dd.name}` : `E: trade with ${dd.name} (${dd.short})`) : `Empty stall: rescue ${dd.name} in Chapter ${dd.ch}`; }
         add({ kind: 'station', id: s.id, label }, (s.x + s.w / 2) * TILE, 15 * TILE - 20, s.id === 'door' ? 84 : 60);
       }
@@ -2574,7 +2583,7 @@ export class Game {
       // v2.18: scrap close by drifts over to you
       { const dx = cx - s.x, dy = cy - s.y, dd = Math.hypot(dx, dy); if (dd < 2.4 * TILE && dd > 1 && !m.downed) { const k = Math.min(1, 0.16 * (1 - dd / (2.6 * TILE))); s.x += dx * k; s.y += dy * k; } }
       if (Math.abs(s.x - cx) < 24 && Math.abs(s.y - cy) < 34) {
-        s.got = true; const sb = R.free ? 1 + this.levelPerks().scrap : 1; m.scrapsRound += sb; this.sv.scraps += sb; sfx('scrap'); m.bits = Math.min(5, (m.bits || 0) + 1); this.addXP(3);
+        s.got = true; const sb = R.free ? 1 + (this.levelPerks().scrap && ((R.pkN = (R.pkN | 0) + 1) % 2 === 0) ? 1 : 0) : 1; /* v2.39: the level 5 perk is +50% (it was double) */ m.scrapsRound += sb; this.sv.scraps += sb; sfx('scrap'); m.bits = Math.min(5, (m.bits || 0) + 1); this.addXP(3);
         this.burst(s.x, s.y, '#e8c227', 4);
       }
     }
@@ -3202,7 +3211,7 @@ export class Game {
   koGrunt(g) {
     if (this.net.isHost && !(g.ko > 0)) { this.jobTick('ko'); if (g.bounty && this.R && !this.R.bountyDone) this.hostEvent({ k: 'bounty', x: Math.round(g.x + 11), y: Math.round(g.y + g.h), rare: ['tool', 'armor', 'gadget'][(g.id | 0) % 3] }); }
     { const b = this.me && this.me.body; if (b && this.scene === 'round' && Math.abs(g.x - b.x) < 8 * TILE && Math.abs(g.y - b.y) < 3 * TILE && Math.random() < 0.45) setTimeout(() => this.chat('ko'), 900); }
-    g.ko = 30 + Math.random() * 17; g.koMax = g.ko; g.kos = (g.kos || 0) + 1; g.aim = 0; g.help = null;
+    g.ko = 30 + Math.random() * 17; g.koMax = g.ko; g.rise = 0; g.kos = (g.kos || 0) + 1; g.aim = 0; g.help = null;
     // v2.22: a knocked-out soldier can be searched, once per raid
     if (!g.bodyC && this.net.isHost && this.R) { g.bodyC = 1; this.hostEvent({ k: 'bodyc', g: g.id, x: Math.round(g.x + 11), y: Math.round(g.y + g.h) }); }
     else if (this.net.isHost && this.R) { const c = (this.R.caches || []).find((q) => q.body === 'soldier' && q.gid === g.id && !q.open); if (c) this.hostEvent({ k: 'bodym', id: c.id, x: Math.round(g.x + 11), y: Math.round(g.y + g.h) }); }
@@ -3484,7 +3493,9 @@ export class Game {
         g.kx *= Math.exp(-dt * 9); if (Math.abs(g.kx) < 20) g.kx = 0;
       }
       // (clamped at 0: a tiny negative left over looked 'down' on screen while he was up again, walking and shooting)
-      if (g.ko > 0) { g.ko = Math.max(0, g.ko - dt); if (g.ko > 0) continue; g.woke = 1; }
+      if (g.ko > 0) { g.ko = Math.max(0, g.ko - dt); if (g.ko > 0) continue; g.rise = diffOf(this.R && this.R.cfg).rise || 4.5; g.aim = 0; }
+      // v2.39: he comes round dazed and gets up slowly (about 4 to 5 seconds) before he does anything else (fimi)
+      if (g.rise > 0) { g.rise = Math.max(0, g.rise - dt); g.aim = 0; g.buttUp = null; if (g.rise > 0) continue; g.woke = 1; }
       // v2.13: back on his feet. Rifle and radio first, then a call on the radio
       if (g.woke && !g.radioAt) { g.woke = 0; this.gruntRadio(g); }
       if (g.gunAt || g.radioAt) {
@@ -3562,8 +3573,28 @@ export class Game {
           if (g.chaser && g.type !== 'shield') { if (Math.abs(ddx) > 1.8 * TILE) this.gStep(g, Math.sign(ddx), 150, dt, true); }
           else if (Math.abs(ddx) > (g.type === 'shield' ? 6 : 8) * TILE) this.gStep(g, Math.sign(ddx), g.type === 'shield' ? 60 : 84, dt, true);
           else if (Math.abs(ddx) < 1.6 * TILE && g.type !== 'shield') { const f0 = g.f; this.gStep(g, -Math.sign(ddx), 50, dt, false); g.f = f0; } }
+        // v2.39: some rifle soldiers hit you with the butt of the rifle when you get right up close. He pulls it
+        // back first (you can see it and get out of the way), then swings: 1 heart and a shove.
+        { const DB = diffOf(R.cfg);
+          if (g.butt == null) g.butt = g.type !== 'shield' && ((((g.id * 31 + ((R.cfg && R.cfg.seed) | 0)) % 10) + 10) % 10) < Math.round((DB.butt ?? 0.5) * 10);
+          g.buttCd = Math.max(0, (g.buttCd || 0) - dt);
+          const ddx = sx - gx, ady = Math.abs((tgt.y + tgt.h) - (g.y + g.h)), close = Math.abs(ddx) < 1.45 * TILE && ady < 22;
+          if (g.butt && !(g.buttT > 0) && !g.buttCd && close && !(g.daze > 0) && !g.cuff) { g.buttT = DB.buttWind ?? 0.45; g.buttF = g.f; this.hostEvent({ k: 'gbutt', g: g.id, ph: 1 }); }
+          if (g.buttT > 0) {
+            g.buttT -= dt; g.f = g.buttF || g.f; g.fireT = Math.max(g.fireT, 0.5);
+            if (g.buttT <= 0) {
+              g.buttCd = DB.buttCd ?? 1.8; this.hostEvent({ k: 'gbutt', g: g.id, ph: 2 });
+              const inFront = Math.sign(ddx) === g.f || Math.abs(ddx) < 10;
+              if (inFront && Math.abs(ddx) < 1.75 * TILE && ady < 26) {
+                this.damagePlayer(tgt.pid, 1, 'm');
+                this.hostEvent({ k: 'push', pid: tgt.pid, vx: g.f * (DB.buttPush ?? 320) });
+                this.hostEvent({ k: 'fx', text: 'THWACK!', x: gx + g.f * 22, y: g.y + 6, c: '#e2453c', s: 'hit', shake: 4 });
+              }
+            }
+          }
+        }
         g.fireT -= dt;
-        if (g.fireT <= 0) {
+        if (g.fireT <= 0 && !(g.buttT > 0)) {
           g.fireT = 1.4 * diffOf(R.cfg).fire;
           E.proj.push({ id: projId++, k: 'bullet', x: gx + g.f * 16, y: gy + 4, vx: g.f * 430, vy: 0, o: 'e', t: 0, gid: g.id });
           this.hostEvent({ k: 'fx', text: 'BANG!', x: gx + g.f * 30, y: g.y, c: '#2b2b2b', s: 'bang' });
@@ -3816,7 +3847,7 @@ export class Game {
       m.R = { rt: Math.ceil(this.R.releaseT), rl: this.R.released, et: this.R.escapeT };
       if (E.enf) { const e = E.enf; m.E = [Math.round(e.x), Math.round(e.y), e.f, e.a, e.st === 'chase' ? 1 : 0, e.stun > 0 ? 1 : 0]; }
       m.D = E.drones.map((d) => [Math.round(d.x), Math.round(d.y), d.dead > 0 ? 1 : 0, d.alert > 0 ? 1 : 0, d.f, d.fl > 0 ? 1 : 0, d.hp, Math.round((d.call || 0) * 10), Math.round((d.ba || 0) * 100)]);
-      m.G = E.grunts.map((g) => [Math.round(g.x), Math.round(g.y), g.f, g.ko > 0 ? 1 : 0, g.aim > 0 ? 1 : 0, g.fl > 0 ? 1 : 0, g.hp ?? 3, g.guardT > 0 ? 1 : 0, g.type === 'shield' ? 1 : 0]);
+      m.G = E.grunts.map((g) => [Math.round(g.x), Math.round(g.y), g.f, g.ko > 0 ? 1 : 0, g.aim > 0 ? 1 : 0, g.fl > 0 ? 1 : 0, g.hp ?? 3, g.guardT > 0 ? 1 : 0, g.type === 'shield' ? 1 : 0, g.rise > 0 ? Math.max(1, Math.round(g.rise * 10)) : 0]);
       m.T = (E.turrets || []).map((tu) => [Math.round(tu.a * 100), tu.off > 0 ? 1 : 0, tu.st === 'scan' ? 0 : tu.st === 'lock' ? 1 : 2, tu.fl > 0 ? 1 : 0, tu.hp ?? 3]);
       m.K = (E.ticks || []).map((tk) => [Math.round(tk.x), Math.round(tk.y), ['idle', 'hunt', 'leap', 'cling', 'ko'].indexOf(tk.st), tk.f]);
       m.J = E.proj.map((p) => [p.id, p.k, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy)]);
@@ -3832,7 +3863,7 @@ export class Game {
     if (m.R) { R.releaseT = m.R.rt; if (m.R.rl && !R.released) R.released = true; if (!m.R.rl && R.released && (R.free || (R.cfg && R.cfg.mode !== 'player'))) R.released = false; R.escapeT = m.R.et; }
     if (m.E && E.enf) { const e = E.enf; e.x = m.E[0]; e.y = m.E[1]; e.f = m.E[2]; e.a = m.E[3]; e.chase = m.E[4]; e.stunned = m.E[5]; }
     if (m.D) m.D.forEach((a, i) => { const d = E.drones[i]; if (d) { d.x = a[0]; d.y = a[1]; d.dead = a[2]; d.alert = a[3]; d.f = a[4]; d.fl = a[5] ? 0.1 : 0; d.hp = a[6] ?? d.hp; d.call = (a[7] || 0) / 10; d.ba = (a[8] || 0) / 100; } });
-    if (m.G) m.G.forEach((a, i) => { if (!E.grunts[i]) E.grunts[i] = { id: i, x: a[0], y: a[1], w: 22, h: 44, f: a[2], ko: 0, fireT: 1.5, home: a[0], aim: 0, rx: a[0], ry: a[1], hp: this.gruntHp(), drop: 1 }; const g = E.grunts[i]; if (g) { g.x = a[0]; g.y = a[1]; g.f = a[2]; g.ko = a[3]; g.aim = a[4]; g.fl = a[5] ? 0.1 : 0; g.hp = a[6] ?? 3; g.guardT = a[7] ? 1 : 0; g.type = a[8] ? 'shield' : 'rifle'; } });
+    if (m.G) m.G.forEach((a, i) => { if (!E.grunts[i]) E.grunts[i] = { id: i, x: a[0], y: a[1], w: 22, h: 44, f: a[2], ko: 0, fireT: 1.5, home: a[0], aim: 0, rx: a[0], ry: a[1], hp: this.gruntHp(), drop: 1 }; const g = E.grunts[i]; if (g) { g.x = a[0]; g.y = a[1]; g.f = a[2]; g.ko = a[3]; g.aim = a[4]; g.fl = a[5] ? 0.1 : 0; g.hp = a[6] ?? 3; g.guardT = a[7] ? 1 : 0; g.type = a[8] ? 'shield' : 'rifle'; g.rise = (a[9] || 0) / 10; } });
     if (m.K) m.K.forEach((a, i) => { const tk = E.ticks && E.ticks[i]; if (tk) { tk.x = a[0]; tk.y = a[1]; tk.st = ['idle', 'hunt', 'leap', 'cling', 'ko'][a[2]] || 'idle'; tk.f = a[3]; } });
     if (m.T) m.T.forEach((a, i) => { const tu = E.turrets && E.turrets[i]; if (tu) { tu.a = a[0] / 100; tu.off = a[1]; tu.st = ['scan', 'lock', 'fire'][a[2]]; tu.fl = a[3] ? 0.1 : 0; tu.hp = a[4] ?? tu.hp; } });
     if (m.J) E.proj = m.J.map((a) => ({ id: a[0], k: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5] }));
@@ -3853,9 +3884,10 @@ export class Game {
     const mine = res.players[m.pid];
     const ch = res.chapter === 5 ? FREE_ROAM : CHAPTERS[res.chapter - 1];
     let reward = null, scraps = m.scrapsRound;
+    const chBefore = sv.chapters | 0, doneBefore = !!sv.campaignDone; ensureRep(sv);
     const won = mine && (mine.dib ? !Object.values(res.players).some((p) => p.esc && !p.dib) : mine.esc);
     if (mine && mine.esc) {
-      scraps += 25;
+      scraps += 15; // v2.39: was 25
       sv.wins++;
       if (ch.reward && !sv.abilities.includes(ch.reward)) { sv.abilities.push(ch.reward); reward = ch.reward; }
       if (ch.free) this.addXP(50, true);
@@ -3871,7 +3903,7 @@ export class Game {
       if (res.chapter === 1 && (sv.chapters | 0) < 2 && !sv.campaignDone) var freeNew = true;
       if (!ch.free) sv.chapters = Math.max(sv.chapters, Math.min(4, res.chapter + 1));
       if (res.chapter === 4 && !sv.campaignDone) { sv.campaignDone = true; var campaignNew = true; }
-    } else if (won) scraps += 30;
+    } else if (won) scraps += 20; // v2.39: was 30
     else scraps += 5;
     // v2.33: while you were out, the people at camp did their jobs (a raid counts if you extracted or lasted 2 minutes)
     if (!(mine && mine.dib) && R && (mine && mine.esc || (R.t || 0) >= 120)) var campNew = this.campJobs(!!(mine && mine.esc));
@@ -3884,9 +3916,18 @@ export class Game {
       lost = forfeitRaid(sv, m.scrapsRound, R ? R.newLoot || [] : [], pd && pd.b);
       scraps = 0;
     } else sv.scraps += scraps - m.scrapsRound; // round scraps were added as you picked them up
+    // v2.39: camp Rep for the rank road (not for the Enforcer side, and not for the tutorial run)
+    let rank = null;
+    if (mine && !mine.dib) {
+      const esc = !!mine.esc, d = diffOf(R ? R.cfg : null).id;
+      const ops = R && R.outposts ? R.outposts.filter((o) => o.taken).length : 0;
+      const first = esc && !ch.free && (res.chapter >= chBefore || (res.chapter === 4 && !doneBefore));
+      const rr = raidRep({ diff: d, esc, saved: typeof savedP === 'number' ? savedP : 0, outposts: ops, firstClear: first, dealer: typeof dealerNew !== 'undefined' && !!dealerNew });
+      rank = { parts: rr.parts, ...addRep(sv, rr.delta) };
+    }
     save();
     if (won) sfx('escape'); else sfx('lose');
-    this.env.ui.results({ res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, city: !!res.city, cityClosed: !!res.closed, frJobs: R ? R.jobsDone | 0 : 0, frBounty: !!(R && R.bountyDone), frVault: !!(R && R.vault && R.vault.open), xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, campNew: typeof campNew !== 'undefined' ? campNew : null, joined: typeof joined !== 'undefined' ? joined : null, friendLost: R && R.joinPending && !(sv.friends || []).includes(R.joinPending) ? R.joinPending : null, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null, lost, diffName: diffOf(R ? R.cfg : null).name });
+    this.env.ui.results({ rank, res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, city: !!res.city, cityClosed: !!res.closed, frJobs: R ? R.jobsDone | 0 : 0, frBounty: !!(R && R.bountyDone), frVault: !!(R && R.vault && R.vault.open), xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, campNew: typeof campNew !== 'undefined' ? campNew : null, joined: typeof joined !== 'undefined' ? joined : null, friendLost: R && R.joinPending && !(sv.friends || []).includes(R.joinPending) ? R.joinPending : null, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null, lost, diffName: diffOf(R ? R.cfg : null).name });
   }
 
   hostBackToHQ() {
@@ -3945,9 +3986,9 @@ export class Game {
     const b = this.me.body; if (!quiet && b) (this.xpPops = this.xpPops || []).push({ x: b.x + b.w / 2, y: b.y - 8, n, t: 0 });
     while (sv.xp >= xpNeed(sv.level)) {
       sv.xp -= xpNeed(sv.level); sv.level++; R.levelUps = (R.levelUps || 0) + 1;
-      const L = sv.level, bonus = 10 * L;
+      const L = sv.level, bonus = 6 * L; // v2.39: was 10 per level
       sv.scraps += bonus; this.me.scrapsRound += bonus;
-      const perk = (L % 3 === 0 && L <= 9 ? '+1 max heart' : L === 5 ? 'Double scrap from now on' : 'Level reward') + ` · +${bonus} scrap`;
+      const perk = (L % 3 === 0 && L <= 9 ? '+1 max heart' : L === 5 ? '+50% scrap from pickups' : 'Level reward') + ` · +${bonus} scrap`;
       if (L % 3 === 0 && L <= 9) { this.me.maxHp++; this.me.hp = Math.min(this.me.maxHp, this.me.hp + 1); }
       this.grade(`LEVEL ${L}`, perk, 'p', { big: 1 }); sfx('escape'); this.flashT = Math.max(this.flashT || 0, 0.2);
     }
@@ -4334,7 +4375,7 @@ export class Game {
       if (T.kind === 'radio' && T.t > 0.6) { const gr = T.g; if (gr.radioAt) { gr.radioAt = null; gr.radioGone = 1; S.say = isChloe ? 'Took his radio. He is not calling anyone.' : 'Pocketed his radio. Nobody is calling for help.'; S.sayT = 2.4; sfx('pickup', 0.5); } S.task = null; }
       else if (T.kind === 'loot' && T.t > 1.4) { const c = T.c; if (!c.open && !this.lootBlock()) { c.open = true; this.lootCache(c); S.say = isChloe ? 'Found you something!' : 'Here, this was in there for you.'; S.sayT = 2.2; } S.task = null; }
     }
-    if (foe) { b.facing = Math.sign(foe.x + 11 - sx) || 1; if (Math.abs(foe.x + 11 - sx) < 46 && S.swingCd <= 0) { S.swingCd = isChloe ? 1.2 : 0.9; S.swingT = 0.22; sfx('swing', 0.6); this.hostMelee(m.pid, { x: b.x, y: b.y, w: b.w, h: b.h }, { f: b.facing, dir: 'side', noEnf: 1 }); } }
+    if (foe) { b.facing = Math.sign(foe.x + 11 - sx) || 1; if (Math.abs(foe.x + 11 - sx) < 46 && S.swingCd <= 0) { S.swingCd = isChloe ? 1.7 : 1.5; /* v2.39: longer melee waits (were 1.2 and 0.9) */ S.swingT = 0.22; sfx('swing', 0.6); this.hostMelee(m.pid, { x: b.x, y: b.y, w: b.w, h: b.h }, { f: b.facing, dir: 'side', noEnf: 1 }); } }
     // v2.34: a sidearm for drones they can't reach. Only once a drone has spotted you or is attacking, never while you hide or
     // crouch (so they never give you away), only with a clear line, and their shots only ever hit drones
     S.gunCd = Math.max(0, (S.gunCd || 0) - dt); S.aimT = Math.max(0, (S.aimT || 0) - dt); S.shootT = Math.max(0, (S.shootT || 0) - dt);
@@ -4418,6 +4459,8 @@ export class Game {
     if (keep.length) lines.push(`${keep.length} more waiting: your stash is full`);
     sfx(lines.length ? 'pickup' : 'click');
     const next = CAMP_LEVELS[L];
+    // v2.39: with nothing to collect, the board opens your camp rank road
+    if (!lines.length && this.env.ui && this.env.ui.rankRoad) { this.env.ui.rankRoad(); return; }
     this.toast(lines.length ? lines.join(' · ') : `Camp level ${L} (value ${campValue(sv)}). ${next ? `Next level at value ${next.v}: ${next.text}.` : 'Your camp is as big as it gets.'}`);
   }
   // v2.13: drop something you found this raid, or a handful of scrap, on the ground
@@ -4463,7 +4506,7 @@ export class Game {
     const sv = this.sv; sv.found = sv.found || [];
     const R = this.R, corp = c.kind !== 'chest';
     // every chest gives some scrap; most also roll an item on the rarity scale (Korp caches roll better)
-    const n = Math.round((corp ? 12 + Math.floor(Math.random() * 14) : c.body ? 2 + Math.floor(Math.random() * 5) : 4 + Math.floor(Math.random() * 9)) * diffOf(R.cfg).scrap);
+    const n = Math.round((corp ? 9 + Math.floor(Math.random() * 10) : c.body ? 1 + Math.floor(Math.random() * 4) : 3 + Math.floor(Math.random() * 6)) * diffOf(R.cfg).scrap); // v2.39: about a third less (was 12-25, 2-6, 4-12)
     this.me.scrapsRound += n; sv.scraps += n;
     let first = null;
     // the four Free Roam weapons still come first from Korp caches, so old saves keep their path
@@ -4916,11 +4959,11 @@ export function lureVel(b, up, k) {
 }
 // v2.27: Free Roam jobs. Progress is shared by everyone in the raid and so is the pay, so they go faster together.
 export const JOBS = [
-  { id: 'drones', name: 'Drone Hunt', need: 4, text: 'Bring down drones', pay: 60 },
-  { id: 'camps', name: 'Jailbreak', need: 2, text: 'Free prisoner camps', pay: 80 },
-  { id: 'turrets', name: 'Lights Out', need: 3, text: 'Knock out turrets', pay: 60 },
-  { id: 'ko', name: 'Quiet Night', need: 6, text: 'Knock out soldiers', pay: 50 },
-  { id: 'crates', name: 'Scavenger', need: 8, text: 'Search containers', pay: 50 },
+  { id: 'drones', name: 'Drone Hunt', need: 4, text: 'Bring down drones', pay: 40 },
+  { id: 'camps', name: 'Jailbreak', need: 2, text: 'Free prisoner camps', pay: 55 },
+  { id: 'turrets', name: 'Lights Out', need: 3, text: 'Knock out turrets', pay: 40 },
+  { id: 'ko', name: 'Quiet Night', need: 6, text: 'Knock out soldiers', pay: 35 },
+  { id: 'crates', name: 'Scavenger', need: 8, text: 'Search containers', pay: 35 },
 ];
 // v2.27: eight resistance spray tags hidden around the city, one in each of eight areas, picked the same way every time
 export const TAG_COUNT = 8;
@@ -4984,6 +5027,15 @@ export const HELP_LINES = ['Help! Over here!', 'Please, get me out!', 'Is someon
 export const RAR_CD = [1.4, 1.22, 1.06, 0.92, 0.78, 0.62];
 export function rarCd(it) { return RAR_CD[Math.max(0, Math.min(5, (it && it.r) | 0))]; }
 
+// v2.39: fimi asked for long waits between melee swings, by weapon. Heavier weapons wait longest.
+// Seconds before the weapon's own speed and its rarity (rarity counts half as much as it used to).
+export const MELEE_WAIT = { racket: 0.75, baton: 0.8, stick: 0.9, pan: 1.0, golf: 1.1, wrench: 1.1, bat: 1.3, sledge: 1.7 };
+export function meleeWait(tool, fin) {
+  const base = MELEE_WAIT[tool && tool.base] || 1, rk = 1 + (rarCd(tool) - 1) * 0.5;
+  return Math.max(base * 0.7, base * (tool.cd || 1) * rk) * (fin ? 1.4 : 1);
+}
+// v2.39: after a throw you lie still for PLAYER_FLOOR seconds, then take PLAYER_RISE seconds to get up
+export const PLAYER_FLOOR = 0.5, PLAYER_RISE = 1.1;
 export const CHARGE_BASES = new Set(['bat', 'pan', 'wrench', 'golf', 'sledge']);
 export const CHARGE_TIME = 0.5;
 export function turretHp(cfg) { return Math.max(2, Math.round(3 * (diffOf(cfg).hpMul ?? 1))); } // v2.32

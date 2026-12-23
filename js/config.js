@@ -1,9 +1,31 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.38.0';
-export const VERSION_LABEL = 'v2.38.0';
+export const VERSION = '2.39.0';
+export const VERSION_LABEL = 'v2.39.0';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.39.0', date: '2026-12-22', title: 'Rank Road',
+    summary: 'Camp ranks to show your friends, a dressed-up HQ, a tougher economy and new moves for the Korp.',
+    items: [
+      'Camp ranks: earn Rep by getting out of raids, rescuing people and taking outposts, and climb ten ranks from Tin Can Camp to Haven',
+      'Each new rank pays scrap once and adds something to your HQ: string lights, bunting, flags, coloured bulbs, a banner, lanterns, a beacon and gold',
+      'Your rank shows on the home page and by your name online. Open the rank road from the home page or the camp board',
+      'The HQ at night: string lights, lit signs, wet ground that catches the fire light, smoke off the barrels, crates and a generator',
+      'You play as Sarah until you finish the story. The Wardrobe changes how she looks',
+      'Trinkets are rare now, and scrap is harder to pile up',
+      'Raider is a bit fairer and Overrun is a bit harder',
+      'Some guards hit you with the butt of their rifle when you get close. A red mark warns you first',
+      'Melee weapons wait longer between swings. Heavy ones wait longest',
+      'No more red dots out of the guards\' guns: a small glint at the muzzle shows when one is aiming',
+      'Knocked-out guards come round dazed and take a few seconds to get up',
+      'Getting thrown looks smoother, and you get back on your feet in about a second',
+      'Carrying something in both hands puts your weapon on your back',
+      'The loot pop-up is smaller and sits on the left, above your health',
+      'The comic pages are straighter and cleaner, with the next page cropped out',
+      'When a new version is out, the home page asks you to update',
+    ],
+  },
   {
     version: '2.38.0', date: '2026-12-22', title: 'Name Plates',
     summary: 'Cleaner name plates over the people at your camp.',
@@ -926,8 +948,8 @@ export const CITY_SLOTS = 10; // up to 10 cities of 8 at once; a new one opens w
 
 // v2.19: difficulty, picked before a raid. The host's pick counts for everyone in the room.
 export const DIFFS = [
-  { id: 0, name: 'Scout', short: 'Keep your loot even if caught', desc: '+1 heart, softer soldiers, scrap x0.75. Keep your loot even if caught', hearts: 1, sight: 0.75, hp: -1, hpMul: 0.6, scrap: 0.75, rare: 1, fire: 1.25, babies: 1, babyCap: 1, hitCall: 0.25 },
-  { id: 1, name: 'Raider', short: 'Loot counts if you extract', desc: 'The normal game. Loot only counts if you extract', hearts: 0, sight: 1, hp: 0, hpMul: 0.8, scrap: 1, rare: 1, fire: 1, babies: 2, babyCap: 3, hitCall: 0.4 },
-  { id: 2, name: 'Overrun', short: 'Harder, more Korp, more scrap', desc: '-1 heart, sharper soldiers, scrap x1.5, more rare crates. Loot only counts if you extract', hearts: -1, sight: 1.25, hp: 1, hpMul: 1.1, scrap: 1.5, rare: 2, fire: 0.75, babies: 3, babyCap: 4, hitCall: 0.6 },
+  { id: 0, name: 'Scout', short: 'Keep your loot even if caught', desc: '+1 heart, softer soldiers, scrap x0.75. Keep your loot even if caught', hearts: 1, sight: 0.75, hp: -1, hpMul: 0.6, scrap: 0.75, rare: 1, fire: 1.25, babies: 1, babyCap: 1, hitCall: 0.25, butt: 0.3, buttWind: 0.6, buttCd: 3.4, buttPush: 260, rise: 5 },
+  { id: 1, name: 'Raider', short: 'Loot counts if you extract', desc: 'The normal game. Loot only counts if you extract', hearts: 0, sight: 0.92, hp: 0, hpMul: 0.75, scrap: 1, rare: 1, fire: 1.12, babies: 2, babyCap: 3, hitCall: 0.33, butt: 0.5, buttWind: 0.45, buttCd: 2.8, buttPush: 320, rise: 4.5 }, // v2.39: a bit fairer (was sight 1, hpMul 0.8, fire 1, hitCall 0.4)
+  { id: 2, name: 'Overrun', short: 'Much harder, more Korp, more scrap', desc: '-1 heart, sharper and tougher soldiers, scrap x1.35, more rare crates. Loot only counts if you extract', hearts: -1, sight: 1.35, hp: 1, hpMul: 1.3, scrap: 1.35, rare: 2, fire: 0.65, babies: 4, babyCap: 5, hitCall: 0.7, butt: 0.8, buttWind: 0.32, buttCd: 2.2, buttPush: 420, rise: 4 }, // v2.39: harder (was sight 1.25, hpMul 1.1, scrap 1.5, fire 0.75, babies 3/4, hitCall 0.6)
 ];
 export const diffOf = (cfg) => DIFFS[Math.max(0, Math.min(2, (cfg && cfg.diff) ?? 1))];

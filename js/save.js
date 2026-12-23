@@ -53,8 +53,11 @@ let mem = null;
 export function storyLook(sv) {
   const lk = { ...sv.look };
   if (sv.campaignDone) return lk;
-  const c = COSMETICS.characters.find((x) => x.id === lk.char) || COSMETICS.characters[0];
-  return { ...lk, char: c.id, shirt: c.color, hat: 'none', extra: 'none', skin: undefined };
+  // v2.39: everyone plays as Sarah until the story is done (all 4 chapters). The Wardrobe changes how she looks
+  // (sv.sarahLook); a custom survivor or Stan or Chloe stay saved in sv.look and come back when the story is done.
+  const SL = sv.sarahLook || {};
+  const shirt = SL.shirt && SL.shirt !== 'red' ? SL.shirt : '#5b9bd5';
+  return { ...lk, char: 'sarah', shirt, hat: SL.hat || 'none', extra: SL.extra || 'none', skin: undefined };
 }
 // v2.23: on Raider and Overrun a raid you don't extract from pays nothing. Loot and scrap picked up in a raid
 // stay "pending" until you extract; if the raid ends any other way (even closing the tab) they are taken back.
@@ -155,7 +158,7 @@ export function resetSave() {
 export function charDef(id) { return COSMETICS.characters.find((c) => c.id === id) || COSMETICS.characters[0]; }
 
 // v2.12: who you can play as: Sarah and the Survivor from the start, Stan and Chloe once you have found them
-export const charUnlocked = (sv, id) => !(id === 'stan' || id === 'chloe') || (sv.friends || []).includes(id);
+export const charUnlocked = (sv, id) => (sv.campaignDone ? (!(id === 'stan' || id === 'chloe') || (sv.friends || []).includes(id)) : id === 'sarah'); // v2.39: only Sarah until the story is done
 
 // v2.20: Free Roam opens once Chapter 1 is escaped (saves that already did it, and finished campaigns, count too)
 export const freeOpen = (sv) => !!(sv && (sv.campaignDone || (sv.chapters | 0) >= 2));

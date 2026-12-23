@@ -13,7 +13,8 @@ import { drawRun, drawTitleScene, playCutscene, SCENE_NAMES, SCENES } from './cu
 import { DECOR, drawDecor } from './decor.js';
 import { onlineCount } from './presence.js';
 import { DEALERS, DECOR_DEALER, dealerById, dealerStock, restockIn } from './dealers.js';
-import { campDiscount } from './game.js';
+import { campDiscount, campLevel, campValue, CAMP_LEVELS } from './game.js';
+import { RANKS, REP, rankIndex, rankProgress, ensureRep } from './ranks.js';
 const SCENE_HAS = (k) => SCENES.includes(k);
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -32,6 +33,16 @@ function progressCard(sv) {
 function rankOf(sv) {
   const stars = Object.values(sv.stars || {}).reduce((a, b) => a + b, 0);
   return stars >= 12 ? 'Legend' : sv.chapters >= 4 ? 'Raider' : sv.chapters >= 3 ? 'Runner' : sv.chapters >= 2 ? 'Scavenger' : 'Rookie';
+}
+// v2.39: camp ranks. A small tag with the rank's colour and name, and the home page badge that opens the rank road
+function rankTag(i) { const r = RANKS[Math.max(0, Math.min(RANKS.length - 1, i | 0))]; return el('span', { class: 'ranktag', style: `--rk:${r.col}` }, [el('i'), r.n]); }
+function rankBadge(sv, open) {
+  const P = rankProgress(ensureRep(sv));
+  return el('button', { class: 'rankbadge', type: 'button', style: `--rk:${P.cur.col}`, 'aria-label': `Camp rank: ${P.cur.n}. Open the rank road`, onclick: open }, [
+    el('i', { class: 'rkgem' }),
+    el('span', { class: 'rkt' }, [el('b', { text: P.cur.n }), el('small', { text: P.next ? `${sv.rep} Rep · ${P.need} to ${P.next.n}` : `${sv.rep} Rep · top rank` })]),
+    el('span', { class: 'rkbar' }, [el('i', { style: `width:${Math.round(Math.max(0.03, P.k) * 100)}%` })]),
+  ]);
 }
 function el(tag, attrs = {}, kids = []) {
   const e = document.createElement(tag);
@@ -342,7 +353,8 @@ export class UI {
       el('div', { class: 'sgstage' }, [
         el('div', { class: 'pedestal' }, [hero]),
         el('div', { class: 'sgname' }, [name]),
-        el('small', { class: 'sglevel', text: `Level ${sv.level || 1} · ${rankOf(sv)}` }),
+        el('small', { class: 'sglevel', text: `Level ${sv.level || 1}` }),
+        rankBadge(sv, () => { sfx('uiOpen'); this.rankRoad(); }),
       ]),
       el('div', { class: 'sgmodes' }, [
         el('div', { class: 'sglabel', text: 'Mode' }),
@@ -533,6 +545,32 @@ export class UI {
   }
 
   // v2.37: the people in your city. There is no typed chat; you can hide anyone's callouts (emotes, pings and markers)
+  // v2.39: the rank road: every camp rank, what it takes, what it pays and what it adds to your HQ
+  rankRoad() {
+    const sv = this.sv, P = rankProgress(ensureRep(sv));
+    const box = this.panel('Camp rank', 'rankroad', () => this.close());
+    box.appendChild(el('div', { class: 'rkhead', style: `--rk:${P.cur.col}` }, [
+      el('i', { class: 'rkgem big' }),
+      el('div', {}, [el('b', { text: P.cur.n }), el('small', { text: P.next ? `${sv.rep} Rep. ${P.need} more for ${P.next.n}.` : `${sv.rep} Rep. You reached the top rank.` })]),
+    ]));
+    if (P.next) box.appendChild(el('div', { class: 'rkbar wide', style: `--rk:${P.next.col}` }, [el('i', { style: `width:${Math.round(Math.max(0.03, P.k) * 100)}%` })]));
+    const road = el('ol', { class: 'rkroad' });
+    RANKS.forEach((r, i) => {
+      const st = i < P.i ? 'done' : i === P.i ? 'here' : 'next';
+      road.appendChild(el('li', { class: 'rk ' + st, style: `--rk:${r.col}` }, [
+        el('i', { class: 'rkgem' }),
+        el('div', { class: 'rkinfo' }, [el('b', { text: r.n }), el('small', { text: r.perk })]),
+        el('div', { class: 'rkneed' }, [el('b', { text: `${r.at} Rep` }), el('small', { text: r.reward ? (i <= (sv.rankPaid | 0) ? `${r.reward} scrap · paid` : `${r.reward} scrap`) : 'Start' })]),
+      ]));
+    });
+    box.appendChild(road);
+    setTimeout(() => { const h = road.querySelector('.here'); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'center' }); }, 30);
+    box.appendChild(el('p', { class: 'hint', text: `Earn Rep by getting out of raids: ${REP.extract[0]} on Scout, ${REP.extract[1]} on Raider, ${REP.extract[2]} on Overrun, plus ${REP.saved} for each person you rescue and ${REP.outpost} for each outpost. A raid you don't get out of costs ${-REP.fail[1]} on Raider and ${-REP.fail[2]} on Overrun, but you never drop below a rank you reached.` }));
+    { const L = campLevel(sv), nx = CAMP_LEVELS[L]; box.appendChild(el('p', { class: 'hint', text: `Camp level ${L} (value ${campValue(sv)}): ${CAMP_LEVELS[L - 1].text}.${nx ? ` Level ${L + 1} at value ${nx.v}: ${nx.text}.` : ''} Rescuing people and traders raises the value.` })); }
+    box.appendChild(el('p', { class: 'hint', text: 'Friends see your rank by your name when you play online.' }));
+    box.appendChild(el('div', { class: 'row' }, [btn('Done', () => this.close(), 'primary')]));
+  }
+
   cityPlayers() {
     const g = this.game; if (!g) return;
     const box = this.panel('Players in this city', 'cityppl', () => this.close());
@@ -541,11 +579,11 @@ export class UI {
     const draw = () => {
       list.innerHTML = '';
       const rows = [...g.roster].filter(([pid]) => pid !== g.me.pid);
-      list.appendChild(el('div', { class: 'cityprow me' }, [el('b', { text: g.me.name }), el('span', { text: 'You' })]));
+      list.appendChild(el('div', { class: 'cityprow me' }, [el('b', { text: g.me.name }), rankTag(rankIndex(ensureRep(this.sv))), el('span', { text: 'You' })]));
       if (!rows.length) list.appendChild(el('p', { class: 'hint', text: 'Nobody else is here yet. Others join as they find this city.' }));
       for (const [pid, v] of rows) {
         const hid = g.muted && g.muted.has(pid);
-        list.appendChild(el('div', { class: 'cityprow' }, [el('b', { text: v.name }), btn(hid ? 'Show callouts' : 'Hide callouts', () => { g.mute(pid, !hid); draw(); }, hid ? 'primary' : '')]));
+        list.appendChild(el('div', { class: 'cityprow' }, [el('b', { text: v.name }), rankTag(v.rk | 0), btn(hid ? 'Show callouts' : 'Hide callouts', () => { g.mute(pid, !hid); draw(); }, hid ? 'primary' : '')]));
       }
     };
     draw();
@@ -700,6 +738,17 @@ export class UI {
       box.appendChild(stars);
       setTimeout(() => goals.forEach(([on], i) => on && setTimeout(() => sfx('uiHover'), i * 220)), 250);
     }
+    // v2.39: what this raid did for your camp rank
+    if (r.rank) {
+      const P = rankProgress(r.rank.after), d = r.rank.delta;
+      const rb = el('div', { class: 'rankres', style: `--rk:${P.cur.col}` }, [
+        el('div', { class: 'rkline' }, [el('i', { class: 'rkgem' }), el('b', { text: P.cur.n }), el('span', { class: 'rkd ' + (d > 0 ? 'up' : d < 0 ? 'down' : ''), text: d > 0 ? `+${d} Rep` : d < 0 ? `${d} Rep` : 'No Rep change' })]),
+        el('div', { class: 'rkbar' }, [el('i', { style: `width:${Math.round(Math.max(0.03, P.k) * 100)}%` })]),
+        el('small', { text: (r.rank.parts || []).map(([k, n]) => `${k} ${n > 0 ? '+' : ''}${n}`).join(' · ') + (P.next ? `${(r.rank.parts || []).length ? '. ' : ''}${P.need} Rep to ${P.next.n}` : '') }),
+      ]);
+      box.appendChild(rb);
+      for (const i of r.rank.up || []) box.appendChild(el('div', { class: 'reward dealer rankup', style: `--rc:${RANKS[i].col}` }, [el('b', { text: `New camp rank: ${RANKS[i].n}` }), el('span', { text: `${RANKS[i].reward} scrap, and ${RANKS[i].perk.charAt(0).toLowerCase() + RANKS[i].perk.slice(1)} at your HQ.` })]));
+    }
     const raid = el('div', { class: 'raid' }, rows.map(([k, v], i) => el('div', { class: 'rrow' + (i === rows.length - 1 ? ' total' : ''), style: `animation-delay:${0.5 + i * 0.12}s` }, [el('span', { text: k }), el('b', { text: v })])));
     box.appendChild(raid);
     // numbers count up from zero, ending on the exact text
@@ -801,7 +850,9 @@ export class UI {
     const sv = this.sv;
     const box = this.panel('Wardrobe', 'wardrobe', () => { alive = false; this.close(); });
     box.dataset.soft = '1';
-    const look = { ...sv.look };
+    // v2.39: before the story is done you dress Sarah (sv.sarahLook); your saved character stays as it is
+    const story = !sv.campaignDone, sl0 = storyLook(sv);
+    const look = story ? { ...sv.look, char: 'sarah', shirt: sl0.shirt, hat: sl0.hat, extra: sl0.extra } : { ...sv.look };
     const cv = el('canvas', { width: '220', height: '260', class: 'preview' });
     const scr = el('div', { class: 'scraps' });
     const opts = el('div', { class: 'opts' });
@@ -815,7 +866,7 @@ export class UI {
       const gr = g2.createRadialGradient(110, 200, 10, 110, 170, 140); gr.addColorStop(0, 'rgba(255,230,160,0.55)'); gr.addColorStop(1, 'rgba(255,230,160,0)');
       g2.fillStyle = gr; g2.fillRect(0, 0, 220, 260);
       g2.save(); g2.translate(110, 230); g2.scale(2.6, 2.6);
-      const pl = sv.campaignDone ? look : storyLook({ ...sv, look });
+      const pl = sv.campaignDone ? look : { ...sv.look, char: 'sarah', shirt: look.shirt, hat: look.hat, extra: look.extra, skin: undefined };
       drawFigure(g2, 0, 0, pl, { anim: 'idle', t, f: 1, swing: (t % 3) < 0.4 ? 1 - ((t % 3) / 0.4) : 0, gun: sv.gun }, charDef(pl.char));
       g2.restore();
       requestAnimationFrame(tick);
@@ -829,7 +880,7 @@ export class UI {
       r.appendChild(list);
       return r;
     };
-    const apply = () => { sv.look = { ...look }; save(); if (this.game) this.game.updateLook(storyLook(sv)); draw(); };
+    const apply = () => { if (story) sv.sarahLook = { shirt: look.shirt, hat: look.hat, extra: look.extra }; else sv.look = { ...look }; save(); if (this.game) this.game.updateLook(storyLook(sv)); draw(); };
     const draw = () => {
       scr.textContent = `Scraps: ${sv.scraps}`;
       opts.innerHTML = '';
@@ -838,16 +889,14 @@ export class UI {
         b.addEventListener('click', () => { sfx('click'); look.char = c.id; look.shirt = c.color; apply(); });
         return b;
       }));
-      if (!sv.campaignDone) {
-        opts.appendChild(el('div', { class: 'wlock' }, [icon('lock'), el('b', { text: 'Custom looks unlock after the campaign' }), el('span', { text: `Escape all 4 chapters to unlock skins, shirts, hats, extras and Free Roam. You have reached Chapter ${Math.min(4, sv.chapters)}.` })]));
-        return;
-      }
-      opts.appendChild(row('Skin', SKINS.map((s) => ({ id: s })), 'skin', (s) => {
+      if (story) opts.appendChild(el('div', { class: 'wlock' }, [icon('lock'), el('b', { text: 'You play as Sarah until the story is done' }), el('span', { text: `Change her shirt, hat and extra here. Finish all 4 chapters to play as Stan, Chloe or your own survivor, and to pick a skin. You have reached Chapter ${Math.min(4, sv.chapters | 0 || 1)}.` })]));
+      if (!story) opts.appendChild(row('Skin', SKINS.map((s) => ({ id: s })), 'skin', (s) => {
         const on = (look.skin || SKINS[0]) === s.id;
         const b = el('button', { type: 'button', class: 'sw' + (on ? ' on' : ''), style: `background:${s.id}`, 'aria-label': 'Skin tone' });
         b.addEventListener('click', () => { sfx('click'); look.skin = s.id; apply(); });
         return b;
       }));
+
       opts.appendChild(row('Shirt', COSMETICS.shirts, 'shirt', (s) => {
         const b = el('button', { type: 'button', class: 'sw' + (look.shirt === s.id ? ' on' : '') + (s.banned ? ' banned' : ''), style: s.banned ? '' : `background:${s.id}`, title: s.banned ? 'Red shirts are for the Korp only!' : s.name, 'aria-label': s.name });
         b.addEventListener('click', () => { if (s.banned) { sfx('deny'); scr.textContent = 'Red shirts are for the Korp only!'; return; } sfx('click'); look.shirt = s.id; apply(); });

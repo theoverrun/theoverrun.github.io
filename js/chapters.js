@@ -120,14 +120,14 @@ export const CHAPTERS = [
 // v2.12: the comic pages are fimi's own comics, photographed from the video and cleaned up (no redrawing).
 // Eight spreads came out readable, so there are eight pages to find. OLD_PAGE maps the old twelve hiding spots.
 export const PAGES = [
-  { n: 1, title: 'The Overrun', img: 'assets/comics/page-1.jpg', lines: ['The Korp took over the world. Sarah, Chloe and Stan run. "Get back here!" BANG!'] },
-  { n: 2, title: 'VROOM', img: 'assets/comics/page-2.jpg', lines: ['Sarah floors it with Korp cars right behind her. "Get \'em!"'] },
-  { n: 3, title: 'The red shirt', img: 'assets/comics/page-3.jpg', lines: ['"Please, I don\'t work for the Korp!" "Am I wearing a RED shirt?"'] },
-  { n: 4, title: 'The houses', img: 'assets/comics/page-4.jpg', lines: ['House 1, House 2, and Stan hiding in the closet the whole time.'] },
-  { n: 5, title: 'Air support', img: 'assets/comics/page-5.jpg', lines: ['WHIRR. The drones are everywhere, and Chloe bats their bombs back. "MORE!"'] },
-  { n: 6, title: 'STAN!', img: 'assets/comics/page-6.jpg', lines: ['A drone grabs Stan by the rope. "STAN!" "Drive!"'] },
-  { n: 7, title: 'Access Granted', img: 'assets/comics/page-7.jpg', lines: ['"Password?" beep beep. "Access Granted." "My HQ."'] },
-  { n: 8, title: 'TBC...', img: 'assets/comics/page-8.jpg', lines: ['20 mins later: the Shooting Range. "We got this. Keep hope!" TBC...'] },
+  { n: 1, title: 'The Overrun', img: 'assets/comics/page-1.jpg?v=239', lines: ['The Korp took over the world. Sarah, Chloe and Stan run. "Get back here!" BANG!'] },
+  { n: 2, title: 'VROOM', img: 'assets/comics/page-2.jpg?v=239', lines: ['Sarah floors it with Korp cars right behind her. "Get \'em!"'] },
+  { n: 3, title: 'The red shirt', img: 'assets/comics/page-3.jpg?v=239', lines: ['"Please, I don\'t work for the Korp!" "Am I wearing a RED shirt?"'] },
+  { n: 4, title: 'The houses', img: 'assets/comics/page-4.jpg?v=239', lines: ['House 1, House 2, and Stan hiding in the closet the whole time.'] },
+  { n: 5, title: 'Air support', img: 'assets/comics/page-5.jpg?v=239', lines: ['WHIRR. The drones are everywhere, and Chloe bats their bombs back. "MORE!"'] },
+  { n: 6, title: 'STAN!', img: 'assets/comics/page-6.jpg?v=239', lines: ['A drone grabs Stan by the rope. "STAN!" "Drive!"'] },
+  { n: 7, title: 'Access Granted', img: 'assets/comics/page-7.jpg?v=239', lines: ['"Password?" beep beep. "Access Granted." "My HQ."'] },
+  { n: 8, title: 'TBC...', img: 'assets/comics/page-8.jpg?v=239', lines: ['20 mins later: the Shooting Range. "We got this. Keep hope!" TBC...'] },
 ];
 export const OLD_PAGE = { 1: 1, 2: 1, 3: 2, 4: 3, 5: 4, 6: 4, 7: 4, 8: 5, 9: 5, 10: 6, 11: 7, 12: 8 };
 // the hiding spots that still hold a page (the first old spot of each new page)

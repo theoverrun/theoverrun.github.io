@@ -205,6 +205,44 @@ startTabGuard(() => {
 }, () => { try { if (ui.screen === 'menu') ui.showMenu(false); } catch (e) { /* title */ } });
 applyTouch();
 requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
+// v2.39: like Hoop Havoc, the game checks now and then for a newer version and asks you to update. It only asks on
+// the home page: never in a raid, a cutscene, a menu or an online room, so a reload never loses a raid.
+(function updateNudge() {
+  const EVERY = 120e3, SNOOZE = 10 * 60e3;
+  let newV = null, last = 0, snoozeTo = 0, busy = false;
+  const cmp = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (A[i] || 0) - (B[i] || 0); if (d) return d; } return 0; };
+  async function check() {
+    if (busy || newV || (typeof navigator !== 'undefined' && navigator.onLine === false) || typeof fetch !== 'function') return;
+    busy = true; last = Date.now();
+    try {
+      const r = await fetch('js/config.js?uv=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const m = /export const VERSION = '([0-9.]+)'/.exec(await r.text());
+      if (m && cmp(m[1], VERSION) > 0) { newV = m[1]; maybeShow(); }
+    } catch (e) { /* offline: try later */ } finally { busy = false; }
+  }
+  const atHome = () => ui.screen === 'menu' && !ui.stack.length && !ui.csOn && !ui.typing && !(game && game.scene === 'round') && !(net && net.online);
+  function maybeShow() {
+    const el0 = document.getElementById('updnudge');
+    if (el0 && !atHome()) { el0.remove(); return; }
+    if (!newV || Date.now() < snoozeTo || !atHome() || el0) return;
+    const el = document.createElement('div'); el.id = 'updnudge'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'false'); el.setAttribute('aria-labelledby', 'updnudgeT');
+    el.innerHTML = `<div class="un"><span class="unb">Update available</span><h3 id="updnudgeT">The Overrun v${newV} is out</h3><p>You're on v${VERSION}. Reload to get the latest fixes and features. Your progress is saved.</p><div class="unr"><button type="button" class="ungo"><b>Update now</b></button><button type="button" class="unlater">Later</button></div></div>`;
+    el.querySelector('.ungo').onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true; b.querySelector('b').textContent = 'Updating...';
+      try { save(); } catch (x) { /* storage */ }
+      try { await fetch(location.href.split('#')[0].split('?')[0], { cache: 'reload' }); } catch (x) { /* offline */ }
+      location.reload();
+    };
+    el.querySelector('.unlater').onclick = () => { snoozeTo = Date.now() + SNOOZE; el.remove(); };
+    (document.getElementById('stage') || document.body).appendChild(el);
+    sfx && sfx('uiOpen');
+  }
+  setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - last >= EVERY) check(); maybeShow(); }, 3000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - last > 20e3) check(); });
+  setTimeout(check, 8000);
+  window.__overrunUpdate = { check, fake: (v) => { newV = v; snoozeTo = 0; maybeShow(); } };
+})();
 window.__overrun = { version: VERSION, get game() { return game; }, ui, input, renderer };
 // v2.15: join the players-online count once the page has loaded (PeerJS loads with defer)
 onOnline((n) => { const e = document.getElementById('honline-n'); if (e) e.textContent = String(n); const pill = document.getElementById('honline'); if (pill) pill.classList.remove('hidden'); });
