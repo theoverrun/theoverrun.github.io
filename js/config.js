@@ -1,9 +1,21 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.42.1';
-export const VERSION_LABEL = 'v2.42';
+export const VERSION = '2.43.0';
+export const VERSION_LABEL = 'v2.43';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.43.0', date: '2026-12-23', title: 'Know the Loop',
+    summary: 'The game now says what a raid is for, explains each danger when you first meet it, and the page after a raid shows what you got and what to do next.',
+    items: [
+      'Your first raid starts with one line on the goal: take the parts on your list where they go, then get out. Only what you carry out is yours',
+      'Tips at the bottom of the screen explain each thing the first time you meet it: searching, being seen, fighting, shields, lasers, hiding, drones, prisoners, traders, the Enforcer, a full backpack and the way out',
+      'A new Guide page (side menu and pause menu) has the goal, the four steps of a raid and every tip, to read again any time',
+      'The tutorial now starts with what raids are for',
+      'After a raid: one line on what happened, tiles for the scrap, gear and people you got out (or lost), a tip if you were caught, and your next goal',
+      'Going again stays on screen at the bottom of that page',
+    ],
+  },
   {
     version: '2.42.1', date: '2026-12-23', title: 'Guard Break',
     summary: 'Breaking a shield trooper\'s guard reads clearly in a fight.',

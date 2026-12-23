@@ -3363,7 +3363,7 @@ export class Renderer {
   // v2.23: in a fight, the one line that matters sits low on the screen, clear of the hotbar and hearts
   drawCaption(g, game) {
     const q = game.captions && game.captions[0]; if (!q || game.scene !== 'round') return;
-    const COL = { me: '#7fb8ec', stan: '#e8a23a', chloe: '#c77fe0', enforcer: '#ff5a4a', korp: '#e2453c', drone: '#7fe3ff', prisoner: '#5fc46a', trader: '#e6b8ff' };
+    const COL = { tip: '#d9b860', me: '#7fb8ec', stan: '#e8a23a', chloe: '#c77fe0', enforcer: '#ff5a4a', korp: '#e2453c', drone: '#7fe3ff', prisoner: '#5fc46a', trader: '#e6b8ff' };
     const col = q.col || COL[q.who] || '#f4ead6';
     const a = Math.max(0, Math.min(1, q.t / 0.15, (q.life - q.t) / 0.3)); if (a <= 0) return;
     g.save(); g.globalAlpha = a; g.textBaseline = 'middle';

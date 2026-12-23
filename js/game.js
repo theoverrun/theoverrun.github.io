@@ -11,13 +11,17 @@ import { kitOf, kitItem, KIT, rollLoot, rarityOf, SALVAGE, gadgetBase, stashFull
 import { DEALERS, dealerForChapter, dealerById, PRISONERS, PRISON_LINES } from './dealers.js';
 import { CHAT, CHAT_MAX } from './chatter.js';
 import { LINES, line } from './lines.js';
+import { GUIDE, GOAL, guideText } from './guide.js';
 
+// v2.43: the tutorial opens on what raids are for (the same sentence as the Guide)
+const GOAL_TUT = 'Sneak into a Korp zone, grab what you can, free who you can, and get out alive. What you carry out builds your camp.';
 const ENF = { w: 28, h: 58, chase: 214, patrol: 132, sight: 11 * TILE, near: 3.5 * TILE };
 const SNAP_RATE = 1 / 15;
 // the tutorial's steps: what to do, and a line on why it matters in a raid
 // v2.19: the tutorial now covers what raids actually ask of you (crouch, charged swings, the sidearm, food,
 // lasers, hiding and prisoners). Each step has a keyboard line and a touch line.
 export const TUTORIAL = [
+  { k: 'read', title: 'Your goal', text: GOAL_TUT, why: 'Every raid works this way. The Guide in the pause menu explains every move and danger.' },
   { k: 'move', title: 'Move', text: 'Walk with A and D, or the arrow keys.', touch: 'Push the stick left or right to walk.', why: 'Keep moving and you build up a little extra speed.' },
   { k: 'jump', title: 'Jump', text: 'Jump twice with Space or W.', touch: 'Tap Jump twice.', why: 'Hold it longer to jump higher. You still get a jump just after running off a ledge.' },
   { k: 'crouch', title: 'Crouch', text: 'Hold S or the down arrow for a second.', touch: 'Hold the stick down for a second.', why: 'Crouched, soldiers have to be much closer to see you, and you fit under high lasers. It also scrapes off a Tick.' },
@@ -1469,7 +1473,7 @@ export class Game {
     this.updateFx(dt);
     this.updateFight(dt);
     if (this.net.isHost && this.spar && (this.scene !== 'hq' || this.time - this.spar.at > 90 || !this.roster.has(this.spar.a) || !this.roster.has(this.spar.b))) this.hostEvent({ k: 'sparend', win: null, sa: this.spar.sa, sb: this.spar.sb });
-    if (this.scene === 'round' && ((this.hintT = (this.hintT || 0) + dt) > 0.5)) { this.hintT = 0; this.shieldHint(); if (this.net.isHost) this.idleTalk(0.5); }
+    if (this.scene === 'round' && ((this.hintT = (this.hintT || 0) + dt) > 0.5)) { this.hintT = 0; this.shieldHint(); this.tipTick(); if (this.net.isHost) this.idleTalk(0.5); }
     // v2.15: parts you have seen are remembered, so the map and the bearing strip can show them
     if (R && this.scene === 'round' && !this.me.isDiboy) {
       const b = this.me.body, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
@@ -3953,7 +3957,8 @@ export class Game {
     }
     save();
     if (won) sfx('escape'); else sfx('lose');
-    this.env.ui.results({ rank, res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, city: !!res.city, cityClosed: !!res.closed, frJobs: R ? R.jobsDone | 0 : 0, frBounty: !!(R && R.bountyDone), frVault: !!(R && R.vault && R.vault.open), xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, campNew: typeof campNew !== 'undefined' ? campNew : null, joined: typeof joined !== 'undefined' ? joined : null, friendLost: R && R.joinPending && !(sv.friends || []).includes(R.joinPending) ? R.joinPending : null, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null, lost, diffName: diffOf(R ? R.cfg : null).name });
+    const cause = won ? null : m.caughtDown ? 'enforcer' : m.leftRaid ? 'left' : 'korp'; m.caughtDown = false; m.leftRaid = false;
+    this.env.ui.results({ cause, rank, res, won, scraps, found: m.scrapsRound, reward, chapter: res.chapter, isHost: this.net.isHost, solo: this.isSolo(), campaignNew: typeof campaignNew !== 'undefined' && campaignNew, freeNew: typeof freeNew !== 'undefined' && freeNew, free: !!ch.free, city: !!res.city, cityClosed: !!res.closed, frJobs: R ? R.jobsDone | 0 : 0, frBounty: !!(R && R.bountyDone), frVault: !!(R && R.vault && R.vault.open), xp: R ? R.xpRound : 0, levelUps: R ? R.levelUps || 0 : 0, newWeapons: [], newLoot: R ? R.newLoot || [] : [], spent: m.scrapSpent || 0, dealer: typeof dealerNew !== 'undefined' ? dealerNew : null, savedP: typeof savedP !== 'undefined' ? savedP : 0, campNew: typeof campNew !== 'undefined' ? campNew : null, joined: typeof joined !== 'undefined' ? joined : null, friendLost: R && R.joinPending && !(sv.friends || []).includes(R.joinPending) ? R.joinPending : null, dealerLost: R && R.dealer && !R.dealer.freed && !(sv.dealers || []).includes(R.dealer.id) ? R.dealer.id : null, lost, diffName: diffOf(R ? R.cfg : null).name });
   }
 
   hostBackToHQ() {
@@ -4656,7 +4661,7 @@ export class Game {
   // v2.23: no speech bubbles in a fight. Lines that matter go to one caption at the bottom, one at a time;
   // chatter is dropped (not saved for later). Soldiers show ! when they spot you and ? when they lose you.
   caption(text, who, col = null) {
-    const names = { me: 'You', stan: 'Stan', chloe: 'Chloe', enforcer: 'Enforcer', korp: 'Korp', drone: 'Drone', prisoner: 'Prisoner', trader: 'Trader' };
+    const names = { tip: 'Tip', me: 'You', stan: 'Stan', chloe: 'Chloe', enforcer: 'Enforcer', korp: 'Korp', drone: 'Drone', prisoner: 'Prisoner', trader: 'Trader' };
     const q = { text: String(text), who, col, name: names[who] || '', t: 0, life: Math.max(2.2, 1.2 + String(text).length * 0.04) };
     const C = this.captions = this.captions || [];
     if (C.some((c) => c.text === q.text)) return;
@@ -4752,13 +4757,49 @@ export class Game {
     const sg = ok[Math.floor(Math.random() * ok.length)], x = Math.round((sg.x0 + sg.x1) / 2 * TILE), y = sg.r * TILE, rm = w.roomAt(x, y - 20);
     this.hostEvent({ k: 'sdrop', x, y, fall: 6, room: (rm.name || 'the city').replace(/^Metro: /, '').split(' (')[0] });
   }
+  // v2.43: first-time tips. Each mechanic is explained once, at the bottom of the screen, the first time it matters.
+  // One at a time, a few seconds apart; all of them stay readable on the Guide page.
+  learn(id) {
+    const sv = this.sv, L = (sv.learned = sv.learned || {});
+    if (L[id] || !GUIDE.some((e) => e.id === id)) return false;
+    const q = (this._tipQ = this._tipQ || []); if (!q.includes(id)) q.push(id); return true;
+  }
+  tipTick() {
+    const R = this.R, m = this.me, sv = this.sv, E = this.enemies; if (!R || !m || !m.body || m.isDiboy || m.escaped || m.out || m.downed || R.ended || this.cutscene) return;
+    const L = (sv.learned = sv.learned || {}), b = m.body, mx = b.x + b.w / 2, my = b.y + b.h / 2;
+    const near = (x, y, rx, ry) => Math.abs(x - mx) < rx * TILE && Math.abs(y - my) < ry * TILE;
+    const want = (id, cond) => { if (!L[id] && cond()) this.learn(id); };
+    const t = R.t || 0;
+    want('goal', () => !R.free && t > 1.5);
+    if (R._nb == null) R._nb = !sv.tutorialDone;
+    want('basics', () => R._nb && t > 9);
+    want('search', () => (R.caches || []).some((c) => !c.open && near(c.x, c.y, 5, 3)));
+    want('seen', () => E && E.grunts.some((g) => !(g.ko > 0) && g.aim > 0 && near((g.rx ?? g.x) + 11, (g.ry ?? g.y) + 22, 12, 4)));
+    want('fight', () => E && E.grunts.some((g) => !(g.ko > 0) && near((g.rx ?? g.x) + 11, (g.ry ?? g.y) + 22, 7, 3)));
+    want('laser', () => (R.lasers || []).some((Lz) => Lz.on && near((Lz.x0 + Lz.x1) / 2, Lz.y, 7, 3)));
+    want('hide', () => (R.closets || []).some((o) => near(o.x, o.y, 3, 2)));
+    want('drone', () => E && E.drones.some((d) => !(d.dead > 0) && d.alert > 0 && near(d.rx ?? d.x, d.ry ?? d.y, 13, 6)));
+    want('camp', () => (R.camps || []).some((c) => !c.open && near(c.x, c.y, 9, 3)));
+    want('dealer', () => R.dealer && !R.dealer.freed && near(R.dealer.x, R.dealer.y, 7, 3));
+    want('enforcer', () => R.released && E && E.enf && !R.free);
+    want('bagfull', () => this.lootBlock() === 'bag');
+    want('exit', () => R.exitOpen && !R.free);
+    const q = this._tipQ || []; if (!q.length) return;
+    if (this.time - (this._tipAt ?? -99) < 6.5 || (this.captions || []).length) return;
+    const id = q.shift(); if (L[id]) return;
+    const e = GUIDE.find((x) => x.id === id); L[id] = 1; save();
+    const touch = this.env.input && this.env.input.usingTouch;
+    const text = guideText(e, touch);
+    this.caption(text, 'tip'); const C = this.captions; if (C && C.length) C[C.length - 1].life = Math.max(5, 1.5 + text.length * 0.05);
+    this._tipAt = this.time;
+  }
   // v2.24: the first time you come across a shield soldier, Sarah (or a friend) says how to get past the shield
   shieldHint() {
     const sv = this.sv, E = this.enemies, m = this.me; if (!E || !m.body || m.isDiboy || (sv.hints && sv.hints.shield)) return;
     const b = m.body, mx = b.x + b.w / 2, my = b.y + b.h / 2;
     const g = E.grunts.find((q) => q.type === 'shield' && !(q.ko > 0) && Math.abs((q.rx ?? q.x) + 11 - mx) < 13 * TILE && Math.abs((q.ry ?? q.y) + 22 - my) < 4 * TILE && this.world.los(mx, my - 10, (q.rx ?? q.x) + 11, (q.ry ?? q.y) + 10));
     if (!g) return;
-    (sv.hints = sv.hints || {}).shield = 1; save();
+    (sv.hints = sv.hints || {}).shield = 1; (sv.learned = sv.learned || {}).shield = 1; save();
     const touch = this.env.input && this.env.input.usingTouch;
     const sw = touch ? 'the swing button' : 'J';
     this.voice(`A shield soldier. The shield stops hits from the front, so get behind him, jump and swing down on him, or hit ${sw} three times in a row to knock the shield aside.`, 7);

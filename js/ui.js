@@ -1,5 +1,6 @@
 // The Overrun — menus and panels (DOM over the canvas): title, What's New, main menu, wardrobe,
 // comic pages, settings, controls, pause, keypad, notes, results and connection messages.
+import { GUIDE, GOAL, guideText } from './guide.js';
 import { VERSION, VERSION_LABEL, UPDATE_LOG, DIFFS } from './config.js';
 import { COSMETICS, save, resetSave, charDef, storyLook, charUnlocked, freeOpen } from './save.js';
 import { CHAPTERS, ABILITIES, PAGES, FREE_ROAM } from './chapters.js';
@@ -112,7 +113,7 @@ export class UI {
   modalOpen() { return this.stack.length > 0 || this.screen !== null || !!this.csOn; }
   panel(title, cls = '', onX = null) {
     // v2.12: the big menus are full pages with a Back button (like a game's menu pages), small asks stay pop-ups
-    const page = /\b(story|wardrobe|inv|pages|settings|controls|chapters)\b/.test(cls);
+    const page = /\b(story|guide|wardrobe|inv|pages|settings|controls|chapters)\b/.test(cls);
     const box = el('div', { class: 'panel ' + cls + (page ? ' fullpage' : ''), role: 'dialog' });
     if (page) {
       const back = el('button', { class: 'pback', type: 'button', 'aria-label': 'Back', onclick: (e) => { e.preventDefault(); sfx('uiClose'); (onX || (() => this.close()))(); } }, [el('span', { text: '‹' }), el('b', { text: 'Back' })]);
@@ -125,7 +126,7 @@ export class UI {
       }
     }
     // v2.36: pages opened from the home screen keep the rail of tabs on their left
-    const tabOf = { trade: 'Traders', inv: 'Inventory', wardrobe: 'Wardrobe', pages: 'Comics', story: 'Story', controls: 'Controls', settings: 'Settings' };
+    const tabOf = { trade: 'Traders', inv: 'Inventory', wardrobe: 'Wardrobe', pages: 'Comics', story: 'Story', guide: 'Guide', controls: 'Controls', settings: 'Settings' };
     const tabK = Object.keys(tabOf).find((k) => new RegExp('\\b' + k + '\\b').test(cls));
     const withRail = page && this.screen === 'menu' && !(this.game && this.game.scene === 'round');
     const wrap = el('div', { class: 'modal' + (page ? ' pagemode' : '') + (withRail ? ' withrail' : '') }, withRail ? [this.rail(tabK ? tabOf[tabK] : ''), box] : [box]);
@@ -139,7 +140,7 @@ export class UI {
   rail(active) {
     const sv = this.sv;
     const go = (fn) => (e) => { e.preventDefault(); sfx('click'); this.closeAll(); fn(); };
-    const tabs = [['home', 'Home', () => {}], ['bag', 'Inventory', () => this.inventory()], ['trade', 'Traders', () => this.traders()], ['shirt', 'Wardrobe', () => this.wardrobe()], ['book', 'Comics', () => this.pages()], ['page', 'Story', () => this.story()]];
+    const tabs = [['home', 'Home', () => {}], ['bag', 'Inventory', () => this.inventory()], ['trade', 'Traders', () => this.traders()], ['shirt', 'Wardrobe', () => this.wardrobe()], ['book', 'Comics', () => this.pages()], ['page', 'Story', () => this.story()], ['star', 'Guide', () => this.guide()]];
     const r = el('nav', { class: 'sgrail', 'aria-label': 'Menu' }, [
       el('div', { class: 'sglogo', role: 'img', 'aria-label': 'The Overrun' }, [el('img', { src: 'assets/logo.webp', alt: '', draggable: 'false' })]),
       ...tabs.map(([ic, label, fn]) => {
@@ -338,7 +339,7 @@ export class UI {
       box.appendChild(el('div', { class: 'joinrow' }, [btn('Create', () => { this.close(); need(); this.app.createRoom(busy); }, 'online'), code, btn('Join', () => { this.close(); join(); }, 'online')]));
       setTimeout(() => code.focus(), 30);
     };
-    const tabsDef = [['home', 'Home', () => {}], ['bag', 'Inventory', () => this.inventory()], ['trade', 'Traders', () => this.traders()], ['shirt', 'Wardrobe', () => this.wardrobe()], ['book', 'Comics', () => this.pages()], ['page', 'Story', () => this.story()]];
+    const tabsDef = [['home', 'Home', () => {}], ['bag', 'Inventory', () => this.inventory()], ['trade', 'Traders', () => this.traders()], ['shirt', 'Wardrobe', () => this.wardrobe()], ['book', 'Comics', () => this.pages()], ['page', 'Story', () => this.story()], ['star', 'Guide', () => this.guide()]];
     const s = el('div', { id: 'screen', class: 'menu home sg' }, [
       this.rail('Home'),
       el('div', { class: 'sgtop htop' }, [
@@ -496,6 +497,18 @@ export class UI {
     this.root.appendChild(b);
   }
   // the story so far: the opening and every chapter intro you have seen
+  // v2.43: the Guide: what the game is for, then every mechanic in the order you meet it. Tips you have already
+  // seen in a raid are marked, so it doubles as a list of what you have learned.
+  guide() {
+    const sv = this.sv, L = sv.learned || {}, touch = !!(this.game && this.game.env && this.game.env.input && this.game.env.input.usingTouch) || document.body.classList.contains('tdev');
+    const box = this.panel('Guide', 'guide', () => this.close());
+    box.appendChild(el('div', { class: 'gdgoal' }, [el('em', { text: 'The goal' }), el('b', { text: GOAL })]));
+    box.appendChild(el('ol', { class: 'gdloop' }, [['Raid', 'Pick a chapter and a difficulty, then deploy.'], ['Grab', 'Search for gear and scrap, and free prisoners and traders.'], ['Get out', 'Reach the way out. Only what you carry out counts.'], ['Grow', 'Spend scrap at the traders, raise your camp rank, then go again.']].map(([b, t], i) => el('li', {}, [el('i', { text: String(i + 1) }), el('b', { text: b }), el('span', { text: t })]))));
+    const grid = el('div', { class: 'gdgrid' });
+    for (const e of GUIDE) grid.appendChild(el('section', { class: 'gdcard' + (L[e.id] ? ' seen' : '') }, [el('h4', { text: e.title }), el('p', { text: guideText(e, touch) }), L[e.id] ? el('small', { text: 'Seen in a raid' }) : null]));
+    box.appendChild(grid);
+    box.appendChild(el('div', { class: 'row' }, [btn('Done', () => this.close(), 'primary')]));
+  }
   story() {
     // v2.40: the story page shows each film as a card with its own picture, the ones you haven't reached yet locked,
     // and the tutorial as a card of its own, instead of a bare list of buttons
@@ -550,6 +563,7 @@ export class UI {
       }); return rb; })() : null,
       g && g.scene ? btn('Inventory', () => this.inventory()) : null,
       g && g.scene === 'hq' ? btn('Wardrobe', () => this.wardrobe()) : null,
+      btn('Guide', () => this.guide()),
       btn('Controls', () => this.controls()),
       btn('Settings', () => this.settings()),
       // v2.32: Return to camp: leave the raid without extracting. Solo, you go straight back to your HQ; with friends, you
@@ -566,7 +580,7 @@ export class UI {
         const rb = btn('Return to camp', () => {
           if (!rb.dataset.armed) { rb.dataset.armed = '1'; rb.textContent = warn; return; }
           this.closeAll(); g.paused = false;
-          if (g.isSolo()) g.hostBackToHQ(); else { g.me.out = true; g.me.downed = false; g.toast('You left the raid. Watch your team until they get back to camp.'); }
+          if (g.isSolo()) g.hostBackToHQ(); else { g.me.out = true; g.me.leftRaid = true; g.me.downed = false; g.toast('You left the raid. Watch your team until they get back to camp.'); }
         }, 'danger'); return rb; })() : btn(g && g.isSolo() ? 'Quit to menu' : 'Leave the room', () => this.app.leave(), 'danger'),
       g && g.scene === 'round' && !g.isSolo() && !(g.isCity && g.isCity()) ? btn('Leave the room', () => this.app.leave()) : null,
     ]));
@@ -724,19 +738,36 @@ export class UI {
   }
 
   results(r) {
+    // v2.43: the page after a raid answers three things in order: what happened, what you got (or lost) and what it
+    // did for your camp, and what to do next. Going again is the first button.
     this.closeAll();
-    const g = this.game;
+    const g = this.game, sv = this.sv;
     const mine = r.res.players[g.me.pid];
     const ch = r.chapter === 5 ? FREE_ROAM : CHAPTERS[r.chapter - 1];
-    const box = this.panel(r.won ? (mine && mine.dib ? 'Hunt complete' : 'Extracted') : (mine && mine.dib ? 'They got away' : 'Caught by the Korp'), 'results ' + (r.won ? 'win' : 'lose'));
+    const dib = !!(mine && mine.dib);
+    const box = this.panel(r.won ? (dib ? 'Hunt complete' : 'Extracted') : (dib ? 'They got away' : r.cause === 'left' ? 'Left the raid' : 'Caught by the Korp'), 'results ' + (r.won ? 'win' : 'lose'));
     box.appendChild(el('p', { class: 'chap', text: ch.free ? `Free Roam: ${ch.place}` : `Chapter ${ch.n}: ${ch.title}` }));
+    const nGear = (r.newLoot || []).length, nPeople = (r.savedP || 0) + (r.dealer ? 1 : 0);
+    if (!dib) {
+      const how = r.won ? '' : r.cause === 'enforcer' ? 'The Enforcer caught you. ' : r.cause === 'left' ? 'You left before getting out. ' : 'The Korp knocked you out. ';
+      const what = r.won ? `You got out with ${r.scraps} scrap${nGear ? `, ${nGear} new item${nGear > 1 ? 's' : ''}` : ''}${nPeople ? ` and ${nPeople} ${nPeople > 1 ? 'people' : 'person'} rescued` : ''}.`
+        : r.lost ? `On ${r.diffName} you keep only what you extract with, so the Korp keeps the scrap and gear you found this raid. Your own gear is safe.` : 'On Scout you keep what you found, so it is in your stash.';
+      box.appendChild(el('p', { class: 'rverdict' }, [el('b', { text: how }), document.createTextNode(what)]));
+      // three tiles: scrap, gear, people
+      const tile = (lab, val, sub, tone) => el('div', { class: 'rtile' + (tone ? ' ' + tone : '') }, [el('em', { text: lab }), el('b', { text: val }), el('small', { text: sub })]);
+      const lostSc = r.lost && r.lost.sc ? r.lost.sc : 0;
+      box.appendChild(el('div', { class: 'rtiles' }, [
+        r.won || !r.lost ? tile('Scrap', `+${r.scraps}`, `${sv.scraps || 0} at camp`, 'good') : tile('Scrap', lostSc ? `-${lostSc}` : '0', `${sv.scraps || 0} still at camp`, 'bad'),
+        r.won || !r.lost ? tile('Gear', String(nGear), nGear ? 'In your stash' : 'Nothing new this time', nGear ? 'good' : '') : tile('Gear', nGear ? `-${nGear}` : '0', 'Your own kit is safe', nGear ? 'bad' : ''),
+        tile('Rescued', String(nPeople), nPeople ? 'Living at your camp' : r.won ? 'Free prisoners next time' : 'Nobody made it out', nPeople ? 'good' : ''),
+      ]));
+    }
     const list = el('ul', { class: 'who' });
     for (const pid in r.res.players) {
       const p = r.res.players[pid];
       list.appendChild(el('li', { class: p.dib ? 'dib' : p.esc ? 'esc' : 'caught' }, [el('span', { text: p.name }), el('b', { text: p.dib ? 'Enforcer' : p.esc ? 'Extracted' : 'Caught' })]));
     }
-    box.appendChild(list);
-    if (r.lost) box.appendChild(el('p', { class: 'lostnote', text: `${r.diffName}: you didn't extract, so everything you picked up this raid stays with the Korp. Your own gear is safe.` }));
+    if (Object.keys(r.res.players).length > 1) box.appendChild(list);
     const st = r.res.stats;
     const rows = [];
     if (st) {
@@ -756,7 +787,7 @@ export class UI {
     rows.push(['Scrap earned', `+${r.scraps}`]);
     // star rating: three plain goals, each lit one by one
     if (st && mine && !mine.dib && !ch.free) {
-      const goals = [[r.won, 'Extracted'], [st.kos >= 3, '3+ soldiers down'], [st.time <= 300, 'Under 5:00']];
+      const goals = [[r.won, 'Extracted'], [st.kos >= 3, '3+ soldiers down'], [r.won && st.time <= 300, 'Out in under 5:00']]; // v2.43: the time star needs you to get out
       const got = goals.filter(([on]) => on).length;
       this.sv.stars = this.sv.stars || {};
       const best = got > (this.sv.stars[ch.n] || 0);
@@ -777,7 +808,7 @@ export class UI {
       box.appendChild(rb);
       for (const i of r.rank.up || []) box.appendChild(el('div', { class: 'reward dealer rankup', style: `--rc:${RANKS[i].col}` }, [el('b', { text: `New camp rank: ${RANKS[i].n}` }), el('span', { text: `${RANKS[i].reward} scrap, and ${RANKS[i].perk.charAt(0).toLowerCase() + RANKS[i].perk.slice(1)} at your HQ.` })]));
     }
-    const raid = el('div', { class: 'raid' }, rows.map(([k, v], i) => el('div', { class: 'rrow' + (i === rows.length - 1 ? ' total' : ''), style: `animation-delay:${0.5 + i * 0.12}s` }, [el('span', { text: k }), el('b', { text: v })])));
+    const raid = el('div', { class: 'raid' + (dib ? '' : ' rdetail') }, rows.map(([k, v], i) => el('div', { class: 'rrow' + (i === rows.length - 1 ? ' total' : ''), style: `animation-delay:${0.5 + i * 0.12}s` }, [el('span', { text: k }), el('b', { text: v })])));
     box.appendChild(raid);
     // numbers count up from zero, ending on the exact text
     for (const b of raid.querySelectorAll('b')) {
@@ -800,8 +831,6 @@ export class UI {
     if (r.dealer) { const d = dealerById(r.dealer); if (d) box.appendChild(el('div', { class: 'reward dealer', style: `--rc:${d.col}` }, [el('b', { text: `Rescued: ${d.name}, ${d.role}` }), el('span', { text: d.id === 'decor' ? `${d.name} has opened a stall on Trader Row. Buy decorations for your HQ there.` : `${d.name} has opened a stall on Trader Row in your HQ. Trade scrap for ${d.short.toLowerCase()} there.` })])); }
     if (r.joined) box.appendChild(el('div', { class: 'reward dealer', style: `--rc:${r.joined === 'stan' ? '#e8a23a' : '#c77fe0'}` }, [el('b', { text: r.joined === 'stan' ? 'Stan joined your team' : 'Chloe joined your team' }), el('span', { text: r.joined === 'stan' ? 'He comes with you on raids now, and you can play as him in the Wardrobe.' : 'She comes with you on raids now, and you can play as her in the Wardrobe.' })]));
     else if (r.friendLost) box.appendChild(el('p', { class: 'hint', text: `${r.friendLost === 'stan' ? 'Stan' : 'Chloe'} didn't make it out with you, so ${r.friendLost === 'stan' ? 'he is' : 'she is'} back in hiding. Find ${r.friendLost === 'stan' ? 'him' : 'her'} again in this chapter and get out together.` }));
-    else if (r.dealerLost) { const d = dealerById(r.dealerLost); if (d) box.appendChild(el('p', { class: 'hint', text: `${d.name} is still held in this chapter. Cut the ropes and escape to bring them home.` })); }
-    if (r.won && ch.n < 4 && this.sv.chapters > ch.n) box.appendChild(el('p', { class: 'hint', text: `Chapter ${ch.n + 1} is open. Start it here or at the Map Table.` }));
     if ((r.newLoot || []).length) {
       const strip = el('div', { class: 'lootstrip' });
       for (const key of r.newLoot.slice(0, 6)) { const [sl, id] = key.split(':'); const it = kitItem(sl, id), rar = rarityOf(it); strip.appendChild(el('div', { class: 'lootcard', style: `--rc:${rar.col}` }, [el('em', { text: rar.name }), el('b', { text: it.name })])); }
@@ -811,6 +840,22 @@ export class UI {
     }
     if (r.campaignNew) box.appendChild(el('div', { class: 'reward' }, [el('b', { text: 'Campaign complete!' }), el('span', { text: 'Custom looks are unlocked in the Wardrobe.' })]));
     if (r.freeNew) box.appendChild(el('div', { class: 'reward' }, [el('b', { text: 'Free Roam is open!' }), el('span', { text: 'The whole city is yours to explore. Find Free Roam on the home page and at the Map Table.' })]));
+    // v2.43: one tip after a loss, and the one next goal, so going again has a reason
+    if (!r.won && !dib) {
+      const tip = r.cause === 'enforcer' ? 'The Enforcer comes when the alarm goes. Stay out of drone lights and lasers, and throw scrap (T) to pull him away.'
+        : r.cause === 'left' ? 'Leaving counts as not getting out. On Scout you keep what you find while you learn the map.'
+        : 'Soldiers that see you stop and aim. Hit them from behind before they see you, or hide until they pass.';
+      box.appendChild(el('div', { class: 'rtip' }, [el('em', { text: 'Tip' }), el('span', { text: tip })]));
+    }
+    if (!dib && !r.city) {
+      let goal = null;
+      const dl = r.dealerLost ? dealerById(r.dealerLost) : null;
+      if (r.won && !ch.free && ch.n < 4 && sv.chapters > ch.n) { const c2 = CHAPTERS[ch.n]; goal = `Chapter ${c2.n}, ${c2.title}, is open. It holds a new trader and a new move.`; }
+      else if (dl) goal = `${dl.name} is still tied up in Chapter ${ch.n}. Cut the ropes and get out to open their shop at camp.`;
+      else if (!r.won && !ch.free) goal = `Try Chapter ${ch.n} again. Your list is in the top left, and the way out opens when it is done.`;
+      else { const P = rankProgress(ensureRep(sv)); if (P.next) goal = `${P.need} Rep to ${P.next.n}. Every raid you get out of counts.`; }
+      if (goal) box.appendChild(el('div', { class: 'rnext' }, [el('em', { text: 'Next' }), el('span', { text: goal })]));
+    }
     // v2.37: the online city: your raid ended on its own; the city carries on for the others
     if (r.city) {
       if (r.cityClosed && !r.isHost) box.appendChild(el('p', { class: 'hint', text: 'The city closed when its host left, so you kept what you were carrying.' }));
