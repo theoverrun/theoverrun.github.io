@@ -125,7 +125,7 @@ export class UI {
       }
     }
     // v2.36: pages opened from the home screen keep the rail of tabs on their left
-    const tabOf = { trade: 'Traders', inv: 'Inventory', wardrobe: 'Wardrobe', pages: 'Comics', story: 'Story' };
+    const tabOf = { trade: 'Traders', inv: 'Inventory', wardrobe: 'Wardrobe', pages: 'Comics', story: 'Story', controls: 'Controls', settings: 'Settings' };
     const tabK = Object.keys(tabOf).find((k) => new RegExp('\\b' + k + '\\b').test(cls));
     const withRail = page && this.screen === 'menu' && !(this.game && this.game.scene === 'round');
     const wrap = el('div', { class: 'modal' + (page ? ' pagemode' : '') + (withRail ? ' withrail' : '') }, withRail ? [this.rail(tabK ? tabOf[tabK] : ''), box] : [box]);
@@ -149,9 +149,11 @@ export class UI {
         return b;
       }),
       el('div', { class: 'sgrfill' }),
-      el('button', { class: 'sgtab sgsmall', type: 'button', 'aria-label': 'Controls', onclick: (e) => { e.preventDefault(); sfx('click'); this.controls(); } }, [icon('pad'), el('span', { text: 'Controls' })]),
-      el('button', { class: 'sgtab sgsmall', type: 'button', 'aria-label': 'Settings', onclick: (e) => { e.preventDefault(); sfx('click'); this.settings(); } }, [icon('gear'), el('span', { text: 'Settings' })]),
-      el('button', { class: 'sgver ver verbtn', type: 'button', 'aria-label': "What's New", text: VERSION_LABEL, onclick: () => { sfx('uiOpen'); this.allUpdates(); } }),
+      // v2.40: Controls, Settings and the version open as pages of their own, like the tabs above, so the page you
+      // were on is closed first and never shows through behind them
+      el('button', { class: 'sgtab sgsmall' + (active === 'Controls' ? ' on' : ''), type: 'button', 'aria-label': 'Controls', onclick: go(() => this.controls()) }, [icon('pad'), el('span', { text: 'Controls' })]),
+      el('button', { class: 'sgtab sgsmall' + (active === 'Settings' ? ' on' : ''), type: 'button', 'aria-label': 'Settings', onclick: go(() => this.settings()) }, [icon('gear'), el('span', { text: 'Settings' })]),
+      el('button', { class: 'sgver ver verbtn', type: 'button', 'aria-label': "What's New", text: VERSION_LABEL, onclick: (e) => { e.preventDefault(); this.closeAll(); sfx('uiOpen'); this.allUpdates(); } }),
     ]);
     return r;
   }
@@ -489,15 +491,35 @@ export class UI {
   }
   // the story so far: the opening and every chapter intro you have seen
   story() {
-    const sv = this.sv, list = ['opening', ...(sv.seenIntros || []).slice().sort().map((n) => 'ch' + n)];
+    // v2.40: the story page shows each film as a card with its own picture, the ones you haven't reached yet locked,
+    // and the tutorial as a card of its own, instead of a bare list of buttons
+    const sv = this.sv, seen = new Set(sv.seenIntros || []);
     const box = this.panel('Story', 'story', () => this.close());
-    box.appendChild(el('p', { class: 'hint', text: 'Watch the opening again, and every chapter intro you have reached.' }));
-    box.appendChild(el('div', { class: 'stack' }, list.map((nm) => btn(SCENE_NAMES[nm] || nm, () => { this.close(); this.cutscene(nm); }, nm === 'opening' ? 'primary' : ''))));
-    box.appendChild(el('div', { class: 'row' }, [btn('Play the tutorial', () => {
+    box.appendChild(el('p', { class: 'hint', text: 'Watch the opening again, and each chapter intro once you have reached it.' }));
+    const grid = el('div', { class: 'chgrid storygrid' });
+    const card = (art, num, title, sub, locked, go) => {
+      const cv = el('canvas', { width: '320', height: '120', class: 'chcv' });
+      const b = el('button', { class: 'chcard' + (locked ? ' locked' : ''), type: 'button' }, [
+        el('div', { class: 'chart' }, [cv, el('span', { class: 'chn', text: num }), locked ? el('div', { class: 'chlock' }, [icon('lock'), el('span', { text: 'Locked' })]) : null]),
+        el('div', { class: 'chinfo' }, [el('b', { text: title }), el('span', { text: sub })]),
+      ]);
+      try { paintChapter(cv, art, 0); } catch (e) { /* decoration */ }
+      b.disabled = locked;
+      b.addEventListener('pointerenter', () => { if (!b.disabled) sfx('uiHover'); });
+      b.addEventListener('click', () => { sfx('click'); go(); });
+      return b;
+    };
+    grid.appendChild(card(1, '0', 'The Overtake', 'The opening', false, () => { this.close(); this.cutscene('opening'); }));
+    for (const ch of CHAPTERS) {
+      const ok = seen.has(ch.n);
+      grid.appendChild(card(ch.n, String(ch.n), ch.title, ok ? 'Chapter ' + ch.n + ' intro' : 'Reach Chapter ' + ch.n + ' to watch', !ok, () => { this.close(); this.cutscene('ch' + ch.n); }));
+    }
+    grid.appendChild(card(5, 'T', 'Tutorial', 'Learn the moves again', false, () => {
       this.closeAll();
       if (this.screen === 'menu') { this.sv.seenOpening = true; this.app.startSolo(); }
       setTimeout(() => this.game && this.game.startTutorial(), 60);
-    }, 'online')]));
+    }));
+    box.appendChild(grid);
   }
   refreshLobby() { this.refreshChip(); const p = $('.lobbypick', this.root); if (p && p._refresh) p._refresh(); }
   togglePause() {
@@ -889,7 +911,7 @@ export class UI {
         b.addEventListener('click', () => { sfx('click'); look.char = c.id; look.shirt = c.color; apply(); });
         return b;
       }));
-      if (story) opts.appendChild(el('div', { class: 'wlock' }, [icon('lock'), el('b', { text: 'You play as Sarah until the story is done' }), el('span', { text: `Change her shirt, hat and extra here. Finish all 4 chapters to play as Stan, Chloe or your own survivor, and to pick a skin. You have reached Chapter ${Math.min(4, sv.chapters | 0 || 1)}.` })]));
+      if (story) opts.appendChild(el('div', { class: 'wlock' }, [icon('lock'), el('div', {}, [el('b', { text: 'You play as Sarah until the story is done' }), el('span', { text: `Change her shirt, hat and extra here. Finish all 4 chapters to play as Stan, Chloe or your own survivor, and to pick a skin. You have reached Chapter ${Math.min(4, sv.chapters | 0 || 1)}.` })])]));
       if (!story) opts.appendChild(row('Skin', SKINS.map((s) => ({ id: s })), 'skin', (s) => {
         const on = (look.skin || SKINS[0]) === s.id;
         const b = el('button', { type: 'button', class: 'sw' + (on ? ' on' : ''), style: `background:${s.id}`, 'aria-label': 'Skin tone' });
@@ -935,12 +957,13 @@ export class UI {
     const ICN = { all: 'star', tool: 'bolt', gun: 'flag', gadget: 'star', armor: 'shield' };
     const fmt = (n) => Number(n || 0).toLocaleString('en-US');
     const need = (L) => Math.round(100 * Math.pow(L, 1.4));
-    let sel = null, query = '', sortBy = 'rar';
+    // v2.40: the item panel opens on your weapon instead of an empty box
+    let sel = kitItem('tool', sv.look.tool || 'racket') ? ['tool', kitItem('tool', sv.look.tool || 'racket')] : null, query = '', sortBy = 'rar';
     // left: who you are, your level and scrap, you and your equipped slots
     const L0 = sv.level || 1, xp = sv.xp || 0;
     // v2.36 Signal: three panels. You, your slots and your backpack | the stash | the picked item's details
     const left = el('div', { class: 'invl sgpanel' });
-    left.appendChild(el('div', { class: 'sghead' }, [el('b', { class: 'invname', text: sv.name || 'Survivor' }), el('span', { text: `Level ${L0}` })]));
+    left.appendChild(el('div', { class: 'sghead' }, [el('b', { class: 'invname', text: sv.name || charDef(storyLook(sv).char).name || 'Sarah' }), el('span', { text: `Level ${L0}` })]));
     const cv = el('canvas', { width: '220', height: '270', class: 'invfig' });
     const slotCol = el('div', { class: 'invslots' });
     left.appendChild(el('div', { class: 'invstage' }, [cv, slotCol]));
@@ -996,7 +1019,7 @@ export class UI {
       try { paintKit(ic, sl, it.id, look); } catch (e) { /* decoration */ }
       const chev = el('span', { class: 'invchev' }, Array.from({ length: Math.max(1, it.r | 0) }, () => el('i')));
       const b = el('button', { type: 'button', class: 'invtile r-' + rar.id + (owned ? '' : ' locked') + (on ? ' on' : '') + (small ? ' small' : '') + (sel && sel[1] === it && sel[0] === sl ? ' sel' : ''), style: `--rc:${rar.col}`, 'aria-label': `${it.name}, ${rar.name}${owned ? '' : ', locked'}` }, [
-        (it.r | 0) ? chev : null, ic, owned ? null : icon('lock', 'invlock'), on ? el('span', { class: 'invon', text: '✓' }) : null, isNew ? el('span', { class: 'invnew', text: 'NEW' }) : null,
+        (it.r | 0) ? chev : null, ic, owned ? null : icon('lock', 'invlock'), on && it.id !== 'none' ? el('span', { class: 'invon', text: '✓' }) : null, isNew ? el('span', { class: 'invnew', text: 'NEW' }) : null,
         !owned && it.cost ? el('span', { class: 'invprice' }, [icon('scrap'), el('span', { text: fmt(it.cost) })]) : null,
         el('b', { class: 'invtn', text: it.name }),
       ]);
@@ -1335,14 +1358,31 @@ export class UI {
   }
 
   controls() {
+    // v2.40: the controls grouped by what you are doing, with every key drawn as a keycap, in two columns
     const box = this.panel('Controls', 'controls', () => this.close());
     box.dataset.soft = '1';
-    const rows = [
-      ['Move', 'A / D or arrow keys'], ['Jump', 'W, Space, Up or Z'], ['Crouch and sneak (harder to spot, gets you under high lasers)', 'Hold S or Down'], ['Swing your weapon (hold to charge some)', 'J, X or left click'], ['Fire your sidearm', 'H, U or right click'],
-      ['Gadget', 'G or K'], ['Throw scrap as a lure (costs 10). Hold to throw further, Hit to put it away', 'T or O (hold)'], ['Use, pick up, hide or talk (hold to search)', 'E or Enter'], ['Pick a reply when talking', '1 to 3'], ['Drop item', 'Q'], ['Hotbar slots', '1 to 5'], ['Inventory', 'M'], ['Map (press again to zoom in on your area)', 'Tab'], ['Emotes and callouts', 'B'], ['Ping what is ahead (team sees it)', 'V or N'], ['Map: zoom, drag, mark', 'Scroll, drag, click'], ['Pause', 'Esc or P'],
+    const K = (...ks) => ks; // keys: plain strings are keycaps, strings starting with '~' are words between them
+    const groups = [
+      ['Moving', [
+        ['Move', K('A', 'D', '~or', 'Arrows')], ['Jump', K('W', 'Space', 'Z')], ['Crouch and sneak', K('~hold', 'S')],
+        ...Object.entries(ABILITIES).map(([id, ab]) => [ab.verb, id === 'walljump' ? K('~push into a wall, then', 'Jump') : id === 'double' ? K('~press', 'Jump', '~in the air') : id === 'grapple' ? K('F', 'I', '~near a hook') : K(...ab.keys.split(/,? or /)), true]),
+      ]],
+      ['Fighting', [
+        ['Swing your weapon', K('J', 'X', 'Left click')], ['Charge a heavy swing', K('~hold', 'J')], ['Fire your sidearm', K('H', 'U', 'Right click')], ['Gadget', K('G', 'K')],
+        ['Throw a scrap lure (10 scrap)', K('~hold', 'T', 'O')],
+      ]],
+      ['Using things', [
+        ['Use, pick up, hide, talk', K('E', 'Enter')], ['Search a body or crate', K('~hold', 'E')], ['Pick a reply', K('1', '2', '3')], ['Hotbar', K('1', '~to', '5')], ['Drop an item', K('Q')], ['Inventory', K('M')],
+      ]],
+      ['Map and team', [
+        ['Map (again to zoom in)', K('Tab')], ['Map: zoom, move, mark', K('~scroll, drag, click')], ['Ping what is ahead', K('V', 'N')], ['Emotes and callouts', K('B')], ['Pause', K('Esc', 'P')],
+      ]],
     ];
-    for (const a of Object.values(ABILITIES)) rows.push([a.verb + ' (unlock)', a.keys]);
-    box.appendChild(el('table', { class: 'keys' }, rows.map(([a, k]) => el('tr', {}, [el('td', { text: a }), el('td', { text: k })]))));
+    const keys = (ks) => el('span', { class: 'kc' }, ks.map((k) => k[0] === '~' ? el('i', { text: k.slice(1) }) : el('kbd', { text: k })));
+    box.appendChild(el('div', { class: 'ctlgrid' }, groups.map(([title, rows]) => el('section', { class: 'ctlgrp' }, [
+      el('h4', { text: title }),
+      ...rows.map(([a, ks, unlock]) => el('div', { class: 'ctlrow' }, [el('span', { class: 'ca' }, [a, unlock ? el('em', { text: 'unlock' }) : null]), keys(ks)])),
+    ]))));
     box.appendChild(el('p', { class: 'hint', text: 'On a touch screen, use the stick on the left and the buttons on the right. A gamepad works too.' }));
     box.appendChild(el('div', { class: 'row' }, [btn('Done', () => this.close(), 'primary')]));
   }

@@ -1,9 +1,24 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.39.0';
-export const VERSION_LABEL = 'v2.39.0';
+export const VERSION = '2.40.0';
+export const VERSION_LABEL = 'v2.40.0';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.40.0', date: '2026-12-23', title: 'Sharper Menus',
+    summary: 'A polish pass on the menus, found by checking every screen at Chromebook size.',
+    items: [
+      'Controls and Settings open as pages of their own, so the page you were on no longer shows through behind them',
+      'The Controls page is grouped into moving, fighting, using things and map and team, with every key drawn as a keycap',
+      'The Story page shows each film as a card with its picture, and locks the chapter intros you have not reached yet',
+      'The Wardrobe picks out your choice in cream with a red edge instead of bright green, with smaller labels and a short note about playing as Sarah',
+      'The Inventory opens on your weapon and shows your name, and the empty sidearm slot no longer says it is on',
+      "The newest card in What's New is marked by a gold edge instead of a glowing frame",
+      'Quieter scrollbars in every menu, and less motion in the menus for people who turn motion down on their computer',
+      'A new tab icon: the Overrun mark instead of a letter D',
+      'At camp, the person who sorts supplies by the camp board stands a little further off, so their name plate no longer covers the board',
+    ],
+  },
   {
     version: '2.39.0', date: '2026-12-22', title: 'Rank Road',
     summary: 'Camp ranks to show your friends, a dressed-up HQ, a tougher economy and new moves for the Korp.',

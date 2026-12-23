@@ -98,7 +98,7 @@ const HQ_FOLK = [
   { x: 19.6, a: 'sort', f: 1 }, { x: 24.8, a: 'fire', f: 1 }, { x: 22.0, a: 'chat', f: 1 }, { x: 23.2, a: 'chat', f: -1 },
   { x: 38.6, a: 'fire', f: 1 }, { x: 33.6, a: 'watch', f: 1 }, { x: 15.6, a: 'pace', span: 3.2 }, { x: 40.6, a: 'fire', f: -1 },
   // v2.33: Rescue Row, room for everyone (24 people)
-  { x: 64.8, a: 'sort', f: -1 }, { x: 66.6, a: 'chat', f: 1 }, { x: 67.8, a: 'chat', f: -1 }, { x: 70.2, a: 'sleep', f: 1 },
+  { x: 65.8, a: 'sort', f: -1 }, { x: 66.6, a: 'chat', f: 1 }, { x: 67.8, a: 'chat', f: -1 }, { x: 70.2, a: 'sleep', f: 1 },
   { x: 72.6, a: 'fire', f: 1 }, { x: 74.6, a: 'fire', f: -1 }, { x: 76.8, a: 'sort', f: 1 }, { x: 78.6, a: 'pace', span: 2.6 },
   { x: 81.0, a: 'watch', f: 1 }, { x: 83.6, a: 'chat', f: 1 }, { x: 84.8, a: 'chat', f: -1 }, { x: 86.8, a: 'sleep', f: -1 },
 ];

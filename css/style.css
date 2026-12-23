@@ -1852,3 +1852,48 @@ html body .panel.rankroad .hint { text-align: left !important; font-size: 11px !
 .rankres .rkd { margin-left: auto; font: 700 13px 'PopT'; color: var(--sg-muted, #9a9fa8); }
 .rankres .rkd.up { color: #8fe39a; } .rankres .rkd.down { color: #ff8a8a; }
 .rankres small { font: 500 10.5px/1.3 'PopT'; color: var(--sg-muted, #9a9fa8); text-align: left; }
+/* ----- v2.40 refinement pass (UnSlop, Taste, UI UX Pro Max, Agent Skills) ----- */
+/* wardrobe: one accent. The picked option is cream with a red rail, not neon green; labels at reading size */
+html body .panel.wardrobe .opt { --ac: transparent; padding: 7px 12px 7px 14px !important; }
+html body .panel.wardrobe .opt b { font: 600 13px/1.2 'PopT' !important; font-style: normal !important; color: var(--sg-cream) !important; }
+html body .panel.wardrobe .opt span { font: 500 11px/1.3 'PopT' !important; color: var(--sg-muted) !important; }
+html body .panel.wardrobe .opt.cost span { color: var(--sg-gold) !important; }
+html body .panel.wardrobe .opt.on { --ac: var(--sg-red); box-shadow: inset 0 0 0 1.5px var(--sg-cream), inset 3px 0 0 var(--sg-red) !important; }
+html body .panel.wardrobe .opt.on b { color: var(--sg-cream) !important; }
+html body .panel.wardrobe .opt.on span { color: var(--sg-muted) !important; }
+html body .panel.wardrobe .opt::before { background: var(--ac) !important; }
+html body .panel.wardrobe .sw.on { box-shadow: 0 0 0 2px var(--sg-ink), 0 0 0 4px var(--sg-cream) !important; }
+html body .panel.wardrobe .wlock { flex-direction: row !important; align-items: center !important; text-align: left !important; gap: 12px !important; padding: 10px 14px !important; margin-top: 10px !important; box-shadow: inset 0 0 0 1px var(--sg-line), inset 3px 0 0 var(--sg-gold) !important; }
+html body .panel.wardrobe .wlock .ic { width: 22px !important; height: 22px !important; flex: none; color: var(--sg-gold) !important; }
+html body .panel.wardrobe .wlock b { font: 600 13px 'PopT' !important; font-style: normal !important; display: block; color: var(--sg-cream) !important; }
+html body .panel.wardrobe .wlock span { font: 500 11px/1.4 'PopT' !important; color: var(--sg-muted) !important; }
+html body .panel.wardrobe h4 { font: 600 11px 'PopT' !important; color: var(--sg-muted) !important; letter-spacing: 0 !important; text-transform: none !important; margin: 12px 0 6px !important; }
+/* story: films as cards in three columns */
+html body .panel.story .storygrid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 10px !important; margin-top: 8px; }
+html body .panel.story .chcard { background: var(--sg-panel) !important; box-shadow: inset 0 0 0 1px var(--sg-line) !important; animation: none !important; margin: 0 !important; }
+html body .panel.story .chcard:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--sg-line2), inset 0 -2px 0 var(--sg-red) !important; }
+html body .panel.story .chart, html body .panel.story .chcv { height: 96px !important; }
+html body .panel.story .chn { font: 600 26px/1 'Cond' !important; font-style: normal !important; text-shadow: 0 1px 6px rgba(0,0,0,.7) !important; }
+html body .panel.story .chinfo { background: transparent !important; border-top: 1px solid var(--sg-line) !important; padding: 8px 10px 9px !important; }
+html body .panel.story .chinfo b { font: 600 14px 'Cond' !important; font-style: normal !important; text-shadow: none !important; color: var(--sg-cream) !important; }
+html body .panel.story .chinfo span { font: 500 10.5px 'PopT' !important; color: var(--sg-muted) !important; }
+/* controls: groups in two columns, keys as keycaps */
+html body .panel.controls .ctlgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+html body .panel.controls .ctlgrp { background: var(--sg-panel); box-shadow: inset 0 0 0 1px var(--sg-line); padding: 10px 12px 8px; }
+html body .panel.controls .ctlgrp h4 { margin: 0 0 6px; font: 600 13px 'Cond'; color: var(--sg-cream); text-transform: none; letter-spacing: 0; }
+html body .panel.controls .ctlrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; border-top: 1px solid rgba(241,236,224,.06); }
+html body .panel.controls .ca { font: 500 12px 'PopT'; color: var(--sg-cream); }
+html body .panel.controls .ca em { margin-left: 6px; font: 500 9.5px 'PopT'; font-style: normal; color: var(--sg-gold); }
+html body .panel.controls .kc { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+html body .panel.controls kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 19px; padding: 0 6px; font: 600 10.5px/1 'PopT'; color: var(--sg-cream); background: rgba(241,236,224,.08); box-shadow: inset 0 0 0 1px var(--sg-line2), inset 0 -2px 0 rgba(0,0,0,.35); border-radius: 2px; }
+html body .panel.controls .kc i { font: 500 10.5px 'PopT'; font-style: normal; color: var(--sg-muted); }
+/* What's New: the newest card is marked by its rail, not a glowing gold frame; nothing scrolls sideways */
+html body .panel.news { overflow-x: hidden !important; }
+html body .panel.news .upd.new { border-color: var(--sys-line, rgba(241,236,224,.14)) !important; border-left-color: var(--sg-gold) !important; box-shadow: none !important; }
+/* quiet scrollbars everywhere */
+html body .panel, html body .panel * { scrollbar-width: thin; scrollbar-color: rgba(241,236,224,.22) transparent; }
+html body .panel ::-webkit-scrollbar { width: 8px; height: 8px; }
+html body .panel ::-webkit-scrollbar-thumb { background: rgba(241,236,224,.2); border-radius: 4px; }
+html body .panel ::-webkit-scrollbar-track { background: transparent; }
+/* people who ask their computer for less motion get it in the menus too */
+@media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
