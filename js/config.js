@@ -1,9 +1,16 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.43.0';
+export const VERSION = '2.43.1';
 export const VERSION_LABEL = 'v2.43';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.43.1', date: '2026-12-23', title: 'Know the Loop',
+    summary: 'A fix found while checking the new tips on the live site.',
+    items: [
+      'Tips and fight lines at the bottom of the screen sit between your hearts and the hotbar, so they never cover either',
+    ],
+  },
   {
     version: '2.43.0', date: '2026-12-23', title: 'Know the Loop',
     summary: 'The game now says what a raid is for, explains each danger when you first meet it, and the page after a raid shows what you got and what to do next.',

@@ -3370,11 +3370,12 @@ export class Renderer {
     g.font = '700 13px PopT'; const nw = q.name ? g.measureText(q.name).width + 10 : 0;
     g.font = '600 14px PopT';
     // v2.24: long lines wrap onto a second or third line instead of being squeezed
-    const maxW = 430, words = q.text.split(' '), lines = []; let cur = '';
+    const maxW = 390, words = q.text.split(' '), lines = []; let cur = '';
     for (const wd of words) { const t2 = cur ? cur + ' ' + wd : wd; if (g.measureText(t2).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = t2; }
     if (cur) lines.push(cur);
     const tw = Math.max(...lines.map((l) => g.measureText(l).width)), lh = 18;
-    const w = nw + tw + 28, h = 12 + lines.length * lh, cx = Math.min(VW * 0.4, VW - 340 - w / 2), x = Math.max(12, cx - w / 2), y = VH - 22 - h;
+    // v2.43: kept between the hearts panel (left) and the hotbar (right), so a long tip never covers either
+    const w = nw + tw + 28, h = 12 + lines.length * lh, L0 = 252, R0 = VW - 214, x = Math.max(L0, Math.min(R0 - w, (L0 + R0) / 2 - w / 2)), y = VH - 22 - h;
     g.fillStyle = 'rgba(8,6,12,0.8)'; A.roundRect(g, x, y, w, h, 6); g.fill();
     g.fillStyle = col; g.fillRect(x, y + 4, 3, h - 8);
     let tx = x + 14;
