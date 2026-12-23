@@ -148,7 +148,7 @@ export class Renderer {
     // effects above darkness
     g.save(); g.scale(Z, Z); g.translate(-cam.x, -cam.y);
     // v2.2: no comic sound words on hits; only real messages keep their text, everything else is a clean impact ring
-    for (const fx of game.fx) { if (FX_WORDS.has(fx.text)) A.starburst(g, fx.text, fx.x, fx.y, fx.c, fx.t, fx.rot); else this.impact(g, fx); }
+    for (const fx of game.fx) { if (fx.text === 'Guard break') A.guardBreak(g, fx.x, fx.y, fx.t, fx.life || 1, fx.sx, fx.sy); else if (FX_WORDS.has(fx.text)) A.starburst(g, fx.text, fx.x, fx.y, fx.c, fx.t, fx.rot); else this.impact(g, fx); }
     g.restore();
 
     // ambience particles, drifting fog and a blurred foreground, all in screen space
@@ -1215,6 +1215,7 @@ export class Renderer {
         if (gr.buttHit != null && gt - gr.buttHit < 0.2) { const k = (gt - gr.buttHit) / 0.2; g.save(); g.globalAlpha = 1 - k; g.strokeStyle = '#fff3d6'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); if (gr.f > 0) g.arc(x + 8, feet - 30, 20, -Math.PI * 0.55, Math.PI * 0.25); else g.arc(x - 8, feet - 30, 20, Math.PI * 0.75, Math.PI * 1.55); g.stroke(); g.restore(); } }
       // v2.30: pips count against the soldier's real health (later chapters, the captain and Overrun have more than 3)
       { const mx = game.gruntHp ? game.gruntHp(gr) : 3, hp = gr.hp ?? mx; if (hp < mx && hp > 0) this.pips(g, x, feet - 64, Math.min(hp, mx), mx); }
+      this.statusFx(g, x, feet - 76, gr);
       // v2.27: the Free Roam bounty: a Korp Captain with a gold band and a gold mark over his head
       if (game.R && game.R.free && gr.id === game.R.bountyId && !game.R.bountyDone) {
         g.fillStyle = '#ffc83d'; g.fillRect(x - 8, feet - 33, 16, 3);
@@ -1248,6 +1249,8 @@ export class Renderer {
     // sentry turrets
     // v2.29: a turret's laser reaches about 9 tiles, so one further off screen than that is not drawn
     if (E) for (const tu of E.turrets || []) if (this.inView(tu.x, tu.y, 320, 320)) this.turret(g, tu, game);
+    // turret status effects (burn / shocked)
+    if (E) for (const tu of E.turrets || []) if (this.inView(tu.x, tu.y, 320, 320)) this.statusFx(g, tu.x + tu.w / 2, tu.y - 30, tu);
     // drones are drawn with the props; their alarm glow goes here
     if (E) for (const d of E.drones) {
       if (!d.dead && d.alert) { g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, d.rx, d.ry + 2, 30, 'rgba(255,60,40,', 0.6); g.restore(); }
@@ -1255,6 +1258,7 @@ export class Renderer {
       // When you break its line of sight the tag turns into a short SIGNAL LOST and fades.
       d.cutT = d.cutAt != null ? Math.max(0, 1.6 - (game.time - d.cutAt)) : 0;
       if (!d.dead && (d.call > 0 || d.cutT > 0)) this.after(g, (gg) => this.callTag(gg, d));
+      this.statusFx(g, d.rx + d.w / 2, d.ry - 40, d);
     }
     // the Enforcer (bot)
     if (E && E.enf) {
@@ -1369,6 +1373,30 @@ export class Renderer {
     for (let i = 0; i < max; i++) {
       g.fillStyle = i < n ? '#ff6a4a' : 'rgba(255,255,255,0.18)';
       g.fillRect(x - tw / 2 + i * (w + gap), y, w, 3);
+    }
+  }
+
+  // status effect icons (burning / shocked) over an enemy
+  statusFx(g, x, y, o) {
+    const icons = [];
+    if ((o.burn || 0) > 0) icons.push('burn');
+    if ((o.shock || 0) > 0) icons.push('shock');
+    if (!icons.length) return;
+    const t = this.t;
+    let ox = x - (icons.length - 1) * 7;
+    for (const k of icons) {
+      if (k === 'burn') {
+        const bob = Math.sin(t * 10 + ox) * 1.5;
+        g.save(); g.globalAlpha = 0.9; g.fillStyle = '#ff8a2a'; g.beginPath();
+        g.moveTo(ox, y - 8 + bob); g.quadraticCurveTo(ox + 5, y - 2 + bob, ox, y + 2 + bob); g.quadraticCurveTo(ox - 5, y - 2 + bob, ox, y - 8 + bob);
+        g.fill(); g.fillStyle = '#ffd36b'; g.beginPath(); g.moveTo(ox, y - 4 + bob); g.quadraticCurveTo(ox + 2.5, y - 1 + bob, ox, y + 1 + bob); g.quadraticCurveTo(ox - 2.5, y - 1 + bob, ox, y - 4 + bob); g.fill(); g.restore();
+      } else {
+        const j = Math.sin(t * 28 + ox * 0.5) * 1.2;
+        g.save(); g.globalAlpha = 0.95; g.strokeStyle = '#7fe3ff'; g.lineWidth = 2; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(ox + 2 + j, y - 8); g.lineTo(ox - 2, y - 2); g.lineTo(ox + 3, y - 1); g.lineTo(ox - 1 - j, y + 5); g.stroke();
+        g.restore();
+      }
+      ox += 14;
     }
   }
 

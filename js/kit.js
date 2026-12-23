@@ -21,9 +21,9 @@ const M = (id, name, r, base, dmg, fin, reach, cd, parry, desc, cost = null) => 
   id, name, r, base, dmg, fin, reach, cd, parry, desc, cost,
   stats: { Power: Math.min(4, Math.round(dmg * 1.3)), Reach: Math.min(4, Math.max(1, Math.round((reach - 0.6) * 5))), Speed: Math.min(4, Math.max(1, Math.round((1.7 - cd) * 4.4))), Parry: Math.min(4, Math.max(1, Math.round(parry * 2.4))) },
 });
-// sidearms: shots per raid, cd (seconds between shots), spd, burst (shots per pull), pierce, stun (seconds on the Enforcer)
-const G = (id, name, r, shots, cd, spd, burst, pierce, stun, desc, cost = null) => ({
-  id, name, r, shots, cd, spd, burst, pierce, stun, desc, cost,
+// sidearms: shots per raid, cd (seconds between shots), spd, burst (shots per pull), pierce, stun (seconds on the Enforcer), dmg (damage on hit)
+const G = (id, name, r, shots, cd, spd, burst, pierce, stun, dmg, desc, cost = null) => ({
+  id, name, r, shots, cd, spd, burst, pierce, stun, dmg, desc, cost,
   stats: { Ammo: Math.min(4, Math.max(1, Math.round(shots / 3.5))), Rate: Math.min(4, Math.max(1, Math.round((0.8 - cd) * 6.5))), Speed: Math.min(4, Math.max(1, Math.round((spd - 400) / 190))), Stun: Math.min(4, Math.max(1, Math.round(stun * 1.35))) },
 });
 // gadgets: base behaviour, pw (size and length of the effect), start count per raid, max you can carry
@@ -67,19 +67,19 @@ export const KIT = {
     M('overrun', 'The Overrun Racket', 5, 'racket', 2, 4, 1.2, 0.8, 1.8, 'Stan\'s first racket, taped up for the fight. The best there is.'),
   ],
   gun: [
-    G('none', 'No Sidearm', 0, 0, 1, 0, 0, 0, 0, 'Hands free. Find a sidearm in chests.', 0),
-    G('popgun', 'Cork Pop Gun', 0, 6, 0.45, 640, 1, 0, 1.5, 'Pops corks that stun soldiers and the Enforcer. Unlocked by escaping Chapter 1.'),
-    G('pea', 'Pea Shooter', 0, 10, 0.35, 560, 1, 0, 1, 'Lots of little shots.'),
-    G('sling', 'Slingshot', 0, 8, 0.5, 700, 1, 0, 1.5, 'A rubber band and a good aim.'),
-    G('dart', 'Dart Blower', 1, 8, 0.4, 760, 1, 0, 1.8, 'Quiet, quick darts.'),
-    G('twin', 'Twin Popper', 1, 6, 0.55, 660, 2, 0, 1.5, 'Fires two corks at once.'),
-    G('nail', 'Nail Flinger', 2, 10, 0.3, 800, 1, 0, 1.2, 'Fast shots with a big magazine.'),
-    G('press', 'Pressure Launcher', 2, 5, 0.6, 900, 1, 1, 2, 'Shots pass through soldiers.'),
-    G('bolt', 'Bolt Caster', 3, 6, 0.45, 980, 1, 1, 2.2, 'Fast piercing bolts.'),
-    G('triple', 'Triple Popper', 3, 6, 0.7, 680, 3, 0, 1.5, 'Three corks in a spread.'),
-    G('repeater', 'Arc Repeater', 4, 14, 0.22, 820, 1, 0, 1.4, 'Fires as fast as you can pull.'),
-    G('marksman', 'Korp Marksman', 4, 6, 0.6, 1150, 1, 1, 3, 'A Korp rifle cut down. Long stuns, pierces.'),
-    G('cannon', 'Overrun Hand Cannon', 5, 9, 0.5, 1000, 3, 1, 3, 'Three piercing shots that stop anything.'),
+    G('none', 'No Sidearm', 0, 0, 1, 0, 0, 0, 0, 0, 'Hands free. Find a sidearm in chests.', 0),
+    G('popgun', 'Cork Pop Gun', 0, 6, 0.45, 640, 1, 0, 1.5, 1, 'Pops corks that sting and stun soldiers and the Enforcer. Unlocked by escaping Chapter 1.'),
+    G('pea', 'Pea Shooter', 0, 10, 0.35, 560, 1, 0, 1, 1, 'Lots of little shots.'),
+    G('sling', 'Slingshot', 0, 8, 0.5, 700, 1, 0, 1.5, 1, 'A rubber band and a good aim.'),
+    G('dart', 'Dart Blower', 1, 8, 0.4, 760, 1, 0, 1.8, 1, 'Quiet, quick darts.'),
+    G('twin', 'Twin Popper', 1, 6, 0.55, 660, 2, 0, 1.5, 1, 'Fires two corks at once.'),
+    G('nail', 'Nail Flinger', 2, 10, 0.3, 800, 1, 0, 1.2, 1, 'Fast shots with a big magazine.'),
+    G('press', 'Pressure Launcher', 2, 5, 0.6, 900, 1, 1, 2, 1, 'Shots pass through soldiers.'),
+    G('bolt', 'Bolt Caster', 3, 6, 0.45, 980, 1, 1, 2.2, 2, 'Fast piercing bolts.'),
+    G('triple', 'Triple Popper', 3, 6, 0.7, 680, 3, 0, 1.5, 1, 'Three corks in a spread.'),
+    G('repeater', 'Arc Repeater', 4, 14, 0.22, 820, 1, 0, 1.4, 1, 'Fires as fast as you can pull.'),
+    G('marksman', 'Korp Marksman', 4, 6, 0.6, 1150, 1, 1, 3, 2, 'A Korp rifle cut down. Long stuns, pierces.'),
+    G('cannon', 'Overrun Hand Cannon', 5, 9, 0.5, 1000, 3, 1, 3, 2, 'Three piercing shots that stop anything.'),
   ],
   gadget: [
     D('grenade', 'Grenade', 0, 'grenade', 1, 1, 3, 'Big boom. Knocks out soldiers and stuns the Enforcer.', 0),

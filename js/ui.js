@@ -361,7 +361,7 @@ export class UI {
       el('div', { class: 'sgmodes' }, [
         el('div', { class: 'sglabel', text: 'Mode' }),
         el('div', { class: 'sgmrow' }, [
-          mode(1, 'Play Solo', 'You against the Korp', () => { need(); this.firstPlay(() => this.app.startSolo()); }, 'primary'),
+          mode(1, 'Enter HQ', 'Your HQ, then the Korp', () => { this.hqTransition(); need(); this.firstPlay(() => this.app.startSolo()); }, 'primary'),
           mode(2, 'Quick Play', 'Open lobby', () => { need(); this.app.quickPlay(busy); }),
           mode(3, 'Free Roam', freeOpen(sv) ? (this.app.cityOpen && this.app.cityOpen() ? 'Online city, up to 8' : 'The whole city') : 'Escape Chapter 1', () => { if (!freeOpen(sv)) { sfx('deny'); busy('Escape Chapter 1 to unlock Free Roam.'); return; } need(); if (this.app.cityOpen && this.app.cityOpen()) this.app.startCity(busy); else this.app.startFree(); }, freeOpen(sv) ? '' : 'locked'),
           mode(4, 'Private Room', 'Friends by code', room),
@@ -447,6 +447,12 @@ export class UI {
   }
 
   refreshChipThrottled(now) { if (now - (this._chipT || 0) > 1000) { this._chipT = now; this.refreshChip(); } }
+  // entering the HQ from the home menu: the home screen's survivor drops away while the rest of
+  // the home menu fades out (the .hqgo class rules live in style.css)
+  hqTransition() {
+    const s = document.querySelector('#screen.menu.home');
+    if (s && !s.classList.contains('hqgo')) s.classList.add('hqgo');
+  }
 
   // ------------------------------------------------------------ game hooks
   onScene(scene, info) {
@@ -1097,7 +1103,7 @@ export class UI {
       }, 'primary');
       else if (it.cost) act = btn(`Buy · ${fmt(it.cost)}`, () => {
         if (sv.scraps < it.cost) { sfx('deny'); note.textContent = `You need ${fmt(it.cost - sv.scraps)} more scrap for the ${it.name}.`; return; }
-        if (stashFull(sv)) { sfx('deny'); note.textContent = `Your stash is full (${stashCap(sv)} slots). Scrap something to make room.`; return; }
+        if (stashFull(sv)) { sfx('deny'); note.textContent = `Your stash is full (${stashCap(sv)} slots). Scrap something in the inventory to make room, or find Bram the Packer at camp for more room.`; return; }
         sv.scraps -= it.cost; sv.owned.push(sl + ':' + it.id); if (!(inRaid && sl === 'armor')) look[sl] = it.id; apply(); sfx('buy'); note.textContent = `Bought the ${it.name}.`; draw(); this.refreshCash(box);
       }, 'primary');
       else act = el('span', { class: 'invstate lock', text: 'Find it in chests or trade for it' });
@@ -1275,7 +1281,7 @@ export class UI {
       const stats = el('div', { class: 'invstats' }, Object.entries(it.stats || {}).map(([k, v]) => el('div', { class: 'invstat' }, [el('span', { text: k }), el('i', { style: `--v:${Math.round((v / (KIT_MAX[k] || 4)) * 100)}%` }), el('em', { text: '' })])));
       const act = owned ? el('span', { class: 'invstate', text: 'You own this' }) : btn(`Buy · ${fmt(price)}`, () => {
         if (sv.scraps < price) { sfx('deny'); msg.textContent = `You need ${fmt(price - sv.scraps)} more scrap for the ${it.name}.`; return; }
-        if (stashFull(sv)) { sfx('deny'); msg.textContent = `Your stash is full (${stashCap(sv)} slots). Scrap something in your inventory first.`; return; }
+        if (stashFull(sv)) { sfx('deny'); msg.textContent = `Your stash is full (${stashCap(sv)} slots). Scrap something in the inventory to make room, or find Bram the Packer at camp for more room.`; return; }
         sv.scraps -= price; sv.found = sv.found || []; sv.found.push(slot + ':' + it.id); save();
         sfx('buy'); msg.textContent = `${cur.name}: "Pleasure doing business." The ${it.name} is in your inventory.`;
         cash.querySelector('b').textContent = fmt(sv.scraps); drawRight();

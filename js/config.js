@@ -1,9 +1,30 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.41.0';
-export const VERSION_LABEL = 'v2.41';
+export const VERSION = '2.42.1';
+export const VERSION_LABEL = 'v2.42';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.42.1', date: '2026-12-23', title: 'Guard Break',
+    summary: 'Breaking a shield trooper\'s guard reads clearly in a fight.',
+    items: [
+      'Cracks fly off the shield the moment you break it',
+      'A small Guard break plate sits above the trooper\'s head, clear of everyone, with Hit now beside it',
+      'A bar under it drains while the trooper is open, so you can see how long you have to hit',
+      'The big glowing word that covered the trooper is gone',
+    ],
+  },
+  {
+    version: '2.42.0', date: '2026-12-23', title: 'The boot, the HQ and the fight',
+    summary: 'A new boot, a new way into HQ, and weapons that feel different.',
+    items: [
+      'The loading screen fades in the game logo, Resident Evil style',
+      'Home: "Play Solo" is now "Enter HQ" — your survivor drops into HQ while the menu fades out',
+      'Sidearms do a bit of damage per shot and can stun, so they no longer one-tap by default (stronger sidearms hit harder)',
+      'Status effects: burning and shocked enemies take damage over time or stagger, with on-screen effects',
+      'Stash-full messages now tell you how to make room (drop or sell in the inventory, or find Bram the Packer at camp)',
+    ],
+  },
   {
     version: '2.41.0', date: '2026-12-23', title: 'Raid Ticket',
     summary: 'The menus are made of rounded colour tiles now. The game itself is the same.',
@@ -211,7 +232,7 @@ export const UPDATE_LOG = [
       'The Enforcer no longer gets stuck on blocks and ledges (Chapter 3 by the Scrapyard Gate, and spots in Chapter 1, Chapter 4 and the metro). He still only walks, jumps and uses doors',
       'The Tab map shows every area of the chapter joined up, like in v1. Places you have not been yet show as outlines with no name',
       'Enemies have less health on Scout and Raider, so Raider takes fewer hits. Overrun soldiers are the same, and Overrun drones are a bit tougher',
-      'With a full backpack you cannot start opening containers ("Bag full"), and with a full stash at camp you get "Stash full". Doors, freeing people, posters and vault keys always work',
+      'With a full backpack you cannot start opening containers ("Bag full"), and with a full stash at camp you get "Stash full at camp: make room first". Doors, freeing people, posters and vault keys always work',
       'Gear you find goes in your backpack, and moves to your stash when you extract. The inventory shows your backpack and how full your stash at camp is',
       'Return to camp in the pause menu (tap twice). On Raider and Overrun you lose what you found this raid; on Scout you keep it. In a room, leaving does not end the raid for the others',
     ],

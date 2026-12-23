@@ -1517,6 +1517,49 @@ export function starburst(g, text, x, y, col, k, rot) {
   g.restore();
 }
 
+// v2.42: guard break. A crack bursts off the shield, then a small plate sits over the trooper's head
+// with a bar that drains while the opening lasts. Sentence case, our menu colours, never over anyone's body.
+export function guardBreak(g, x, y, k, life, sx, sy) {
+  const T = k * life; // seconds since the break
+  const col = '#7fe3ff';
+  // shards off the shield: short lines that fly out and fade in the first quarter second
+  if (T < 0.28 && sx != null) {
+    const q = T / 0.28, a = 1 - q;
+    g.save(); g.globalAlpha = a; g.strokeStyle = col; g.lineCap = 'round'; g.lineWidth = 2.2 - q * 1.2;
+    for (let i = 0; i < 7; i++) {
+      const ang = -Math.PI / 2 + (i - 3) * 0.48, r0 = 6 + q * 12, r1 = r0 + 5 + (i % 2) * 4;
+      g.beginPath(); g.moveTo(sx + Math.cos(ang) * r0, sy + Math.sin(ang) * r0); g.lineTo(sx + Math.cos(ang) * r1, sy + Math.sin(ang) * r1); g.stroke();
+    }
+    g.globalAlpha = a * 0.5; g.lineWidth = 1.5; g.beginPath(); g.arc(sx, sy, 4 + q * 16, 0, 7); g.stroke();
+    g.restore();
+  }
+  // the plate: pops in, holds, slides up a little and fades at the end
+  const pin = Math.min(1, T / 0.14), pop = pin < 1 ? 0.7 + pin * 0.38 : Math.max(1, 1.08 - (T - 0.14) / 0.12 * 0.08);
+  const left = life - T, a = Math.min(1, pin * 1.5) * (left < 0.2 ? Math.max(0, left / 0.2) : 1);
+  if (a <= 0) return;
+  g.save(); g.globalAlpha = a; g.translate(x, y - 30 - (left < 0.2 ? (0.2 - left) * 30 : 0)); g.scale(pop, pop);
+  g.font = '700 10px Cond'; const tw = g.measureText('Guard break').width;
+  g.font = '600 6.5px PopT'; const sw = g.measureText('Hit now').width;
+  const W = 22 + tw + 6 + sw + 8, H = 18, X = -W / 2, Y = -H;
+  g.fillStyle = 'rgba(10,12,16,0.9)'; g.beginPath(); roundRect(g, X, Y, W, H, 3); g.fill();
+  g.strokeStyle = 'rgba(127,227,255,0.45)'; g.lineWidth = 0.8; g.stroke();
+  g.fillStyle = col; g.fillRect(X, Y + 2, 2, H - 4);
+  // a small shield with a crack through it
+  const ix = X + 11, iy = Y + H / 2 - 1.5;
+  g.beginPath(); g.moveTo(ix - 4, iy - 5); g.lineTo(ix + 4, iy - 5); g.lineTo(ix + 4, iy); g.quadraticCurveTo(ix + 4, iy + 4, ix, iy + 6); g.quadraticCurveTo(ix - 4, iy + 4, ix - 4, iy); g.closePath();
+  g.lineWidth = 1.3; g.strokeStyle = col; g.stroke();
+  g.beginPath(); g.moveTo(ix + 0.5, iy - 5); g.lineTo(ix - 1.2, iy - 1); g.lineTo(ix + 1.4, iy + 1); g.lineTo(ix - 0.4, iy + 5.5); g.strokeStyle = '#f1ece0'; g.lineWidth = 1; g.stroke();
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  g.font = '700 10px Cond'; g.fillStyle = '#f1ece0'; g.fillText('Guard break', X + 19, Y + H / 2 - 1);
+  g.font = '600 6.5px PopT'; g.fillStyle = col; g.fillText('Hit now', X + 19 + tw + 6, Y + H / 2 - 0.5);
+  // how long the opening lasts
+  const bw = W - 6; g.fillStyle = 'rgba(241,236,224,0.12)'; g.fillRect(X + 3, Y + H - 3, bw, 2);
+  g.fillStyle = col; g.fillRect(X + 3, Y + H - 3, bw * Math.max(0, 1 - k), 2);
+  // a small pointer down to the trooper
+  g.fillStyle = 'rgba(10,12,16,0.9)'; g.beginPath(); g.moveTo(-3, 0); g.lineTo(3, 0); g.lineTo(0, 3.5); g.closePath(); g.fill();
+  g.restore();
+}
+
 export function speechBubble(g, text, x, y, col = '#e6f0f6') {
   if (col === INK) col = '#e6f0f6';
   g.save(); g.font = '18px Pop';
