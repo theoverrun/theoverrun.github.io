@@ -271,7 +271,7 @@ export class Game {
     switch (m.t) {
       case 'welcome': break;
       case 'full': this.env.ui.lobbyFull(); break;
-      case 'badname': this.env.ui.badName && this.env.ui.badName(); break;
+      case 'badname': this.env.ui.badName && this.env.ui.badName(m.why); break;
       case 'roster': this.applyRoster(m.r); this.hostId = m.host; break;
       case 'lobby': this.lobby = m.lobby; this.env.ui.refreshLobby && this.env.ui.refreshLobby(); break;
       case 'snap': this.applySnap(m); break;
@@ -1224,7 +1224,7 @@ export class Game {
         break;
       }
       case 'dep': {
-        const s = R.slots[r.slot]; if (!s) return;
+        const s = Object.prototype.hasOwnProperty.call(R.slots, r.slot) ? R.slots[r.slot] : null; if (!s) return; // overnight: ignore made-up slot names like "constructor"
         const it = R.items.find((i) => i.carrier === pid && s.needs.includes(i.kind) && !s.filled.includes(i.kind));
         if (!it) return;
         // a slot may need another slot first (Ch2 van needs the fuse box powered)
@@ -1538,7 +1538,7 @@ export class Game {
     m.shootCd = Math.max(0, m.shootCd - dt); m.throwCd = Math.max(0, m.throwCd - dt);
     m.emoteT = Math.max(0, m.emoteT - dt);
     m.dodgeT = Math.max(0, (m.dodgeT || 0) - dt);
-    for (let i = 1; i <= 6; i++) if (p['e' + i]) this.req({ k: 'emote', n: i - 1 });
+    for (let i = 1; i <= EMOTES.length; i++) if (p['e' + i]) this.req({ k: 'emote', n: i - 1 });
     if (p.ping && this.scene === 'round' && !m.isDiboy) this.pingAhead();
     if (p.emote && this.env.ui && this.env.ui.emotePicker && !this.env.ui.modalOpen()) this.env.ui.emotePicker(EMOTES, (i) => this.req({ k: 'emote', n: i }));
 

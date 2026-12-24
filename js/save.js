@@ -100,6 +100,8 @@ export function load() {
         const def = defaults();
         mem = { ...def, ...d, look: { ...def.look, ...(d.look || {}) }, settings: { ...def.settings, ...(d.settings || {}) } };
         for (const k of ['abilities', 'owned', 'pages', 'rooms']) if (!Array.isArray(mem[k])) mem[k] = def[k];
+        // overnight: a bad saved volume (not a number, out of range) used to crash audio setup and stop the title screen from starting
+        for (const k of ['music', 'sfx']) { const v = mem.settings[k], d = def.settings[k]; mem.settings[k] = typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(1, v)) : d; }
         mem.chapters = Math.max(1, Math.min(4, mem.chapters | 0));
         mem.scraps = Math.max(0, mem.scraps | 0);
         mem.name = cleanName(mem.name || '');

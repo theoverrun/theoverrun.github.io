@@ -163,7 +163,9 @@ function frame(now) {
     if (n === 4) acc = 0;
     renderer.menuUp = ui.screen !== null;
     // v2.35: the HUD switches to its touch layout whenever the touch buttons are on (this was never set before)
-    renderer.touch = sv.settings.touch === 'on' || (sv.settings.touch === 'auto' && (input.usingTouch || COARSE));
+    // overnight: one touch check for the HUD and the touch buttons, so a coarse-pointer device shows them together
+    const touchOn = sv.settings.touch === 'on' || (sv.settings.touch === 'auto' && (input.usingTouch || COARSE));
+    renderer.touch = touchOn;
     { const tc = !!renderer.touch; if (tc !== document.body.classList.contains('tdev')) document.body.classList.toggle('tdev', tc); } // v2.36: menus hide key hints on touch screens
     // v2.30: a cutscene covers the whole game, so the game behind it is only redrawn now and then
     // (it still is, so the picture is fresh when the cutscene fades out)
@@ -174,7 +176,7 @@ function frame(now) {
   }
   // v2.35: the touch buttons step aside for cutscenes, the pause menu and other panels, and only show what you can use
   if (touchWrap) {
-    touchWrap.classList.toggle('hidden', ui.modalOpen() || !(sv.settings.touch === 'on' || (sv.settings.touch === 'auto' && input.usingTouch)));
+    touchWrap.classList.toggle('hidden', ui.modalOpen() || !(sv.settings.touch === 'on' || (sv.settings.touch === 'auto' && (input.usingTouch || COARSE))));
     const m = game && game.me, ab = (m && m.abil) || {}, gun = m && m.look && m.look.gun;
     const want = { 'tb-dash': !!ab.dash, 'tb-rope': !!ab.grapple, 'tb-shoot': !!gun && gun !== 'none' && !(m && m.isDiboy) };
     for (const id in want) { const b = touchWrap._b || (touchWrap._b = {}); const el = b[id] || (b[id] = touchWrap.querySelector('#' + id)); if (el && el.classList.contains('hidden') === want[id]) el.classList.toggle('hidden', !want[id]); }
@@ -183,7 +185,7 @@ function frame(now) {
   // touch: the USE button says what it will do right now
   if (touchWrap && game) {
     // v2.15: every kind of prompt has its own word, in normal case
-    const h = game.hint, lab = !h ? 'Use' : ({ cache: 'Search', portal: 'Door', closet: 'Hide', item: 'Take', station: 'Use', revive: 'Help', keypad: 'Code', note: 'Read', door: h.ok ? 'Unlock' : 'Use', slot: h.ok ? 'Put' : 'Use', cage: 'Open', ckey: 'Take', pris: 'Talk', hqp: 'Talk', friend: 'Free', dealer: 'Free', packer: 'Talk' })[h.kind] || 'Use';
+    const h = game.hint, lab = !h ? 'Use' : ({ cache: 'Search', gsearch: 'Search', portal: 'Door', closet: 'Hide', item: 'Take', station: 'Use', revive: 'Help', keypad: 'Code', note: 'Read', fgone: 'Read', door: h.ok ? 'Unlock' : 'Use', slot: h.ok ? 'Put' : 'Use', cage: 'Open', ckey: 'Take', pris: 'Talk', hqp: 'Talk', friend: 'Free', ffree: 'Free', dealer: 'Free', packer: 'Talk', tag: 'Tag', spar: 'Spar', vsw: 'Turn' })[h.kind] || 'Use';
     const ub = touchUse || (touchUse = touchWrap.querySelector('button[data-a="use"]'));
     if (ub && ub.textContent !== lab) { ub.textContent = lab; ub.classList.toggle('hot', lab !== 'Use'); }
   }

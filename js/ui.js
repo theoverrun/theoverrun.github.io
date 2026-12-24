@@ -20,6 +20,7 @@ const SCENE_HAS = (k) => SCENES.includes(k);
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const kitTotal = () => KIT_SLOTS.reduce((n, [sl]) => n + KIT[sl].length, 0);
+let dlgN = 0; // overnight: unique ids so every dialog heading can name its dialog
 const kitCount = (sv) => KIT_SLOTS.reduce((n, [sl]) => n + KIT[sl].filter((it) => kitOwned(sv, sl, it.id)).length, 0);
 // v2.4: a progress strip under the name: campaign chapters, then Free Roam level and XP
 function progressCard(sv) {
@@ -114,12 +115,16 @@ export class UI {
   panel(title, cls = '', onX = null) {
     // v2.12: the big menus are full pages with a Back button (like a game's menu pages), small asks stay pop-ups
     const page = /\b(story|guide|wardrobe|inv|pages|settings|controls|chapters)\b/.test(cls);
-    const box = el('div', { class: 'panel ' + cls + (page ? ' fullpage' : ''), role: 'dialog' });
+    // overnight: dialogs say they are modal and take their name from their heading (or from aria-label set by the caller)
+    const box = el('div', { class: 'panel ' + cls + (page ? ' fullpage' : ''), role: 'dialog', 'aria-modal': 'true' });
+    const hid = title ? 'dlgtitle' + (++dlgN) : '';
+    if (hid) box.setAttribute('aria-labelledby', hid);
     if (page) {
       const back = el('button', { class: 'pback', type: 'button', 'aria-label': 'Back', onclick: (e) => { e.preventDefault(); sfx('uiClose'); (onX || (() => this.close()))(); } }, [el('span', { text: '‹' }), el('b', { text: 'Back' })]);
-      box.appendChild(el('div', { class: 'phead pagehead' }, [back, el('h2', { text: title || '' }), el('span', { class: 'pagekey', text: 'Esc' })]));
+      const h2 = el('h2', { text: title || '' }); if (hid) h2.id = hid;
+      box.appendChild(el('div', { class: 'phead pagehead' }, [back, h2, el('span', { class: 'pagekey', text: 'Esc' })]));
     } else {
-      if (title) box.appendChild(el('div', { class: 'phead' }, [el('h2', { text: title })]));
+      if (title) box.appendChild(el('div', { class: 'phead' }, [el('h2', { text: title, id: hid })]));
       if (onX) {
         const x = el('button', { class: 'px', type: 'button', 'aria-label': 'Close', onclick: (e) => { e.preventDefault(); sfx('uiClose'); onX(); } }, [icon('close')]);
         box.appendChild(x);
@@ -213,8 +218,11 @@ export class UI {
     };
     requestAnimationFrame(runTick);
     // v2.35: a press while it is still loading is kept and used the moment it is ready (it used to be ignored)
+    // overnight: clicks and keys meant for the title's own buttons (and Tab, to reach them) no longer count as "press any key"
     const go = (e) => {
-      if (e && e.target && e.target.tagName === 'INPUT') return;
+      const t = e && e.target;
+      if (t && t.closest && t.closest('button, a, input, select, textarea')) return;
+      if (e && e.type === 'keydown' && (e.code === 'Tab' || e.metaKey || e.ctrlKey || e.altKey)) return;
       if (!ready) { wantGo = true; ltxt.textContent = 'Starting...'; try { this.app.unlockAudio(); } catch (er) { /* later */ } return; }
       window.removeEventListener('keydown', go); s.removeEventListener('pointerup', go);
       this.app.unlockAudio();
@@ -261,14 +269,14 @@ export class UI {
     this.closeAll();
     this.screen = 'menu';
     const sv = this.sv;
-    const name = el('input', { id: 'name', maxlength: '14', placeholder: 'Your name', autocomplete: 'off', spellcheck: 'false' });
+    const name = el('input', { id: 'name', maxlength: '14', placeholder: 'Your name', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your name' });
     name.value = sv.name || '';
     name.addEventListener('focus', () => { this.typing = true; });
     name.addEventListener('blur', () => { this.typing = false; });
     // v2.37: letters and numbers only; a name that passes the check counts as your online name
     name.addEventListener('input', () => { const v = name.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 14); if (v !== name.value) name.value = v; sv.name = v; sv.nameOk = !nameProblem(v); save(); });
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); name.blur(); } });
-    const code = el('input', { id: 'code', maxlength: '5', placeholder: 'CODE', autocomplete: 'off', spellcheck: 'false', inputmode: 'text' });
+    const code = el('input', { id: 'code', maxlength: '5', placeholder: 'CODE', autocomplete: 'off', spellcheck: 'false', inputmode: 'text', 'aria-label': 'Room code' });
     code.addEventListener('focus', () => { this.typing = true; });
     code.addEventListener('blur', () => { this.typing = false; });
     code.addEventListener('input', () => { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
@@ -376,6 +384,9 @@ export class UI {
     const hk = (e) => {
       if (!s.isConnected) { window.removeEventListener('keydown', hk); return; }
       if (this.screen !== 'menu' || this.stack.length || this.typing || this.csOn) return;
+      // overnight: Space or Enter on a focused button presses that button, not Deploy (1 to 4 still pick a mode from anywhere)
+      const t = e.target;
+      if ((e.code === 'Space' || e.code === 'Enter') && t && t.closest && t.closest('button, a, input, select, textarea, [contenteditable]')) return;
       const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
       if (i >= 0) { e.preventDefault(); modes[i].click(); return; }
       if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); goDeploy(); }
@@ -735,6 +746,7 @@ export class UI {
   note(text) {
     const box = this.panel('', 'note');
     box.dataset.soft = '1';
+    box.setAttribute('aria-label', 'Note');
     box.appendChild(el('pre', { text }));
     box.appendChild(el('div', { class: 'row' }, [btn('Got it', () => this.close(), 'primary')]));
   }
@@ -1185,7 +1197,9 @@ export class UI {
       for (const [sl] of KIT_SLOTS) {
         if (inRaid && sl === 'armor') continue;
         const own = KIT[sl].filter((it) => kitOwned(sv, sl, it.id) && it.id !== 'none').sort((a, b) => (b.r | 0) - (a.r | 0));
-        if (own[0] && look[sl] !== own[0].id && (own[0].r | 0) > (kitItem(sl, look[sl]).r | 0)) { look[sl] = own[0].id; n++; }
+        // overnight: an owned sidearm (the Cork Pop Gun is Common too) now replaces "No Sidearm"
+        const cur = kitItem(sl, look[sl]);
+        if (own[0] && look[sl] !== own[0].id && ((own[0].r | 0) > (cur.r | 0) || cur.id === 'none')) { look[sl] = own[0].id; n++; }
       }
       if (n) { apply(); sfx('buy'); note.textContent = `Equipped your rarest gear in ${n} slot${n === 1 ? '' : 's'}.`; } else { sfx('deny'); note.textContent = 'You already have your rarest gear on.'; }
       draw();
@@ -1387,8 +1401,9 @@ export class UI {
       const wrap = el('div', { class: 'set' }, [el('span', { text: label })]);
       const g = el('div', { class: 'seg' });
       for (const [v, t] of opts) {
-        const b = el('button', { type: 'button', class: st[key] === v ? 'on' : '', text: t });
-        b.addEventListener('click', () => { sfx('click'); st[key] = v; save(); for (const x of g.children) x.classList.remove('on'); b.classList.add('on'); after && after(); });
+        // overnight: the on/off state of each choice is now told to screen readers too
+        const b = el('button', { type: 'button', class: st[key] === v ? 'on' : '', text: t, 'aria-pressed': st[key] === v ? 'true' : 'false' });
+        b.addEventListener('click', () => { sfx('click'); st[key] = v; save(); for (const x of g.children) { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); } b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); after && after(); });
         g.appendChild(b);
       }
       wrap.appendChild(g);

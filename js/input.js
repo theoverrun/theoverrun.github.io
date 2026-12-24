@@ -5,7 +5,7 @@ const KEYMAP = {
   jump: ['Space', 'KeyW', 'ArrowUp', 'KeyZ'], attack: ['KeyJ', 'KeyX', 'Digit2'], dash: ['ShiftLeft', 'ShiftRight', 'KeyL', 'KeyC'],
   grapple: ['KeyF', 'KeyI'], grenade: ['KeyG', 'KeyK', 'Digit4'], use: ['KeyE', 'Enter'], drop: ['KeyQ', 'Digit1'], map: ['Tab'], inv: ['KeyM'],
   pause: ['Escape', 'KeyP'], shoot: ['KeyH', 'KeyU', 'Digit3'], toss: ['KeyT', 'KeyO', 'Digit5'], emote: ['KeyB'], ping: ['KeyV', 'KeyN'],
-  e1: [], e2: [], e3: [], e4: [], e5: [], e6: [],
+  e1: [], e2: [], e3: [], e4: [], e5: [], e6: [], e7: [], e8: [], e9: [], e10: [], e11: [], e12: [],
 };
 const ACTIONS = Object.keys(KEYMAP);
 
@@ -29,13 +29,17 @@ export class Input {
   attach(target = window) {
     const kd = (e) => {
       if (this.typing()) return;
+      // overnight: Space and Enter on a focused button in the menus or dialogs belong to that button (the game used to swallow Space)
+      const t = e.target;
+      if ((e.code === 'Space' || e.code === 'Enter') && t && t.closest && t.closest('#screen button, .modal button, .cutscene button, .convo button, .tutbar button, #updnudge button')) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
       if (!e.repeat) this.tapped.add(e.code);
       this.keys.add(e.code);
       this.usingTouch = false;
     };
     const ku = (e) => { this.keys.delete(e.code); };
-    const blur = () => { this.keys.clear(); this.touch = {}; this.stick.x = this.stick.y = 0; };
+    // overnight: losing focus also lets go of the mouse buttons and drops queued taps, so attack and shoot never stay stuck down
+    const blur = () => { this.keys.clear(); this.touch = {}; this.touchTap = {}; this.tapped.clear(); this.mouseTap = false; this.mouse.down = false; this.mouse.right = false; this.stick.x = this.stick.y = 0; };
     target.addEventListener('keydown', kd);
     target.addEventListener('keyup', ku);
     target.addEventListener('blur', blur);

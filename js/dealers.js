@@ -35,7 +35,8 @@ export function dayKey(d = new Date()) { return d.getFullYear() * 10000 + (d.get
 export function dealerStock(dealer, day = dayKey()) {
   const rng = mulberry32((day * 31 + dealer.id.length * 977 + dealer.ch * 7919) >>> 0);
   const pool = [];
-  for (const slot of dealer.slots) for (const it of KIT[slot]) if (it.cost !== 0 && it.id !== 'none') pool.push({ slot, it });
+  // overnight: the Cork Pop Gun is the Chapter 1 story unlock, so it is never sold in a trader's stock
+  for (const slot of dealer.slots) for (const it of KIT[slot]) if (it.cost !== 0 && it.id !== 'none' && it.id !== 'popgun') pool.push({ slot, it });
   const w = (it) => [10, 8, 6, 4, 2.2, 0.6][it.r | 0];
   const out = [];
   while (out.length < 6 && pool.length) {

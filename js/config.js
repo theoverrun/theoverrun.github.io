@@ -1,9 +1,28 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.45.1';
-export const VERSION_LABEL = 'v2.45';
+export const VERSION = '2.46.0';
+export const VERSION_LABEL = 'v2.46';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.46.0', date: '2026-12-24', title: 'Focused Fixes',
+    summary: 'Fifteen small fixes from a focused pass over input, menus and the host.',
+    items: [
+      'Losing window focus no longer leaves attack or shoot held down',
+      'Touch callouts 7-12 ("Over here!" to "Thanks!") now work',
+      'Space and Enter on a focused button press that button instead of jumping or deploying; Space still jumps in a raid',
+      'Title and home shortcuts no longer fire from their own buttons, or from Tab and modifier keys',
+      'Touch controls show right away on coarse-pointer devices when set to auto',
+      'Dealers no longer sell the Cork Pop Gun, which is the Chapter 1 story unlock',
+      'A bad saved volume value no longer stops the title screen from opening',
+      'Equip best now equips the Cork Pop Gun when your sidearm slot is empty',
+      'Dialogs and the note popup now have accessible names, and Settings toggles report On or Off',
+      'The home name field and Private Room code field now have accessible labels',
+      'A forged deposit slot name no longer throws on the host',
+      'The touch Use button now names guard search, freeing, notes, posters, vault keys and sparing',
+      'Name-check refusals now show the reason the host sent',
+    ],
+  },
   {
     version: '2.45.1', date: '2026-12-24', title: 'Same Voice',
     summary: 'A follow-up to v2.45: friend bubbles and callouts follow the same rules now too.',
