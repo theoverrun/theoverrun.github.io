@@ -1560,13 +1560,14 @@ export function guardBreak(g, x, y, k, life, sx, sy) {
   g.restore();
 }
 
-export function speechBubble(g, text, x, y, col = '#e6f0f6') {
-  if (col === INK) col = '#e6f0f6';
+// v2.45.1: col is the bubble outline, the same speaker colour as the speech bubbles; the text is light like the radio bubbles
+export function speechBubble(g, text, x, y, col = '#5b9bd5') {
+  if (col === INK) col = '#5b9bd5';
   g.save(); g.font = '18px Pop';
   const tw = g.measureText(text).width, w = tw + 22, h = 30;
   const bx = x - w / 2, by = y - h - 14;
   g.beginPath(); roundRect(g, bx, by, w, h, 14); g.moveTo(x - 6, by + h); g.lineTo(x - 2, by + h + 11); g.lineTo(x + 6, by + h);
-  g.fillStyle = 'rgba(8,12,22,0.82)'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(170,210,230,0.55)'; g.stroke();
-  g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, by + h / 2 + 1);
+  g.fillStyle = 'rgba(8,12,22,0.82)'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = col; g.stroke();
+  g.fillStyle = '#f4ead6'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, by + h / 2 + 1);
   g.restore();
 }

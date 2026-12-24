@@ -1295,7 +1295,7 @@ export class Renderer {
         if (p.car) A.drawItemIcon(g, p.car, x, feet - 74 + Math.sin(t * 4) * 2, 0.9, ITEMS[p.car] && ITEMS[p.car].color);
         if (p.dn) this.downRing(g, x, feet, p);
       }
-      if (p.emo && p.emoT > 0) A.speechBubble(g, p.emo, x, feet - (p.dib ? 82 : 62));
+      if (p.emo && p.emoT > 0) A.speechBubble(g, p.emo, x, feet - (p.dib ? 82 : 62), SPEAKER_COL.me);
     }
     // v2.12: Stan, your helper
     // v2.13: Chloe marks the soldiers and drones she has spotted
@@ -1315,12 +1315,12 @@ export class Renderer {
         // v2.32: cuffed where they landed, hands behind the back, until you get the cuffs off
         this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, blook, { anim: 'idle', t: t + 1.3, f: sb.facing || 1, dir: 'side', seed: 4, noRacket: true, crouch: 0, crStyle: who }, cd);
         this.cuffs(g, sb.x + sb.w / 2, sb.y + sb.h, sb.facing || 1, 0);
-        if (ST.sayT > 0 && ST.say) { const L = talkLife(ST.say); this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, L - ST.sayT), life: L }] }); }
+        if (ST.sayT > 0 && ST.say && game.fightT <= 0) { const L = talkLife(ST.say); this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, L - ST.sayT), life: L }] }); }
       }
       else {
       const aim = ST.aimT > 0 && !ST.rival;
       this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, aim ? { ...blook, gun: who === 'chloe' ? 'dart' : 'sling' } : blook, { anim: ST.anim, t: t + 1.3, f: sb.facing || 1, swing: ST.swingT > 0 ? ST.swingT / 0.22 : 0, dir: 'side', seed: 4, noRacket: who === 'chloe', crouch: ST.crouch || 0, crStyle: who, gun: aim ? (who === 'chloe' ? 'dart' : 'sling') : false, shoot: aim ? Math.max(0.01, (ST.shootT || 0) / 0.24) : 0, shootUp: aim && !!ST.aimUp }, cd);
-      if (ST.sayT > 0 && ST.say) { const L = talkLife(ST.say); this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, L - ST.sayT), life: L }] }); }
+      if (ST.sayT > 0 && ST.say && game.fightT <= 0) { const L = talkLife(ST.say); this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, L - ST.sayT), life: L }] }); }
       if (ST.point) { const P = ST.point, bob = Math.sin(t * 6) * 4; g.save(); g.fillStyle = '#ffc83d'; g.strokeStyle = '#0e0916'; g.lineWidth = 2; g.beginPath(); g.moveTo(P.x - 8, P.y - 18 + bob); g.lineTo(P.x + 8, P.y - 18 + bob); g.lineTo(P.x, P.y - 6 + bob); g.closePath(); g.fill(); g.stroke(); g.restore(); }
       }
     }
@@ -1355,7 +1355,7 @@ export class Renderer {
         if (m.downed) this.downRing(g, x, feet, { downT: m.downT });
         if (m.reviveT > 0) { g.strokeStyle = '#7fff9a'; g.lineWidth = 5; g.beginPath(); g.arc(x, feet - 70, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, m.reviveT / (String(m.reviveTarget || '').startsWith('f:') ? 1.2 : 1.5))); g.stroke(); }
       }
-      if (m.emote && m.emoteT > 0) A.speechBubble(g, m.emote, x, feet - (m.isDiboy ? 82 : 62));
+      if (m.emote && m.emoteT > 0) A.speechBubble(g, m.emote, x, feet - (m.isDiboy ? 82 : 62), SPEAKER_COL.me);
     }
     this.drawHits(g, game);
     this.drawLootFx(g, game);

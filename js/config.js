@@ -1,15 +1,25 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.45.0';
+export const VERSION = '2.45.1';
 export const VERSION_LABEL = 'v2.45';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
   {
+    version: '2.45.1', date: '2026-12-24', title: 'Same Voice',
+    summary: 'A follow-up to v2.45: friend bubbles and callouts follow the same rules now too.',
+    items: [
+      'No friend line pops up as a speech bubble during a fight any more: quiet chatter is dropped and the line that matters shows in the bottom caption',
+      'A chat line said by Sarah while you hide in a bin, wardrobe or shed now shows in the bottom caption, like a story line, instead of being lost',
+      'A friend speech bubble now stays up for the whole time its line is meant to be read',
+      'Callout bubbles (GG!, Over here!, Thanks!) now use your bubble colour, like the rest of your speech',
+    ],
+  },
+  {
     version: '2.45.0', date: '2026-12-24', title: 'Same Voice',
     summary: 'Speech bubbles over heads and the lines at the bottom of the screen now follow the same rules.',
     items: [
       'Every speaker has one colour in both places: Sarah, Chloe, the Enforcer and everyone else no longer change colour between a speech bubble and a bottom line',
-      'Speech bubbles and bottom lines stay up for the same reading time, so a long line gets the same time in both',
+      'Speech bubbles and bottom lines use the same reading-time rule: a long line stays up longer in both',
       'A story line said while you hide in a bin, wardrobe or shed now shows in the bottom line like a fight line, not as a card at the top',
       'The "Put the lure away." line now shows your name and colour in the bottom line',
     ],

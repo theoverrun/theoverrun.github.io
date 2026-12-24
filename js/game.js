@@ -4213,7 +4213,7 @@ export class Game {
       if (this.time < e.at) continue;
       C.q.splice(C.q.indexOf(e), 1);
       if (this.convo || m.downed || m.escaped || m.out) continue;
-      if (e.who === 'me') { if (m.hidden === null || m.hidden === undefined) { const b = m.body; this.addTalk(e.text, b.x + b.w / 2, b.y - 14, 'me', 2.4); } }
+      if (e.who === 'me') { if (m.hidden === null || m.hidden === undefined) { const b = m.body; this.addTalk(e.text, b.x + b.w / 2, b.y - 14, 'me', 2.4); } else this.caption(e.text, 'me'); }   // v2.45.1: hiding sends it to the bottom caption, not nowhere
       else { const S = R[e.who]; if (S && !S.gone && !S.hide) { S.say = e.text; S.sayT = talkLife(e.text); } }
     }
     // a line now and then when nothing much is happening
@@ -4674,10 +4674,9 @@ export class Game {
   quietFriends() {
     const R = this.R; if (!R) return;
     for (const S of [R.stan, R.chloe, R.rival]) {
-      if (!S || !S.say || S.say === S._said) continue;
-      S._said = S.say;
-      if (S.imp && !S.rival) this.caption(S.say, S.who || 'stan');
-      S.imp = 0; S.sayT = 0;
+      if (!S || !S.say) continue;
+      if (S.say !== S._said) { S._said = S.say; if (S.imp && !S.rival) this.caption(S.say, S.who || 'stan'); }
+      S.imp = 0; S.sayT = 0;   // v2.45.1: every friend line clears in a fight, even one said before
     }
   }
   // v2.25: soldiers who do not know you are there chat on patrol (you can overhear the Korp), drones drone on,
