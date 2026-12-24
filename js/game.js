@@ -26,7 +26,7 @@ export const TUTORIAL = [
   { k: 'jump', title: 'Jump', text: 'Jump twice with Space or W.', touch: 'Tap Jump twice.', why: 'Hold it longer to jump higher. You still get a jump just after running off a ledge.' },
   { k: 'crouch', title: 'Crouch', text: 'Hold S or the down arrow for a second.', touch: 'Hold the stick down for a second.', why: 'Crouched, soldiers have to be much closer to see you, and you fit under high lasers. It also scrapes off a Tick.' },
   { k: 'swing', title: 'Swing', text: 'Swing your weapon twice with J.', touch: 'Tap Hit twice.', why: 'A hit from behind, before a soldier sees you, knocks him out in one.' },
-  { k: 'charge', title: 'Charged swing', text: 'Hold J until the ring over your head fills, then let go.', touch: 'Hold Hit until the ring fills, then let go.', why: 'A charged swing knocks soldiers further back and dazes them.' },
+  { k: 'charge', title: 'Finisher', text: 'Swing three times in a row. With a heavy weapon, hold J until the ring over your head fills, then let go.', touch: 'Tap Hit three times in a row. With a heavy weapon, hold Hit until the ring fills, then let go.', why: 'A finisher (the third swing, or a charged heavy swing) knocks soldiers further back and dazes them.' },
   { k: 'shoot', title: 'Sidearm', text: 'Shoot your sidearm with H or the right mouse button.', touch: 'Tap Shoot.', why: 'It aims itself at the nearest enemy in front of you. Hold up to fire straight up.' },
   { k: 'toss', title: 'Throw scrap', text: 'Press T to throw a piece of scrap. Hold T longer to throw it further.', touch: 'Tap Throw. Hold it to throw further.', why: 'The noise pulls soldiers and the Enforcer away. In a raid each throw costs 10 scrap.' },
   { k: 'gadget', title: 'Gadget', text: 'Press G to use your gadget.', touch: 'Tap Gadget.', why: 'Grenades hit everyone in the blast. Foods are gadgets too: using one gives you hearts back.' },
@@ -719,7 +719,7 @@ export class Game {
         const o = segs[Math.floor(trng() * segs.length) % segs.length];
         const x = (o.gx + 0.5) * TILE - 9, sg = { r: o.gy };
         if (E.ticks.some((q) => Math.abs(q.x - x) < 8 * TILE && Math.abs(q.y - sg.r * TILE) < 4 * TILE)) continue;
-        E.ticks.push({ id: E.ticks.length, x, y: sg.r * TILE - 12, w: 18, h: 12, home: x, vx: 0, vy: 0, f: 1, st: 'idle', t: trng() * 2, ko: 0, on: null, bite: 0, rx: x, ry: sg.r * TILE - 12 });
+        E.ticks.push({ id: E.ticks.length, x, y: sg.r * TILE - 12, w: 18, h: 12, home: x, homeY: sg.r * TILE - 12, vx: 0, vy: 0, f: 1, st: 'idle', t: trng() * 2, ko: 0, on: null, bite: 0, rx: x, ry: sg.r * TILE - 12 });
       }
     }
     if (E.enf) { E.enf.rx = E.enf.x; E.enf.ry = E.enf.y; }
@@ -761,6 +761,7 @@ export class Game {
       case 'start': this.startRound(e.cfg); break;
       case 'lobby': this.lobby = e.lobby; this.env.ui.refreshLobby && this.env.ui.refreshLobby(); break;
       case 'tohq': this.enterHQ(); break;
+      case 'timeout': if (e.pid === m.pid) { m.out = true; m.leftRaid = true; this.toast('Too late! The ride left without you.'); } break;
       case 'end': if (R && !R.ended) { R.ended = true; R.results = e.res; this.finishRound(e.res); if (e.res && e.res.city) { this.cityLeft = true; const n = this.net; setTimeout(() => { try { n.close(); } catch (er) { /* gone */ } }, this.net.isHost ? 1200 : 300); } } break;
       case 'emote': this.showEmote(e.pid, e.n); break;
       case 'marks': if (R) R.marks = (e.list || []).slice(0, 48); break;
@@ -2729,8 +2730,7 @@ export class Game {
     const live = survivors.filter((s) => !s.es && !s.out);
     const anyEsc = survivors.some((s) => s.es);
     if (R.escapeT === 0 && live.length) {
-      for (const s of live) if (s.pid === this.me.pid) { this.me.out = true; this.toast('Too late! The ride left without you.'); }
-      for (const s of live) if (s.pid !== this.me.pid) this.net.sendTo(s.pid, { t: 'ev', e: { k: 'msg', text: 'Too late! The ride left without you.' } });
+      for (const s of live) this.hostEvent({ k: 'timeout', pid: s.pid });
     }
     // v2.11: give the extraction a few seconds to play before the results screen
     const extHold = !live.length && anyEsc && (R.endHold = (R.endHold || 0) + dt) < 4.2;
@@ -3393,7 +3393,7 @@ export class Game {
         if (w.solidAt(Math.floor((nx + (tk.vx > 0 ? tk.w : 0)) / TILE), Math.floor((tk.y + 6) / TILE))) tk.vx = -tk.vx * 0.3; else tk.x = nx;
         if (tk.vy > 0 && ground(tk.x + tk.w / 2, ny + tk.h)) { tk.y = Math.floor((ny + tk.h) / TILE) * TILE - tk.h; tk.vy = 0; tk.vx = 0; tk.air = false; if (tk.st === 'leap') { tk.st = 'idle'; tk.t = 0.8; } }
         else tk.y = ny;
-        if (tk.y > w.H * TILE + 200) { tk.x = tk.home; tk.y = tk.home; tk.vy = 0; }
+        if (tk.y > w.H * TILE + 200) { tk.x = tk.home; tk.y = tk.homeY ?? tk.y; tk.vy = 0; tk.vx = 0; tk.air = false; tk.on = null; tk.st = 'idle'; tk.ko = 0; tk.t = 0.5; }
       }
       if (tk.st === 'ko') { tk.ko -= dt; if (tk.ko <= 0 && !tk.air) { tk.st = 'idle'; tk.t = 1; } continue; }
       // clinging: ride the survivor and nip every couple of seconds until it is shaken off
@@ -3799,7 +3799,7 @@ export class Game {
           if (en.immune <= 0 && en.st !== 'wait') { en.stun = p.stun ? p.stun * 1.3 : 2; en.immune = 4.5; en.st = 'stunned'; en.leap = null; this.hostEvent({ k: 'fx', text: 'OOF!', x: en.x + 14, y: en.y - 10, c: '#ee8a2c', s: 'hit' }); }
           p.dead = true; continue;
         }
-        for (const d of E.drones) if (!d.dead && Math.abs(p.x - d.x) < droneBox(d).w && Math.abs(p.y - d.y) < droneBox(d).h) { if (p.k === 'bomb' || p.k === 'grenade' || p.k === 'smoke' || p.k === 'flash') this.explode(p); else { this.damageDrone(d, 1); p.dead = true; } break; }
+        for (const d of E.drones) if (!d.dead && Math.abs(p.x - d.x) < droneBox(d).w && Math.abs(p.y - d.y) < droneBox(d).h) { if (p.k === 'bomb' || p.k === 'grenade' || p.k === 'smoke' || p.k === 'flash') this.explode(p); else { this.damageDrone(d, p.dmg || 1); p.dead = true; } break; }
         if (p.dead) continue;
         for (const g of E.grunts) if (g.ko <= 0 && p.x > g.x && p.x < g.x + g.w && p.y > g.y && p.y < g.y + g.h) {
           if (p.k === 'smoke' || p.k === 'flash') { this.explode(p); break; }
@@ -4558,7 +4558,7 @@ export class Game {
         roll.full = !have && !bagFull; roll.bag = bagFull;
         if (bagFull && !this._bagTold) { this._bagTold = 1; this.toast(`Your backpack is full (${bagSize(sv.look)} slots this raid). Roomier gear carries more.`); }
         first = [`${rar.name} · ${roll.it.name}`, `${have ? 'Already yours' : 'Stash full: your stash is full (make room in the inventory)'}, salvaged for +${back + n} scrap`, rar.col];
-        if (roll.full && !this._fullTold) { this._fullTold = 1; this.toast(`Your stash is full (${stashCap(sv)} slots). Drop or sell something in the inventory to make room, or find Bram the Packer at camp for more room.`); }
+        if (roll.full && !this._fullTold) { this._fullTold = 1; this.toast(`Your stash is full (${stashCap(sv)} slots). Drop or sell something in the inventory to make room, or find Bram the Packer in a raid for more room.`); }
       } else {
         sv.found.push(key); R.lootedWeapon = true; (R.newLoot = R.newLoot || []).push(key); (sv.unseen = sv.unseen || []).push(key);
         first = [`${rar.name} · ${roll.it.name}`, `New ${({ tool: 'weapon', gun: 'sidearm', gadget: 'gadget', armor: 'armour' })[roll.slot]} · +${n} scrap · equip it in the inventory (M)`, rar.col];
@@ -4967,7 +4967,7 @@ export class Game {
 
   updateLook(look) {
     this.me.look = { ...look };
-    if (this.net.isHost) { this.roster.set(this.me.pid, { name: this.me.name, look: this.me.look }); this.broadcastRoster(); }
+    if (this.net.isHost) { const cur = this.roster.get(this.me.pid) || {}, rk = cur.rk ?? rankIndex(ensureRep(this.sv)); this.roster.set(this.me.pid, { ...cur, name: this.me.name, look: this.me.look, rk }); this.broadcastRoster(); }
     else this.net.send({ t: 'look', look: this.me.look });
   }
 }

@@ -9,7 +9,7 @@ import * as A from './art.js';
 import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
 import { kitOf, rarityOf, kitItem } from './kit.js';
-import { rarCd, LURE_COST as LURE_COST_R, JOBS as JOBS_REF } from './game.js';
+import { rarCd, LURE_COST as LURE_COST_R, JOBS as JOBS_REF, CHARGE_BASES } from './game.js';
 import { mapView, MAX_MARKS } from './mapview.js';
 import { RANKS, rankIndex, rankProgress, ensureRep } from './ranks.js';
 import { makeRagdoll, stepRagdoll, drawRagdoll, ragHead, ragPelvis } from './ragdoll.js';
@@ -2815,7 +2815,7 @@ export class Renderer {
       const nm = r0.kind === 'mat' ? `${r0.name} ×${r0.qty}` : r0.name; let nmx = nm; while (g.measureText(nmx).width > PW - (tx - x0) - 52 && nmx.length > 4) nmx = nmx.slice(0, -2); if (nmx !== nm) nmx += '…';
       g.fillText(nmx, tx, y + RH / 2 + 5);
       g.textAlign = 'right';
-      if (r0.kind === 'kit') { const tag = r0.tag; g.font = '800 7.5px PopT'; const tw = g.measureText(tag).width + 8; g.fillStyle = tag === 'NEW' ? '#ffc83d' : 'rgba(244,234,214,0.14)'; g.fillRect(x0 + PW - 6 - tw, y + 7, tw, 11); g.fillStyle = tag === 'NEW' ? '#11141a' : 'rgba(244,234,214,0.8)'; g.textAlign = 'center'; g.fillText(tag, x0 + PW - 6 - tw / 2, y + 12.8); }
+      if (r0.kind === 'kit') { const tag = r0.tag || 'FOUND'; g.font = '800 7.5px PopT'; const tw = g.measureText(tag).width + 8; g.fillStyle = tag === 'NEW' ? '#ffc83d' : 'rgba(244,234,214,0.14)'; g.fillRect(x0 + PW - 6 - tw, y + 7, tw, 11); g.fillStyle = tag === 'NEW' ? '#11141a' : 'rgba(244,234,214,0.8)'; g.textAlign = 'center'; g.fillText(tag, x0 + PW - 6 - tw / 2, y + 12.8); }
       else if (r0.val) { g.font = '700 10.5px Cond'; g.fillStyle = '#ffc83d'; g.fillText(r0.kind === 'mat' ? `+${r0.val}` : r0.val, x0 + PW - 7, y + RH / 2 + 1); }
       g.restore();
     }
@@ -2877,7 +2877,7 @@ export class Renderer {
       drawIcon(sl, x0 + 27, y0 + 26, 44);
       g.font = '700 13px Cond'; g.fillStyle = '#f1ece0'; g.textAlign = 'left'; g.fillText(it.name, x0 + 60, y0 + 22);
       g.font = '700 8px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.fillText('2', x0 + 60, y0 + 38);
-      g.font = '500 8.5px PopT'; g.fillText(sl.cd > 0.02 ? 'Swinging' : 'Hold to charge', x0 + 70, y0 + 38);
+      g.font = '500 8.5px PopT'; g.fillText(sl.cd > 0.02 ? 'Swinging' : (CHARGE_BASES.has(it.base) ? 'Hold to charge' : 'Tap to swing'), x0 + 70, y0 + 38);
       g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x0 + 60, y0 + 44, BW - 72, 2.5);
       g.fillStyle = rc; g.fillRect(x0 + 60, y0 + 44, (BW - 72) * (sl.cd > 0.02 ? 1 - Math.min(1, sl.cd) : 1), 2.5);
       g.restore(); }
@@ -3106,7 +3106,8 @@ export class Renderer {
     g.fillStyle = '#c79bff'; A.roundRect(g, bx, by, Math.max(9, bw * Math.min(1, xp / need)), 9, 4); g.fill();
     g.font = '600 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.72)';
     g.fillText(`${xp} / ${need} XP`, bx, by + 24);
-    const open = (R.caches || []).filter((c) => c.kind === 'cache' && !c.body && !c.open).length, found = (sv.found || []).length; // v2.29: Korp caches only, not lockers, bodies or crates
+    const open = (R.caches || []).filter((c) => c.kind === 'cache' && !c.body && !c.open).length; // v2.29: Korp caches only, not lockers, bodies or crates
+    const found = ['wrench', 'baton', 'golf', 'sledge'].filter((id) => (sv.found || []).includes(id) || (sv.found || []).includes('tool:' + id) || (sv.owned || []).includes('tool:' + id)).length;
     g.fillText(`Weapons found ${found}/4  ·  Caches left ${open}`, bx, by + 42);
     g.fillStyle = '#5dff7a'; g.fillText('Extract at any metro cart', bx, by + 60);
     if (h < hFull - 4) {
@@ -3148,7 +3149,7 @@ export class Renderer {
       for (const s of Object.values(R.slots)) for (const n of s.needs) lines.push({ t: ITEMS[n].name + ' → ' + s.label, ok: s.filled.includes(n), carry: m.carry === n });
       for (const d of Object.values(R.doors)) if (!d.open && d.needs) lines.push({ t: 'Open ' + (/'s /.test(d.label) ? '' : 'the ') + d.label, ok: false, small: true });
     }
-    if (!m.isDiboy && R.camps && R.camps.length) { const open = R.camps.filter((c) => c.open).length, withMe = R.camps.reduce((n, c) => n + c.pris.filter((p) => p.freed && p.by === m.pid && !(p.safe >= 1)).length, 0); lines.push({ t: withMe ? `Get out with ${withMe} freed prisoner${withMe === 1 ? '' : 's'}` : `Optional: free prisoners (${open}/${R.camps.length} camps)`, ok: false, small: true, hot: withMe > 0 }); }
+    if (!m.isDiboy && R.camps && R.camps.length) { const open = R.camps.filter((c) => c.open).length, withMe = R.camps.reduce((n, c) => n + c.pris.filter((p) => p.freed && p.by === m.pid && !p.dead && p.tied == null && !(p.safe >= 1)).length, 0); lines.push({ t: withMe ? `Get out with ${withMe} freed prisoner${withMe === 1 ? '' : 's'}` : `Optional: free prisoners (${open}/${R.camps.length} camps)`, ok: false, small: true, hot: withMe > 0 }); }
     if (!m.isDiboy && R.dealer && !R.dealer.have) { const dd = dealerById(R.dealer.id); if (dd) lines.push({ t: R.dealer.freed ? `Get out with ${dd.name}` : `Optional: free ${dd.name} (${dd.short.toLowerCase()})`, ok: !!R.dealer.freed && !!R.dealer.safe, small: true, hot: !!R.dealer.freed && !R.dealer.safe }); }
     const acc = m.isDiboy ? '#ff6a5e' : R.exitOpen ? '#5dff7a' : '#ffc83d';
     // v2.12: a smaller panel. Finished goals drop off after their tick, the part you carry comes first, and at most

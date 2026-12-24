@@ -1,9 +1,27 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.43.1';
-export const VERSION_LABEL = 'v2.43';
+export const VERSION = '2.44.0';
+export const VERSION_LABEL = 'v2.44';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.44.0', date: '2026-12-23', title: 'Clean Sweep',
+    summary: 'A pass over the whole game: wrong words, wrong numbers and small bugs fixed.',
+    items: [
+      'Your camp rank now shows correctly to friends online after you change your look in the Wardrobe or Inventory',
+      'The HUD count of freed prisoners no longer includes people who died or were locked back in a cage',
+      'The Free Roam panel counts only the four Korp-cache weapons, not every item you have found',
+      'Stronger sidearms now do their extra damage to drones too, not just to soldiers',
+      'A Tick that falls out of the world goes back to the floor where it started, not into the ground',
+      'The charge tutorial, Guide and hotbar now say that only heavy weapons charge; three swings in a row is a finisher for any weapon',
+      'The Guide explains that backpack drops are made in the inventory (M), not with Q',
+      'A name left blank on the home screen is now filled in, and joining a room by pressing Enter no longer turns the keyboard off',
+      'Chapter films unlock on the Story page even when cutscenes are turned off',
+      'If the ride leaves without you, the results say you left the raid instead of saying the Korp knocked you out',
+      'Fixed a picked-up dropped item showing an undefined tag, stale Bram the Packer tips, an old training range mention and an out-of-date aiming tip',
+      'README: the comic page count and font list now match the game',
+    ],
+  },
   {
     version: '2.43.1', date: '2026-12-23', title: 'Know the Loop',
     summary: 'A fix found while checking the new tips on the live site.',

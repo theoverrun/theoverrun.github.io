@@ -6,7 +6,7 @@ import { COSMETICS, save, resetSave, charDef, storyLook, charUnlocked, freeOpen 
 import { CHAPTERS, ABILITIES, PAGES, FREE_ROAM } from './chapters.js';
 import { drawFigure, SKINS } from './figure.js';
 import { setVolumes, sfx } from './audio.js';
-import { cleanName, nameProblem } from './util.js';
+import { nameProblem } from './util.js';
 import { normalCase } from './textcase.js';
 import { KIT, KIT_MAX, KIT_SLOTS, kitItem, kitOwned, rarityOf, LOOT_COUNT, stashCap, stashUsed, stashFull, scrapItem, SALVAGE, STASH_PACKS_MAX, bagSize } from './kit.js';
 import { icon, paintKit, paintChapter } from './icons.js';
@@ -272,10 +272,10 @@ export class UI {
     code.addEventListener('focus', () => { this.typing = true; });
     code.addEventListener('blur', () => { this.typing = false; });
     code.addEventListener('input', () => { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
-    code.addEventListener('keydown', (e) => { if (e.key === 'Enter') { if (this.stack.length) this.close(); join(); } else if (e.key === 'Escape' && this.stack.length) { e.stopPropagation(); this.close(); code.blur(); } });
+    code.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.typing = false; code.blur(); if (this.stack.length) this.close(); join(); } else if (e.key === 'Escape' && this.stack.length) { e.stopPropagation(); this.close(); code.blur(); } });
     const status = el('p', { class: 'status', id: 'netstatus' });
     const busy = (t) => { status.textContent = t; s.classList.toggle('busy', !!t); };
-    const need = () => { if (!cleanName(name.value)) { sv.name = 'Survivor' + Math.floor(Math.random() * 90 + 10); name.value = sv.name; save(); } };
+    const need = () => { if (!name.value.trim()) { sv.name = 'Survivor' + Math.floor(Math.random() * 90 + 10); name.value = sv.name; save(); } };
     const join = () => { need(); const c = code.value.trim(); if (c.length < 4) { busy('Type the 4 or 5 letter room code first.'); return; } this.app.joinRoom(c, busy); };
     const pill = (ic, val, label, cls) => el('div', { class: 'pill ' + cls, title: label }, [icon(ic), el('b', { text: val }), el('span', { text: label })]);
     const hero = el('canvas', { width: '240', height: '220', class: 'herocv' });
@@ -296,7 +296,7 @@ export class UI {
     const newsCard = el('button', { class: 'newscard', 'aria-label': "What's New", onclick: () => this.whatsNew() }, [
       el('span', { class: 'nbadge', text: 'NEW' }), el('div', {}, [el('b', { text: top.title }), el('small', { text: `${VERSION_LABEL} update · see what changed` })]),
     ]);
-    const TIPS = ['Red laser tripwires set off an alarm. Jump over the low ones and crouch under the high ones.', 'Hit the Enforcer mid-leap to stun him for longer.', 'Soldiers aim along a red line before they fire. Step out of it or get behind cover.', 'Hide in a wardrobe, dumpster or shed when nobody is watching you go in.', 'A down swing on a drone or spikes bounces you up.', 'Smoke Pucks hide you from every soldier inside the cloud.', 'Comic pages are hidden in the chapters. Find all 8.', 'Dash through an attack to dodge it completely.', 'Soldiers shout for help when they spot you. Break their line of sight fast.', 'Throw scrap with T to pull soldiers and the Enforcer away. Hold T to throw it further. Each throw costs 10 scrap.', 'Hold E on crates, lockers and bags to search them. Most hold scrap, a few hold gear.', 'Ghost Suits and Night Cloaks make drones slow to spot you.', 'Pierce sidearms shoot straight through a line of soldiers.', 'In Free Roam, any metro cart takes you home with your loot.', 'Korp camps hold prisoners. One guard carries the cage key.', 'A dumpster fits three. Hide there with Stan and Chloe.', 'Parts you have seen show on the map, even before you pick them up.', 'Hiding? Press A or D to pick a side and T to throw a lure out of your hiding spot. E gets you out.'];
+    const TIPS = ['Red laser tripwires set off an alarm. Jump over the low ones and crouch under the high ones.', 'Hit the Enforcer mid-leap to stun him for longer.', 'Soldiers flash a pale glint at the muzzle before they fire. Get behind cover or break their line of sight.', 'Hide in a wardrobe, dumpster or shed when nobody is watching you go in.', 'A down swing on a drone or spikes bounces you up.', 'Smoke Pucks hide you from every soldier inside the cloud.', 'Comic pages are hidden in the chapters. Find all 8.', 'Dash through an attack to dodge it completely.', 'Soldiers shout for help when they spot you. Break their line of sight fast.', 'Throw scrap with T to pull soldiers and the Enforcer away. Hold T to throw it further. Each throw costs 10 scrap.', 'Hold E on crates, lockers and bags to search them. Most hold scrap, a few hold gear.', 'Ghost Suits and Night Cloaks make drones slow to spot you.', 'Pierce sidearms shoot straight through a line of soldiers.', 'In Free Roam, any metro cart takes you home with your loot.', 'Korp camps hold prisoners. One guard carries the cage key.', 'A dumpster fits three. Hide there with Stan and Chloe.', 'Parts you have seen show on the map, even before you pick them up.', 'Hiding? Press A or D to pick a side and T to throw a lure out of your hiding spot. E gets you out.'];
     let tipI = Math.floor(Math.random() * TIPS.length);
     const tipTxt = el('span', { text: TIPS[tipI] });
     const tipCard = el('div', { class: 'tipcard' }, [el('b', { text: 'TIP' }), tipTxt]);
@@ -479,8 +479,10 @@ export class UI {
     sv.seenIntros = sv.seenIntros || [];
     if (!SCENE_HAS('ch' + n)) return;
     const mode = sv.settings.cutscenes || 'always';
-    if (mode === 'off' || (mode === 'first' && sv.seenIntros.includes(n))) return;
-    if (!sv.seenIntros.includes(n)) { sv.seenIntros.push(n); save(); }
+    // reaching a chapter unlocks its film on the Story page even when cutscenes are turned off
+    const seenBefore = sv.seenIntros.includes(n);
+    if (!seenBefore) { sv.seenIntros.push(n); save(); }
+    if (mode === 'off' || (mode === 'first' && seenBefore)) return;
     g.cutscene = true;
     const m = g.me; const hid = m.hidden; if (!g.isSolo() && hid === null) m.hidden = 'cut';
     if (g.R) g.R.introT = Math.max(g.R.introT, 4.2);
@@ -1148,7 +1150,7 @@ export class UI {
       }, 'primary');
       else if (it.cost) act = btn(`Buy · ${fmt(it.cost)}`, () => {
         if (sv.scraps < it.cost) { sfx('deny'); note.textContent = `You need ${fmt(it.cost - sv.scraps)} more scrap for the ${it.name}.`; return; }
-        if (stashFull(sv)) { sfx('deny'); note.textContent = `Your stash is full (${stashCap(sv)} slots). Scrap something in the inventory to make room, or find Bram the Packer at camp for more room.`; return; }
+        if (stashFull(sv)) { sfx('deny'); note.textContent = `Your stash is full (${stashCap(sv)} slots). Scrap something in the inventory to make room, or find Bram the Packer in a raid for more room.`; return; }
         sv.scraps -= it.cost; sv.owned.push(sl + ':' + it.id); if (!(inRaid && sl === 'armor')) look[sl] = it.id; apply(); sfx('buy'); note.textContent = `Bought the ${it.name}.`; draw(); this.refreshCash(box);
       }, 'primary');
       else act = el('span', { class: 'invstate lock', text: 'Find it in chests or trade for it' });
@@ -1326,7 +1328,7 @@ export class UI {
       const stats = el('div', { class: 'invstats' }, Object.entries(it.stats || {}).map(([k, v]) => el('div', { class: 'invstat' }, [el('span', { text: k }), el('i', { style: `--v:${Math.round((v / (KIT_MAX[k] || 4)) * 100)}%` }), el('em', { text: '' })])));
       const act = owned ? el('span', { class: 'invstate', text: 'You own this' }) : btn(`Buy · ${fmt(price)}`, () => {
         if (sv.scraps < price) { sfx('deny'); msg.textContent = `You need ${fmt(price - sv.scraps)} more scrap for the ${it.name}.`; return; }
-        if (stashFull(sv)) { sfx('deny'); msg.textContent = `Your stash is full (${stashCap(sv)} slots). Scrap something in the inventory to make room, or find Bram the Packer at camp for more room.`; return; }
+        if (stashFull(sv)) { sfx('deny'); msg.textContent = `Your stash is full (${stashCap(sv)} slots). Scrap something in the inventory to make room, or find Bram the Packer in a raid for more room.`; return; }
         sv.scraps -= price; sv.found = sv.found || []; sv.found.push(slot + ':' + it.id); save();
         sfx('buy'); msg.textContent = `${cur.name}: "Pleasure doing business." The ${it.name} is in your inventory.`;
         cash.querySelector('b').textContent = fmt(sv.scraps); drawRight();

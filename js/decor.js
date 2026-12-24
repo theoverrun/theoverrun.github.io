@@ -9,7 +9,7 @@ export const DECOR = [
   { id: 'lamp', name: 'Lava Lamp', price: 300, x: 26.3, desc: 'Slow orange blobs. Very calming after a raid.' },
   { id: 'trophy', name: 'Korp Helmet Trophy', price: 400, x: 11.6, desc: 'A dented Korp helmet mounted on a plank. Bragging rights.' },
   { id: 'lights', name: 'String Lights', price: 500, x: 19, desc: 'Warm bulbs strung along the ceiling from the wardrobe to the stash.' },
-  { id: 'couch', name: 'Old Couch', price: 600, x: 35.9, desc: 'Lumpy, a little burnt, perfect. By the training range.' },
+  { id: 'couch', name: 'Old Couch', price: 600, x: 35.9, desc: 'Lumpy, a little burnt, perfect. By the big tent on Rescue Row.' },
   { id: 'arcade', name: 'Arcade Cabinet', price: 750, x: 39.7, desc: 'It only plays one game and the joystick sticks. Still the best thing here.' },
   { id: 'tank', name: 'Fish Tank', price: 900, x: 53.8, desc: 'Three fish named Rook, Mags and Fizz. Do not tell them.' },
   { id: 'neon', name: 'Neon Sign', price: 1200, x: 24, desc: 'A buzzing neon sign that says SAFE HOUSE. Makes it official.' },
