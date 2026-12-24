@@ -807,7 +807,8 @@ export class Game {
         break;
       }
       // v2.16: a robot blows apart, the blast sized to the robot
-      case 'boom2': { (this.booms = this.booms || []).push({ x: e.x, y: e.y, s: e.s || 1, t: 0, seed: Math.random() * 9 }); if (this.booms.length > 6) this.booms.shift(); sfx('boom', this.hearing(e.x, e.y)); this.addShake(3 + 3 * (e.s || 1), e.x, e.y); this.burst(e.x, e.y, '#ffb347', Math.round(10 * (e.s || 1))); this.burst(e.x, e.y, '#3a3d44', Math.round(8 * (e.s || 1))); break; }
+      case 'boom2': { (this.booms = this.booms || []).push({ x: e.x, y: e.y, s: e.s || 1, t: 0, seed: Math.random() * 9 }); if (this.booms.length > 6) this.booms.shift(); sfx('boom', this.hearing(e.x, e.y)); this.addShake(3 + 3 * (e.s || 1), e.x, e.y); this.star(e.x, e.y, 1.3 * (e.s || 1), '#ffe1a8'); this.sparks(e.x, e.y, '#ffd27a', Math.round(8 * (e.s || 1)), 1.1); this.burst(e.x, e.y, '#ffb347', Math.round(10 * (e.s || 1))); this.burst(e.x, e.y, '#3a3d44', Math.round(8 * (e.s || 1))); break; }
+      case 'hitfx': { this.star(e.x, e.y, e.big ? 1.3 : 0.95); this.sparks(e.x, e.y, '#fff3c4', e.big ? 10 : 6, e.big ? 1 : 0.8); this.hitStop = Math.max(this.hitStop, e.big ? 0.085 : 0.05); break; }
       case 'fx': this.addFx(e.text, e.x, e.y, e.c, e.life || 1); if (e.sx != null && this.fx.length) { const fx = this.fx[this.fx.length - 1]; fx.sx = e.sx; fx.sy = e.sy; } if (e.s) sfx(e.s, this.hearing(e.x, e.y)); if (e.shake) this.addShake(e.shake, e.x, e.y); break;
       default: break;
     }
@@ -991,7 +992,7 @@ export class Game {
         this.toast(e.why === 'woke' ? 'He came to before you finished searching.' : e.why === 'done' ? 'Somebody already went through his pockets.' : 'Get closer to the body to search it.');
         break;
       }
-      case 'cache': { const c = R && R.caches[e.id]; if (!c || c.open) break; c.open = true; if (e.x != null) { c.x = e.x; c.y = e.y; } if (e.pid === m.pid) m.pendSearch = null; if (this.net.isHost) this.jobTick('crates'); sfx('pickup', this.hearing(c.x, c.y)); this.burst(c.x, c.y - 14, '#ff9d3d', 12); if (e.pid === m.pid) this.lootCache(c); break; }
+      case 'cache': { const c = R && R.caches[e.id]; if (!c || c.open) break; c.open = true; if (e.x != null) { c.x = e.x; c.y = e.y; } if (e.pid === m.pid) m.pendSearch = null; if (this.net.isHost) this.jobTick('crates'); sfx('pickup', this.hearing(c.x, c.y)); this.star(c.x, c.y - 14, 0.8, '#ffd27a'); this.sparks(c.x, c.y - 14, '#ffd27a', 7, 0.8); this.burst(c.x, c.y - 14, '#ff9d3d', 12); if (e.pid === m.pid) this.lootCache(c); break; }
       case 'patrol': sfx('radio', this.hearing(e.x, e.y)); if (this.hearing(e.x, e.y) > 0.15) { this.voice(['A Korp patrol just dropped in nearby. Careful.', 'Hear that? A patrol just landed close by.']); this.burst(e.x, e.y + 44, '#9aa0b8', 12); } break;
       case 'loot': if (R && R.scraps) { for (let i = 0; i < e.n; i++) R.scraps.push({ x: e.x + (i - (e.n - 1) / 2) * 16, y: e.y - 14, got: false, drop: 1 }); } break;
       case 'unrelease': R.released = false; if (this.enemies && this.enemies.enf) { const en = this.enemies.enf; en.st = 'wait'; en.path = null; } this.voice(["I watched the Enforcer's heli leave. He must have lost us.", 'He is pulling back. I think we lost him.', 'The big guy is gone. For now.']); break;
@@ -1396,8 +1397,8 @@ export class Game {
         if (unaware) g.hp = 0;
         g.hp = (g.hp ?? 3) - (fin ? tool.fin : tool.dmg) - (r.ch && fin ? 1 : 0); g.fl = 0.15; g.kx = f * (fin ? 380 : 220) * ((tool.base === 'bat' || tool.base === 'sledge') ? 1.3 : 1); g.fireT = Math.max(g.fireT, 0.9); g.aim = 0;
         if (r.ch && fin) { g.kx *= 1.5; g.daze = Math.max(g.daze || 0, 0.8); }
-        if (g.hp <= 0) { this.koGrunt(g); this.R.kos = (this.R.kos || 0) + 1; this.koLoot(g); g.hp = this.gruntHp(g); this.hostEvent({ k: 'fx', text: tool.base === 'pan' ? 'CLANG!' : 'WHAM!', x: g.x + 11, y: g.y - 10, c: '#e2453c', s: 'hit', shake: 5 }); this.hostEvent({ k: 'grade', pid, g: 'ko' }); }
-        else this.hostEvent({ k: 'fx', text: fin ? 'THWACK!' : 'WHACK', x: g.x + 11, y: g.y - 10, c: '#ee8a2c', s: 'hit', shake: 2 });
+        if (g.hp <= 0) { this.koGrunt(g); this.R.kos = (this.R.kos || 0) + 1; this.koLoot(g); g.hp = this.gruntHp(g); this.hostEvent({ k: 'fx', text: tool.base === 'pan' ? 'CLANG!' : 'WHAM!', x: g.x + 11, y: g.y - 10, c: '#e2453c', s: 'hit', shake: 5 }); this.hostEvent({ k: 'hitfx', x: g.x + 11, y: g.y + 14, big: 1 }); this.hostEvent({ k: 'grade', pid, g: 'ko' }); }
+        else { this.hostEvent({ k: 'fx', text: fin ? 'THWACK!' : 'WHACK', x: g.x + 11, y: g.y - 10, c: '#ee8a2c', s: 'hit', shake: 2 }); this.hostEvent({ k: 'hitfx', x: g.x + 11, y: g.y + 14, big: 0 }); }
         hitAny = true;
       }
     }
@@ -1543,6 +1544,7 @@ export class Game {
   }
 
   updateMe(dt, inp) {
+    { const G = this.me.ghosts; if (G && G.length) { for (const gh of G) gh.t += dt; this.me.ghosts = G.filter((gh) => gh.t < gh.life); } }
     { const ps = this.me.pendSearch; if (ps && (ps.t -= dt) <= 0) { this.me.pendSearch = null; this.toast('The search did not go through. Try again.'); } }
     const m = this.me, b = m.body, R = this.R, w = this.world;
     const h = inp.held, p = inp.pressed;
@@ -1640,7 +1642,7 @@ export class Game {
     if (b.justJumped) { this.tutFlag('jump'); sfx('jump'); if (wasGround) this.dust(b.x + b.w / 2, b.y + b.h, 3); }
     if (b.justDoubleJumped) { sfx('djump'); this.burst(b.x + b.w / 2, b.y + b.h, '#fafafa', 6); }
     if (b.justWallJumped) { sfx('walljump'); }
-    if (b.justDashed) { m.dodgeT = 0.22; sfx('dash'); this.addFx('WHOOSH', b.x + b.w / 2 - b.facing * 30, b.y + 10, '#5b9bd5', 0.5); }
+    if (b.justDashed) { m.dodgeT = 0.22; sfx('dash'); this.addFx('WHOOSH', b.x + b.w / 2 - b.facing * 30, b.y + 10, '#5b9bd5', 0.5); this.dust(b.x + b.w / 2, b.y + b.h, 4); this.sparks(b.x + b.w / 2, b.y + b.h / 2, '#bfe4ff', 6, 0.7); (m.ghosts = m.ghosts || []).push({ x: b.x + b.w / 2, y: b.y + b.h, f: b.facing, t: 0, life: 0.28 }, { x: b.x + b.w / 2 - b.facing * 15, y: b.y + b.h, f: b.facing, t: -0.05, life: 0.26 }); }
     if (b.landed && !wasGround) { sfx('land'); this.dust(b.x + b.w / 2, b.y + b.h, (m.fallV || 0) > 650 ? 7 : 4); if ((m.fallV || 0) > 650) this.addShake(2); }
     m.fallV = b.onGround ? 0 : Math.max(m.fallV || 0, b.vy);
     if (ctrl.grapplePressed && b.grapple) sfx('grapple');
@@ -1770,7 +1772,7 @@ export class Game {
     if (hit || spike) {
       this.hitStop = fin ? 0.09 : 0.055;
       this.addShake(fin ? 5 : 3);
-      if (hit) { (this.hits = this.hits || []).push({ x: hx, y: hy, f: b.facing, dir, fin, t: 0, seed: Math.random() * 6 }); if (this.hits.length > 6) this.hits.shift(); this.burst(hx, hy, '#fff3c4', fin ? 12 : 7); sfx('hit'); m.chain = this.time - (m.chainAt ?? -9) < 2.2 ? (m.chain || 0) + 1 : 1; m.chainAt = this.time; }
+      if (hit) { (this.hits = this.hits || []).push({ x: hx, y: hy, f: b.facing, dir, fin, t: 0, seed: Math.random() * 6 }); if (this.hits.length > 6) this.hits.shift(); this.burst(hx, hy, '#fff3c4', fin ? 12 : 7); this.star(hx, hy, fin ? 1.5 : 1.1); this.sparks(hx, hy, '#fff3c4', fin ? 12 : 7, fin ? 1.15 : 0.9); sfx('hit'); m.chain = this.time - (m.chainAt ?? -9) < 2.2 ? (m.chain || 0) + 1 : 1; m.chainAt = this.time; }
       else sfx('clink');
       if (dir === 'down') {
         b.vy = -660; b.jumping = false; b.airDash = true; b.canDouble = true; m.invuln = Math.max(m.invuln, 0.2);
@@ -1952,7 +1954,7 @@ export class Game {
     // v2.13: a rescued trader helps on the way out: carries scrap for you, points out things to search, and throws lures
     const R = this.R, E = this.enemies, dd = dealerById(d.id), mine = d.by === this.me.pid;
     d.sayT = Math.max(0, (d.sayT || 0) - dt); d.cd = Math.max(0, (d.cd ?? 6) - dt); d.spotT = (d.spotT ?? 5) - dt;
-    if (mine) for (const sc of R.scraps) if (!sc.got && Math.abs(sc.x - d.x) < 22 && Math.abs(sc.y - (d.y - 20)) < 34) { sc.got = true; this.me.scrapsRound += 1; this.sv.scraps += 1; sfx('scrap', 0.5); }
+    if (mine) for (const sc of R.scraps) if (!sc.got && Math.abs(sc.x - d.x) < 22 && Math.abs(sc.y - (d.y - 20)) < 34) { sc.got = true; this.me.scrapsRound += 1; this.sv.scraps += 1; sfx('scrap', 0.5); this.pickFx(sc.x, sc.y, '#ffe066'); }
     if (mine && d.spotT <= 0) {
       d.spotT = 10; d.pointed = d.pointed || new Set();
       const c = (R.caches || []).find((q) => !q.open && !d.pointed.has(q.id) && Math.abs(q.x - d.x) < 10 * TILE && Math.abs(q.y - d.y) < 4 * TILE);
@@ -2607,7 +2609,7 @@ export class Game {
       { const dx = cx - s.x, dy = cy - s.y, dd = Math.hypot(dx, dy); if (dd < 2.4 * TILE && dd > 1 && !m.downed) { const k = Math.min(1, 0.16 * (1 - dd / (2.6 * TILE))); s.x += dx * k; s.y += dy * k; } }
       if (Math.abs(s.x - cx) < 24 && Math.abs(s.y - cy) < 34) {
         s.got = true; const sb = R.free ? 1 + (this.levelPerks().scrap && ((R.pkN = (R.pkN | 0) + 1) % 2 === 0) ? 1 : 0) : 1; /* v2.39: the level 5 perk is +50% (it was double) */ m.scrapsRound += sb; this.sv.scraps += sb; sfx('scrap'); m.bits = Math.min(5, (m.bits || 0) + 1); this.addXP(3);
-        this.burst(s.x, s.y, '#e8c227', 4);
+        this.burst(s.x, s.y, '#e8c227', 4); this.pickFx(s.x, s.y, '#ffe066');
       }
     }
     // v2.13: picking up something you dropped puts it back in your backpack
@@ -4450,7 +4452,7 @@ export class Game {
       }
     }
     // scrap he walks over goes in your pocket
-    for (const sc of R.scraps) if (!sc.got && Math.abs(sc.x - (b.x + b.w / 2)) < 22 && Math.abs(sc.y - (b.y + b.h / 2)) < 32) { sc.got = true; m.scrapsRound += 1; this.sv.scraps += 1; m.bits = Math.min(5, (m.bits || 0) + 1); sfx('scrap', 0.6); this.burst(sc.x, sc.y, '#e8c227', 3); }
+    for (const sc of R.scraps) if (!sc.got && Math.abs(sc.x - (b.x + b.w / 2)) < 22 && Math.abs(sc.y - (b.y + b.h / 2)) < 32) { sc.got = true; m.scrapsRound += 1; this.sv.scraps += 1; m.bits = Math.min(5, (m.bits || 0) + 1); sfx('scrap', 0.6); this.burst(sc.x, sc.y, '#e8c227', 3); this.pickFx(sc.x, sc.y, '#ffe066'); }
     // now and then he points out a container you have not searched
     S.spotT -= dt;
     if (S.spotT <= 0) {
@@ -4910,6 +4912,18 @@ export class Game {
     if (this.particles.length > 160) return;
     for (let i = 0; i < n; i++) this.particles.push({ x, y, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 260, c, t: 0, life: 0.5 + Math.random() * 0.4 });
   }
+  // v2.48: bright spark streaks thrown from a hit or a pickup
+  sparks(x, y, c, n, pow = 1) {
+    if (this.particles.length > 210) return;
+    for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = (180 + Math.random() * 320) * pow; this.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, c: c || '#fff3c4', t: 0, life: 0.2 + Math.random() * 0.18, sp: 1, len: 7 + Math.random() * 9 }); }
+  }
+  // v2.48: a hot white star that flashes at the point of impact, drawn additively
+  star(x, y, big = 1, c = '#fff6d8') {
+    (this.stars = this.stars || []).push({ x, y, big, c, t: 0, life: 0.24, seed: Math.random() * 3 });
+    if (this.stars.length > 10) this.stars.shift();
+  }
+  // v2.48: small gold sparkle for scrap and loot
+  pickFx(x, y, c = '#ffe066') { this.star(x, y, 0.5, c); this.sparks(x, y, c, 5, 0.55); }
   addShake(n, x, y) {
     if (!this.sv.settings.shake) return;
     const h = x === undefined ? 1 : this.hearing(x, y);
@@ -4919,13 +4933,14 @@ export class Game {
 
   updateFx(dt) {
     for (const f of this.fx) f.t += dt / f.life;
+    if (this.stars) { for (const q of this.stars) q.t += dt; this.stars = this.stars.filter((q) => q.t < q.life); }
     if (this.R && this.R.closets) for (const c of this.R.closets) if (c.openT > 0) c.openT -= dt;
     if (this.booms) { for (const q of this.booms) q.t += dt; this.booms = this.booms.filter((q) => q.t < 0.9 * q.s + 0.4); }
     this.fx = this.fx.filter((f) => f.t < 1);
     if (this.talks) { for (const q of this.talks) { q.t += dt; if (q.ref) { const p = q.ref(); if (p) { q.x = p.x + q.ox; q.y = p.y + q.oy; } } } this.talks = this.talks.filter((q) => q.t < q.life); }
     if (this.convo) this.updateConvo(dt);
     { const F = this.R && this.R.friend; if (F && F.leaveT > 0) { F.leaveT -= dt; F.x += F.leaveDir * 150 * dt; } }
-    for (const p of this.particles) { p.t += dt; if (p.dust) { p.vx *= 0.9; p.vy *= 0.9; } else p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    for (const p of this.particles) { p.t += dt; if (p.dust) { p.vx *= 0.9; p.vy *= 0.9; } else p.vy += (p.sp ? 160 : 900) * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
     if (this.rattles) { for (const rt of this.rattles) { rt.t -= dt; rt.b = (rt.b || 0) - dt; if (rt.b <= 0 && rt.t > 0) { rt.b = 0.5; sfx('rattle', this.hearing(rt.x, rt.y)); } } this.rattles = this.rattles.filter((rt) => rt.t > 0); }
     if (this.noiseRings) { for (const nr of this.noiseRings) nr.t += dt; this.noiseRings = this.noiseRings.filter((nr) => nr.t < 0.8); }
     if (this.dmgs) { for (const d of this.dmgs) d.t += dt; this.dmgs = this.dmgs.filter((d) => d.t < 0.8); }

@@ -1340,6 +1340,7 @@ export class Renderer {
         if (m.stun > 0) this.stars(g, x, feet - 80);
       } else {
         if (b.grapple) { g.strokeStyle = INK; g.lineWidth = 3.5; g.beginPath(); g.moveTo(x, b.y + 14); g.lineTo(b.grapple.x, b.grapple.y); g.stroke(); g.strokeStyle = '#c9a26b'; g.lineWidth = 1.8; g.beginPath(); g.moveTo(x, b.y + 14); g.lineTo(b.grapple.x, b.grapple.y); g.stroke(); }
+        for (const gh of m.ghosts || []) { const ga = Math.max(0, 1 - gh.t / gh.life); if (ga > 0) { g.save(); g.globalCompositeOperation = 'lighter'; this.fig(g, gh.x, gh.y, m.look, { anim: 'dash', t, f: gh.f, alpha: ga * 0.3, noShadow: true, noRacket: true }, cd); g.restore(); } }
         if (b.dashT > 0) { for (let k = 1; k <= 3; k++) { this.fig(g, x - b.facing * k * 16, feet, m.look, { anim: 'dash', t, f: b.facing, alpha: 0.18 / k, noShadow: true, noRacket: true }, cd); } }
         // v2.19: a real crouch pose, eased down and back up
         const crK = m.crouch && !m.downed; m.crK = (m.crK || 0) + ((crK ? 1 : 0) - (m.crK || 0)) * 0.3;
@@ -1523,12 +1524,12 @@ export class Renderer {
     if (!game.hits || !game.hits.length) return;
     g.save(); g.lineCap = 'round';
     for (const h of game.hits) {
-      const k = h.t / 0.32, a = 1 - k, big = h.fin ? 1.45 : 1;
+      const k = h.t / 0.32, a = 1 - k, big = h.fin ? 1.75 : 1.2;
       const dx = h.dir === 'up' ? 0 : h.dir === 'down' ? 0 : h.f, dy = h.dir === 'up' ? -1 : h.dir === 'down' ? 1 : -0.15;
       const base = Math.atan2(dy, dx);
       // flash core: a white diamond that shrinks fast
       if (k < 0.35) {
-        const s2 = (1 - k / 0.35) * 15 * big;
+        const s2 = (1 - k / 0.35) * 18 * big;
         g.save(); g.globalCompositeOperation = 'lighter';
         const gr = g.createRadialGradient(h.x, h.y, 0, h.x, h.y, s2 * 2.2); gr.addColorStop(0, 'rgba(255,250,235,0.95)'); gr.addColorStop(1, 'rgba(255,200,120,0)');
         g.fillStyle = gr; g.beginPath(); g.arc(h.x, h.y, s2 * 2.2, 0, 7); g.fill(); g.restore();
@@ -2080,8 +2081,21 @@ export class Renderer {
     for (const p of game.particles) {
       const a = 1 - p.t / p.life;
       if (p.dust) { const r = 3 + (p.t / p.life) * 7; g.globalAlpha = Math.max(0, a) * 0.45; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y - r * 0.5, r, 0, 7); g.fill(); continue; }
+      // v2.48: spark streaks are short hot lines along their velocity
+      if (p.sp) { const k = Math.max(0, a), v = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / v, uy = p.vy / v, L = (p.len || 8) * (0.35 + k * 0.65); g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = k; g.strokeStyle = p.c; g.lineWidth = 2.4 * k + 0.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - ux * L, p.y - uy * L); g.stroke(); g.restore(); continue; }
       g.globalAlpha = Math.max(0, a); g.fillStyle = p.c;
       g.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
+    }
+    // v2.48: hot stars that flash where a hit or a pickup lands
+    for (const q of game.stars || []) {
+      const k = q.t / q.life, a = Math.max(0, 1 - k), s = (9 + Math.min(1, k * 2.2) * 26) * q.big * (0.6 + k * 0.4);
+      g.save(); g.globalCompositeOperation = 'lighter'; g.translate(q.x, q.y); g.rotate(q.seed + k * 0.6);
+      g.globalAlpha = a * 0.65; const gr = g.createRadialGradient(0, 0, 0, 0, 0, s * 1.5); gr.addColorStop(0, 'rgba(255,250,230,0.95)'); gr.addColorStop(0.45, 'rgba(255,214,140,0.55)'); gr.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, s * 1.5, 0, 7); g.fill();
+      g.globalAlpha = a; g.fillStyle = '#fffdf2'; g.beginPath();
+      for (let i = 0; i < 16; i++) { const an = i * Math.PI / 8, rr = i % 2 ? s * 0.22 : (i % 4 === 0 ? s : s * 0.55); g.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); }
+      g.closePath(); g.fill();
+      g.globalAlpha = a * 0.75; g.strokeStyle = q.c; g.lineWidth = 2 * a + 0.4; g.beginPath(); g.arc(0, 0, s * 1.05, 0, 7); g.stroke();
+      g.restore();
     }
     g.globalAlpha = 1;
   }

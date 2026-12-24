@@ -1,9 +1,19 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.47.0';
-export const VERSION_LABEL = 'v2.47';
+export const VERSION = '2.48.0';
+export const VERSION_LABEL = 'v2.48';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.48.0', date: '2026-12-24', title: 'Impact',
+    summary: 'Hits, dashes and pickups get a punchy arcade pass: star flashes, spark streaks, dust and afterimages.',
+    items: [
+      'Every solid hit now pops with a bright star flash and a burst of spark streaks, plus a short freeze-frame and a little more shake',
+      'Dash kicks up dust and leaves short bright afterimages behind you',
+      'Picking up scrap and opening crates throws a gold sparkle',
+      'Robot explosions flash harder before the smoke rolls out',
+    ],
+  },
   {
     version: '2.47.0', date: '2026-12-24', title: 'Get Them Up',
     summary: 'Reviving looks clearer, the time you have when you go down now depends on the danger around you, and playing together is easier to learn.',
