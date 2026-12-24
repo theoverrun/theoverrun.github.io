@@ -1,9 +1,17 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.46.0';
+export const VERSION = '2.46.1';
 export const VERSION_LABEL = 'v2.46';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.46.1', date: '2026-12-24', title: 'Focused Fixes',
+    summary: 'One more fix from the audit of v2.46: the title screen stays up while you read What\'s new on it.',
+    items: [
+      'With the What\'s new or All Updates panel open on the title screen, pressing a key (like an arrow key to scroll the list) no longer skips the title and jumps to the menu behind the panel',
+      'Pressing the title\'s What\'s new button again with the panel already open now replaces the panel instead of stacking a second one on top',
+    ],
+  },
   {
     version: '2.46.0', date: '2026-12-24', title: 'Focused Fixes',
     summary: 'Fifteen small fixes from a focused pass over input, menus and the host.',

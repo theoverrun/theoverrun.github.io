@@ -189,7 +189,7 @@ export class UI {
       el('h1', { class: 'ttl ttlimg', 'aria-label': 'The Overrun' }, [el('img', { class: 'logoimg', src: 'assets/logo.webp', alt: 'The Overrun', draggable: 'false' })]),
       el('div', { class: 'motto' }, [el('span', { text: 'SCAVENGE' }), el('span', { text: 'SURVIVE' }), el('span', { text: 'EXTRACT' })]),
       el('p', { class: 'press', text: 'Tap or press any key' }),
-      el('button', { class: 'ver verbtn', type: 'button', 'aria-label': "What's New", text: `${VERSION_LABEL}: What's new`, onclick: () => { sfx('uiOpen'); this.allUpdates(); } }),
+      el('button', { class: 'ver verbtn', type: 'button', 'aria-label': "What's New", text: `${VERSION_LABEL}: What's new`, onclick: () => { this.closeAll(); sfx('uiOpen'); this.allUpdates(); } }), // v2.46.1: open one panel, never stack two on the title
     ]);
     this.root.appendChild(s);
     const rg = run.getContext('2d');
@@ -222,6 +222,8 @@ export class UI {
     const go = (e) => {
       const t = e && e.target;
       if (t && t.closest && t.closest('button, a, input, select, textarea')) return;
+      // v2.46.1: a panel open over the title (What's new, All Updates) keeps the title up, so keys never skip it behind the panel
+      if (this.stack.length) return;
       if (e && e.type === 'keydown' && (e.code === 'Tab' || e.metaKey || e.ctrlKey || e.altKey)) return;
       if (!ready) { wantGo = true; ltxt.textContent = 'Starting...'; try { this.app.unlockAudio(); } catch (er) { /* later */ } return; }
       window.removeEventListener('keydown', go); s.removeEventListener('pointerup', go);
