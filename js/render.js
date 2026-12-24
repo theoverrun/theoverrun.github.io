@@ -150,6 +150,7 @@ export class Renderer {
     // effects above darkness
     g.save(); g.scale(Z, Z); g.translate(-cam.x, -cam.y);
     // v2.2: no comic sound words on hits; only real messages keep their text, everything else is a clean impact ring
+    this.drawReviveFx(g, game);
     for (const fx of game.fx) { if (fx.text === 'Guard break') A.guardBreak(g, fx.x, fx.y, fx.t, fx.life || 1, fx.sx, fx.sy); else if (FX_WORDS.has(fx.text)) A.starburst(g, fx.text, fx.x, fx.y, fx.c, fx.t, fx.rot); else this.impact(g, fx); }
     g.restore();
 
@@ -1293,7 +1294,7 @@ export class Renderer {
         p.crK = (p.crK || 0) + ((p.cr && !p.dn ? 1 : 0) - (p.crK || 0)) * 0.3;
         if (!this.ragFig(g, 'p' + p.pid, x, feet, p.look || {}, cd, p.f, p.vx, p.dn ? 'down' : p.a, game.world)) this.fig(g, x, feet, p.look || {}, { anim: p.dn ? 'down' : p.a, crouch: p.crK > 0.02 ? p.crK : 0, t: t + 0.37, f: p.f, swing: p._swT > 0 ? p._swT / 0.22 : 0, dir: p.sd === 1 ? 'up' : p.sd === 2 ? 'down' : 'side', shoot: p._shT > 0 ? p._shT / 0.24 : 0, shootUp: p.sh === 2, carry: !!p.car, gun: !!(p.look && p.look.gun && p.look.gun !== 'none'), seed: 5 }, cd);
         if (p.car) A.drawItemIcon(g, p.car, x, feet - 74 + Math.sin(t * 4) * 2, 0.9, ITEMS[p.car] && ITEMS[p.car].color);
-        if (p.dn) this.downRing(g, x, feet, p);
+        if (p.dn) this.downRing(g, x, feet, p, game);
       }
       if (p.emo && p.emoT > 0) A.speechBubble(g, p.emo, x, feet - (p.dib ? 82 : 62), SPEAKER_COL.me);
     }
@@ -1352,7 +1353,7 @@ export class Renderer {
         // v2.16: charge-up meter over your head while you hold a heavy swing
         if (m.charging > 0.12) { const k = Math.min(1, m.charging / 0.5), full = k >= 1; this.after(g, (gg) => { gg.save(); gg.translate(x, b.y - 18); gg.lineWidth = 4; gg.strokeStyle = 'rgba(0,0,0,0.5)'; gg.beginPath(); gg.arc(0, 0, 9, 0, 7); gg.stroke(); gg.strokeStyle = full ? (Math.floor(t * 12) % 2 ? '#fff3c4' : '#ffc83d') : '#ffc83d'; gg.beginPath(); gg.arc(0, 0, 9, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); gg.stroke(); gg.restore(); }); }
         if (m.carry) A.drawItemIcon(g, m.carry, x, feet - 74 + Math.sin(t * 4) * 2, 0.9, ITEMS[m.carry].color);
-        if (m.downed) this.downRing(g, x, feet, { downT: m.downT });
+        if (m.downed) this.downRing(g, x, feet, { downT: m.downT, downMax: m.downMax }, game);
         if (m.reviveT > 0) { g.strokeStyle = '#7fff9a'; g.lineWidth = 5; g.beginPath(); g.arc(x, feet - 70, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, m.reviveT / (String(m.reviveTarget || '').startsWith('f:') ? 1.2 : 1.5))); g.stroke(); }
       }
       if (m.emote && m.emoteT > 0) A.speechBubble(g, m.emote, x, feet - (m.isDiboy ? 82 : 62), SPEAKER_COL.me);
@@ -1894,14 +1895,34 @@ export class Renderer {
     g.restore();
   }
 
-  downRing(g, x, feet, p) {
-    const t = this.t;
-    g.save(); g.globalAlpha = 0.85;
-    g.strokeStyle = '#ff5a5a'; g.lineWidth = 3; g.setLineDash([6, 5]); g.lineDashOffset = t * 20;
-    g.beginPath(); g.ellipse(x, feet - 4, 34, 10, 0, 0, 7); g.stroke(); g.setLineDash([]);
-    g.font = '14px Pop'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = 3;
-    g.strokeText('HELP!', x, feet - 44); g.fillText('HELP!', x, feet - 44);
-    g.restore();
+  // v2.44: a downed player: a soft red glow on the ground, and a dial over them that drains with the time left
+  // (the same on every screen). While a teammate holds E on them, a green ring fills round the dial.
+  downRing(g, x, feet, p, game) {
+    const t = this.t, left = p.downT ?? p.dt ?? 0, max = p.downMax || p.dm || 25, k = Math.max(0, Math.min(1, left / max));
+    let rk = 0;
+    if (game) { const me = game.me; if (p.pid != null && me && me.reviveT > 0 && me.reviveTarget === p.pid) rk = Math.min(1, me.reviveT / (charDef(me.look.char).id === 'stan' ? 0.9 : 1.5)); for (const q of game.players.values()) if (q.rv != null && q.rv === (p.pid ?? (me && me.pid))) rk = Math.max(rk, q.rk || 0); }
+    const urgent = left < 5 && rk <= 0, pulse = urgent ? 0.5 + 0.5 * Math.sin(t * 10) : 0.5 + 0.5 * Math.sin(t * 3);
+    g.save();
+    const gr = g.createRadialGradient(x, feet - 3, 2, x, feet - 3, 40);
+    gr.addColorStop(0, rk > 0 ? 'rgba(143,227,154,0.45)' : `rgba(255,90,74,${0.28 + 0.18 * pulse})`); gr.addColorStop(1, 'rgba(255,90,74,0)');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(x, feet - 3, 40, 11, 0, 0, 7); g.fill();
+    const cy = feet - 46, R = 12;
+    g.fillStyle = 'rgba(10,12,16,0.88)'; g.beginPath(); g.arc(x, cy, R + 3, 0, 7); g.fill();
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(241,236,224,0.14)'; g.lineWidth = 3; g.beginPath(); g.arc(x, cy, R - 1, 0, 7); g.stroke();
+    if (k > 0) { g.strokeStyle = rk > 0 ? '#8fe39a' : urgent ? `rgba(255,${90 + 80 * pulse | 0},74,1)` : '#ff5a4a'; g.beginPath(); g.arc(x, cy, R - 1, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); g.stroke(); }
+    if (rk > 0) { g.strokeStyle = '#a8ff8f'; g.lineWidth = 3; g.beginPath(); g.arc(x, cy, R + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * rk); g.stroke(); }
+    g.fillStyle = rk > 0 ? '#a8ff8f' : '#f1ece0'; g.font = '700 11px Cond'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (rk > 0) { g.lineWidth = 2.2; g.strokeStyle = '#a8ff8f'; g.beginPath(); g.moveTo(x - 4, cy); g.lineTo(x + 4, cy); g.moveTo(x, cy - 4); g.lineTo(x, cy + 4); g.stroke(); }
+    else g.fillText(String(Math.max(0, Math.ceil(left))), x, cy + 0.5);
+    g.beginPath(); g.moveTo(x - 3, cy + R + 3); g.lineTo(x + 3, cy + R + 3); g.lineTo(x, cy + R + 7); g.closePath(); g.fillStyle = 'rgba(10,12,16,0.88)'; g.fill();
+    g.restore(); g.textBaseline = 'alphabetic';
+  }
+  // v2.44: someone got back up: a green ring spreads out from them
+  drawReviveFx(g, game) {
+    const L = game.reviveFx; if (!L || !L.length) return;
+    for (const f of L) { f.t += 1 / 60; const k = f.t / 0.6; if (k >= 1) continue; g.save(); g.globalAlpha = 1 - k; g.strokeStyle = '#a8ff8f'; g.lineWidth = 3 * (1 - k) + 1; g.beginPath(); g.ellipse(f.x, f.y - 4, 14 + k * 46, 4 + k * 12, 0, 0, 7); g.stroke(); g.restore(); }
+    game.reviveFx = L.filter((f) => f.t < 0.6);
   }
 
   // v2.39: a body getting up off the floor. k runs 0 (lying, head toward side) to 1 (standing). Soldiers sit up dazed

@@ -1,9 +1,21 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.46.1';
-export const VERSION_LABEL = 'v2.46';
+export const VERSION = '2.47.0';
+export const VERSION_LABEL = 'v2.47';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.47.0', date: '2026-12-24', title: 'Get Them Up',
+    summary: 'Reviving looks clearer, the time you have when you go down now depends on the danger around you, and playing together is easier to learn.',
+    items: [
+      'When you go down online, a dial over you counts down the time a teammate has to get you up, and everyone sees the same time',
+      'That time is set when you fall: 18 seconds to start, 3 more for each Korp close by and 1 more for every 4 tiles to the nearest teammate, from 15 up to 45 seconds',
+      'While a teammate holds E on you, a green ring fills around the dial, and a green ring spreads out when you are back up',
+      'New one-time tips for your first Free Roam city, the first time you go down and the first time a teammate needs help',
+      'After a raid, the main button on the results page is ready, so Enter or Space goes again',
+      'Leaving a solo raid with Return to camp now says at HQ what you kept and what the Korp kept',
+    ],
+  },
   {
     version: '2.46.1', date: '2026-12-24', title: 'Focused Fixes',
     summary: 'One more fix from the audit of v2.46: the title screen stays up while you read What\'s new on it.',

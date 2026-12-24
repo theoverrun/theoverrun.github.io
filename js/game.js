@@ -286,7 +286,7 @@ export class Game {
     let p = this.players.get(pid);
     if (!p) return;
     p.x = +s.x || 0; p.y = +s.y || 0; p.vx = +s.vx || 0; p.vy = +s.vy || 0; p.f = s.f === -1 ? -1 : 1; p.a = String(s.a || 'idle').slice(0, 10);
-    p.hp = s.hp | 0; p.cr = s.cr ? 1 : 0; p.dn = s.dn ? 1 : 0; p.hd = s.hd ?? null; p.es = s.es ? 1 : 0; p.out = s.out ? 1 : 0; p.dib = s.dib ? 1 : 0;
+    p.hp = s.hp | 0; p.cr = s.cr ? 1 : 0; p.dn = s.dn ? 1 : 0; p.dt = s.dt || 0; p.dm = s.dm || 0; p.rv = s.rv ?? null; p.rk = s.rk || 0; p.hd = s.hd ?? null; p.es = s.es ? 1 : 0; p.out = s.out ? 1 : 0; p.dib = s.dib ? 1 : 0;
     p.car = s.car || null; p.rm = s.rm; p.sw = s.sw || 0; p.sh = s.sh | 0; p.sd = s.sd | 0;
     if (p.dib) { p.w = ENF.w; p.h = ENF.h; } else { p.w = PLAYER_W; p.h = PLAYER_H; }
     if (!p.seen) { p.rx = p.x; p.ry = p.y; p.seen = true; }
@@ -296,7 +296,7 @@ export class Game {
     const m = this.me, b = m.body;
     return {
       x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), f: b.facing, a: m.anim, hp: m.hp,
-      dn: m.downed ? 1 : 0, hd: m.hidden, es: m.escaped ? 1 : 0, out: m.out ? 1 : 0, dib: m.isDiboy ? 1 : 0, car: m.carry, cr: m.crouch ? 1 : 0,
+      dn: m.downed ? 1 : 0, dt: m.downed ? Math.max(0, Math.round(m.downT * 10) / 10) : 0, dm: m.downed ? m.downMax || 25 : 0, rv: m.reviveT > 0 ? m.reviveTarget : null, rk: m.reviveT > 0 ? Math.round(Math.min(1, m.reviveT / (charDef(m.look.char).id === 'stan' ? 0.9 : 1.5)) * 100) / 100 : 0, hd: m.hidden, es: m.escaped ? 1 : 0, out: m.out ? 1 : 0, dib: m.isDiboy ? 1 : 0, car: m.carry, cr: m.crouch ? 1 : 0,
       rm: this.scene, sw: m.swingT > 0 ? 1 : 0, sh: m.shootT > 0 ? (m.shootUp ? 2 : 1) : 0, sd: m.swingDir === 'up' ? 1 : m.swingDir === 'down' ? 2 : 0,
     };
   }
@@ -878,7 +878,7 @@ export class Game {
         this.addShake(10, e.x, e.y);
         break;
       }
-      case 'revived': if (e.by === m.name && e.pid !== m.pid) this.voice(['Up you get. Stay close.']); if (e.pid === m.pid && m.downed) { m.downed = false; m.hp = Math.min(m.maxHp, 2); m.invuln = 2; sfx('revive'); this.toast(`${e.by} got you back up!`); } break;
+      case 'revived': { const tp = e.pid === m.pid ? (m.body ? { x: m.body.x, y: m.body.y, w: m.body.w } : null) : this.players.get(e.pid); if (tp) { this.burst(tp.x + tp.w / 2, tp.y + 10, '#a8ff8f', 14); (this.reviveFx = this.reviveFx || []).push({ x: tp.x + tp.w / 2, y: tp.y + 44, t: 0 }); } } if (e.by === m.name && e.pid !== m.pid) this.voice(['Up you get. Stay close.']); if (e.pid === m.pid && m.downed) { m.downed = false; m.hp = Math.min(m.maxHp, 2); m.invuln = 2; sfx('revive'); this.toast(`${e.by} got you back up!`); } break;
       case 'escaped': {
         sfx('escape'); this.toast(`${e.name} extracted!`);
         if (e.pid === m.pid && !m.ext) this.grade('EXTRACTED', 'You made it out', 'g', { big: 1 });
@@ -1085,10 +1085,25 @@ export class Game {
     else if (m.hp <= 1 && this.scene === 'round') this.chat('hurt');
   }
 
+  // v2.44: how long you can stay down before you are out, set once as you go down. More Korp around you and a
+  // teammate further away both give your team longer to reach you, so a rescue is always possible but still tense.
+  // Every screen shows the same countdown (your game sends it with your position).
+  downTime() {
+    const E = this.enemies, R = this.R, b = this.me.body, x = b.x + b.w / 2, y = b.y + b.h / 2;
+    let n = 0;
+    if (E) {
+      for (const g of E.grunts) if (!(g.ko > 0) && !g.dead && Math.abs((g.rx ?? g.x) + 11 - x) < 10 * TILE && Math.abs((g.ry ?? g.y) + 22 - y) < 4 * TILE) n++;
+      for (const d of E.drones) if (!(d.dead > 0) && Math.abs((d.rx ?? d.x) - x) < 12 * TILE && Math.abs((d.ry ?? d.y) - y) < 6 * TILE) n++;
+      const en = E.enf; if (en && R && R.released && Math.abs((en.rx ?? en.x) + en.w / 2 - x) < 14 * TILE && Math.abs((en.ry ?? en.y) + en.h / 2 - y) < 6 * TILE) n += 2;
+    }
+    let d = null;
+    for (const p of this.players.values()) { if (p.pid === this.me.pid || p.dn || p.out || p.es || p.dib || p.rm !== 'round') continue; const q = Math.hypot(p.x + p.w / 2 - x, p.y + p.h / 2 - y) / TILE; if (d === null || q < d) d = q; }
+    return downTimeFor(n, d);
+  }
   downMe(caught) {
     const m = this.me;
     if (m.downed || m.escaped) return;
-    m.hp = 0; m.downed = true; m.caughtDown = !!caught; m.downT = this.isSoloRound() ? 2.5 : 25; m.hidden = null;
+    m.hp = 0; m.downed = true; m.caughtDown = !!caught; m.downT = this.isSoloRound() ? 2.5 : this.downTime(); m.downMax = m.downT; m.hidden = null;
     if (m.carry) this.dropCarry();
     // v2.16: no pop-up: whoever got you says so
     this.victoryLine(caught);
@@ -3873,7 +3888,7 @@ export class Game {
     if (!this.net.online) return;
     const P = {};
     if (this.scene) P[this.me.pid] = this.myState();
-    for (const p of this.players.values()) if (p.seen) P[p.pid] = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, f: p.f, a: p.a, hp: p.hp, dn: p.dn, hd: p.hd, es: p.es, out: p.out, dib: p.dib, car: p.car, rm: p.rm, sw: p.sw, sh: p.sh, sd: p.sd };
+    for (const p of this.players.values()) if (p.seen) P[p.pid] = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, f: p.f, a: p.a, hp: p.hp, dn: p.dn, dt: p.dt, dm: p.dm, rv: p.rv, rk: p.rk, hd: p.hd, es: p.es, out: p.out, dib: p.dib, car: p.car, rm: p.rm, sw: p.sw, sh: p.sh, sd: p.sd };
     const m = { t: 'snap', P };
     const E = this.enemies;
     if (E && this.R) {
@@ -4768,7 +4783,9 @@ export class Game {
     const q = (this._tipQ = this._tipQ || []); if (!q.includes(id)) q.push(id); return true;
   }
   tipTick() {
-    const R = this.R, m = this.me, sv = this.sv, E = this.enemies; if (!R || !m || !m.body || m.isDiboy || m.escaped || m.out || m.downed || R.ended || this.cutscene) return;
+    const R = this.R, m = this.me, sv = this.sv, E = this.enemies;
+    if (R && m && m.downed && !this.isSoloRound() && !(sv.learned || {}).downed) this.learn('downed');
+    if (!R || !m || !m.body || m.isDiboy || m.escaped || m.out || (m.downed && !(this._tipQ || []).includes('downed')) || R.ended || this.cutscene) return;
     const L = (sv.learned = sv.learned || {}), b = m.body, mx = b.x + b.w / 2, my = b.y + b.h / 2;
     const near = (x, y, rx, ry) => Math.abs(x - mx) < rx * TILE && Math.abs(y - my) < ry * TILE;
     const want = (id, cond) => { if (!L[id] && cond()) this.learn(id); };
@@ -4787,6 +4804,8 @@ export class Game {
     want('enforcer', () => R.released && E && E.enf && !R.free);
     want('bagfull', () => this.lootBlock() === 'bag');
     want('exit', () => R.exitOpen && !R.free);
+    want('city', () => R.free && R.cfg && R.cfg.city && t > 2);
+    want('revive', () => [...this.players.values()].some((p) => p.pid !== m.pid && p.dn && p.rm === 'round'));
     const q = this._tipQ || []; if (!q.length) return;
     if (this.time - (this._tipAt ?? -99) < 6.5 || (this.captions || []).length) return;
     const id = q.shift(); if (L[id]) return;
@@ -4990,6 +5009,9 @@ export const BOX_NAMES = { crate: 'supply crate', locker: 'locker', toolbox: 'to
 export const RARE_CRATE_CHANCE = 0.1;
 // v2.19: what a freed prisoner needs for a camouflage cover at the exit, and how long it takes them to build
 export const CAMO_COST = 30, CAMO_BUILD = 3.5;
+// v2.44: the down countdown in seconds: 18 to start, 3 more for each Korp near you (the Enforcer counts twice, at most
+// 6 counted), a quarter second for each tile to your nearest teammate (up to 60 tiles), never under 15 or over 45
+export function downTimeFor(enemies, tiles) { if (tiles === null) return 15; return Math.round(Math.max(15, Math.min(45, 18 + 3 * Math.min(6, enemies) + 0.25 * Math.min(60, tiles)))); }
 export const GUARD_OPEN = 1.6; // seconds a shield trooper stays open after a guard break
 export const QUIET_FX = new Set(['DODGE!', 'WHOOSH', 'POP!', 'BONK!', 'WHAM!', 'BANG!', 'SNAP!', 'GOTCHA!', 'BOOM!', 'CLICK', 'CREAK', 'KA-BONK!', 'COUNTER!', 'NOPE', 'CLANG!', 'THWACK!', 'WHACK', 'BLOCK', 'KRSSH!', 'TINK', 'NIP', '']);
 // v2.18: how long a container takes to search: bags and toolboxes are quick, lockers and cabinets slower

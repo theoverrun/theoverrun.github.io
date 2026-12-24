@@ -595,7 +595,7 @@ export class UI {
         const rb = btn('Return to camp', () => {
           if (!rb.dataset.armed) { rb.dataset.armed = '1'; rb.textContent = warn; return; }
           this.closeAll(); g.paused = false;
-          if (g.isSolo()) g.hostBackToHQ(); else { g.me.out = true; g.me.leftRaid = true; g.me.downed = false; g.toast('You left the raid. Watch your team until they get back to camp.'); }
+          if (g.isSolo()) { g.hostBackToHQ(); setTimeout(() => g.toast(keep ? 'You left the raid. On Scout you keep what you found.' : `You left the raid, so the Korp kept what you found. Your own gear is safe.`), 700); } else { g.me.out = true; g.me.leftRaid = true; g.me.downed = false; g.toast('You left the raid. Watch your team until they get back to camp.'); }
         }, 'danger'); return rb; })() : btn(g && g.isSolo() ? 'Quit to menu' : 'Leave the room', () => this.app.leave(), 'danger'),
       g && g.scene === 'round' && !g.isSolo() && !(g.isCity && g.isCity()) ? btn('Leave the room', () => this.app.leave()) : null,
     ]));
@@ -883,7 +883,10 @@ export class UI {
     if (r.isHost) {
       const nextN = ch.free ? 5 : r.won ? (ch.n < 4 && this.sv.chapters > ch.n ? ch.n + 1 : 0) : ch.n;
       const nb = nextN ? btn(ch.free ? 'Go again' : r.won ? `Next: Chapter ${nextN}` : 'Try again', again(nextN), 'primary') : null;
-      box.appendChild(el('div', { class: 'row' }, nb ? [btn('Back to HQ', () => { this.closeAll(); g.hostBackToHQ(); }), nb] : [btn('Back to HQ', () => { this.closeAll(); g.hostBackToHQ(); }, 'primary')]));
+      const back = btn('Back to HQ', () => { this.closeAll(); g.hostBackToHQ(); }, nb ? '' : 'primary');
+      box.appendChild(el('div', { class: 'row' }, nb ? [back, nb] : [back]));
+      // v2.47: the main button has focus, so Enter or Space goes again (or back to HQ) without reaching for the mouse
+      setTimeout(() => { const f = nb || back; if (f && f.isConnected) try { f.focus({ preventScroll: true }); } catch (e) { /* old browsers */ } }, 650);
     }
     else box.appendChild(el('p', { class: 'hint', text: 'Waiting for the host to go back to HQ...' }));
   }
