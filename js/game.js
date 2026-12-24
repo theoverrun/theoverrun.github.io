@@ -13,6 +13,9 @@ import { CHAT, CHAT_MAX } from './chatter.js';
 import { LINES, line } from './lines.js';
 import { GUIDE, GOAL, guideText } from './guide.js';
 
+// v2.45: how long a spoken line stays on screen. Speech bubbles and bottom captions use this same rule.
+export const talkLife = (text, base = 2.2) => Math.max(base, 1.3 + String(text).length * 0.045);
+
 // v2.43: the tutorial opens on what raids are for (the same sentence as the Guide)
 const GOAL_TUT = 'Sneak into a Korp zone, grab what you can, free who you can, and get out alive. What you carry out builds your camp.';
 const ENF = { w: 28, h: 58, chase: 214, patrol: 132, sight: 11 * TILE, near: 3.5 * TILE };
@@ -1529,7 +1532,7 @@ export class Game {
     const m = this.me, b = m.body, R = this.R, w = this.world;
     const h = inp.held, p = inp.pressed;
     // v2.33: Hit while aiming a lure puts the lure away instead of swinging
-    if (m.lureAim && p.attack) { m.lureAim = null; sfx('click', 0.5); this.caption('Put the lure away.', 'me', 1.2); p.attack = false; }
+    if (m.lureAim && p.attack) { m.lureAim = null; sfx('click', 0.5); this.caption('Put the lure away.', 'me'); p.attack = false; }
     m.invuln = Math.max(0, m.invuln - dt);
     m.swingT = Math.max(0, m.swingT - dt); m.swingCd = Math.max(0, m.swingCd - dt); m.shootT = Math.max(0, (m.shootT || 0) - dt);
     m.shootCd = Math.max(0, m.shootCd - dt); m.throwCd = Math.max(0, m.throwCd - dt);
@@ -2359,7 +2362,7 @@ export class Game {
     }
     const A = m.lureAim; if (!A) return;
     if (A.hide !== !!fromHide) { m.lureAim = null; return; }
-    if (p.attack) { m.lureAim = null; sfx('click', 0.5); this.caption('Put the lure away.', 'me', 1.2); p.attack = false; return; }
+    if (p.attack) { m.lureAim = null; sfx('click', 0.5); this.caption('Put the lure away.', 'me'); p.attack = false; return; }
     A.t += dt; A.k = Math.min(1, A.t / LURE_HOLD); A.up = !!(h.up && !h.left && !h.right) && !fromHide;
     if (A.k >= 1 && !A.full) { A.full = 1; sfx('clink', 0.5); }
     if (!h.toss) { m.lureAim = null; if (fromHide) this.hideLure(b, A.k); else this.tossLure(b, h, A.k); }
@@ -4211,7 +4214,7 @@ export class Game {
       C.q.splice(C.q.indexOf(e), 1);
       if (this.convo || m.downed || m.escaped || m.out) continue;
       if (e.who === 'me') { if (m.hidden === null || m.hidden === undefined) { const b = m.body; this.addTalk(e.text, b.x + b.w / 2, b.y - 14, 'me', 2.4); } }
-      else { const S = R[e.who]; if (S && !S.gone && !S.hide) { S.say = e.text; S.sayT = Math.max(2.2, 1.2 + e.text.length * 0.045); } }
+      else { const S = R[e.who]; if (S && !S.gone && !S.hide) { S.say = e.text; S.sayT = talkLife(e.text); } }
     }
     // a line now and then when nothing much is happening
     const busy = this.convo || m.hidden !== null && m.hidden !== undefined || (this.enemies && this.enemies.grunts.some((g) => g.hunt > 0 || g.aim > 0));
@@ -4653,16 +4656,17 @@ export class Game {
     const text = Array.isArray(lines) ? lines[Math.floor(this.time * 7) % lines.length] : lines;
     const friends = R ? [R.stan, R.chloe].filter((S) => S && !S.gone && !S.hide && !S.rival) : [];
     const S = friends.length && Math.floor(this.time * 3) % 2 === 0 ? friends[0] : null;
-    if (S) { S.say = text; S.sayT = Math.max(2.4, 1.3 + text.length * 0.045); S.imp = 1; if (this.fightT > 0) this.quietFriends(); return; }
-    if (m.hidden !== null && m.hidden !== undefined) { this.toast(text); return; }
+    if (S) { S.say = text; S.sayT = talkLife(text, 2.4); S.imp = 1; if (this.fightT > 0) this.quietFriends(); return; }
+    if (m.hidden !== null && m.hidden !== undefined) { this.caption(text, 'me'); return; }   // v2.45: the same bottom line as a fight, not a top card
     if (this.fightT > 0) { this.caption(text, 'me'); return; }
     const b = m.body; this.addTalk(text, b.x + b.w / 2, b.y - 14, 'me', life || 2.8);
   }
   // v2.23: no speech bubbles in a fight. Lines that matter go to one caption at the bottom, one at a time;
   // chatter is dropped (not saved for later). Soldiers show ! when they spot you and ? when they lose you.
-  caption(text, who, col = null) {
-    const names = { tip: 'Tip', me: 'You', stan: 'Stan', chloe: 'Chloe', enforcer: 'Enforcer', korp: 'Korp', drone: 'Drone', prisoner: 'Prisoner', trader: 'Trader' };
-    const q = { text: String(text), who, col, name: names[who] || '', t: 0, life: Math.max(2.2, 1.2 + String(text).length * 0.04) };
+  // v2.45: colour is no longer a parameter (one caller passed a time there and lost its name and bar); a caption takes its colour from the speaker, same as a bubble
+  caption(text, who) {
+    const names = { tip: 'Tip', me: 'You', stan: 'Stan', chloe: 'Chloe', friend: 'Friend', enforcer: 'Enforcer', korp: 'Korp', drone: 'Drone', prisoner: 'Prisoner', trader: 'Trader' };
+    const q = { text: String(text), who, name: names[who] || '', t: 0, life: talkLife(text) };
     const C = this.captions = this.captions || [];
     if (C.some((c) => c.text === q.text)) return;
     C.push(q); while (C.length > 2) C.splice(C[0].t > 0 ? 1 : 0, 1);
@@ -4833,7 +4837,7 @@ export class Game {
       else if (who === 'enforcer') this.caption(text, 'enforcer');
       return;
     }
-    life = Math.max(life, 1.3 + String(text).length * 0.045);
+    life = talkLife(text, life);
     // one line per speaker spot at a time
     this.talks = this.talks.filter((q) => !(q.who === who && Math.abs(q.x - x) < 40 && Math.abs(q.y - y) < 40));
     if (this.talks.length > 8) this.talks.shift();

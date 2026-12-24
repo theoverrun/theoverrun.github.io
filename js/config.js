@@ -1,9 +1,19 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.44.0';
-export const VERSION_LABEL = 'v2.44';
+export const VERSION = '2.45.0';
+export const VERSION_LABEL = 'v2.45';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.45.0', date: '2026-12-24', title: 'Same Voice',
+    summary: 'Speech bubbles over heads and the lines at the bottom of the screen now follow the same rules.',
+    items: [
+      'Every speaker has one colour in both places: Sarah, Chloe, the Enforcer and everyone else no longer change colour between a speech bubble and a bottom line',
+      'Speech bubbles and bottom lines stay up for the same reading time, so a long line gets the same time in both',
+      'A story line said while you hide in a bin, wardrobe or shed now shows in the bottom line like a fight line, not as a card at the top',
+      'The "Put the lure away." line now shows your name and colour in the bottom line',
+    ],
+  },
   {
     version: '2.44.0', date: '2026-12-23', title: 'Clean Sweep',
     summary: 'A pass over the whole game: wrong words, wrong numbers and small bugs fixed.',

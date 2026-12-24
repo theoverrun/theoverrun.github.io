@@ -9,7 +9,7 @@ import * as A from './art.js';
 import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
 import { kitOf, rarityOf, kitItem } from './kit.js';
-import { rarCd, LURE_COST as LURE_COST_R, JOBS as JOBS_REF, CHARGE_BASES } from './game.js';
+import { rarCd, LURE_COST as LURE_COST_R, JOBS as JOBS_REF, CHARGE_BASES, talkLife } from './game.js';
 import { mapView, MAX_MARKS } from './mapview.js';
 import { RANKS, rankIndex, rankProgress, ensureRep } from './ranks.js';
 import { makeRagdoll, stepRagdoll, drawRagdoll, ragHead, ragPelvis } from './ragdoll.js';
@@ -34,6 +34,8 @@ const MAP_PRESETS = {
   // Free Roam (Enlinement City)
   '5mwm9f': {"CO":[0,0],"T1":[90,51],"T2":[90,51],"T3":[90,51],"T4":[90,51],"TP":[120,0],"M1":[420,-34],"M2":[420,-34],"M3":[420,-34],"M4":[420,-34],"H1":[411,34],"H2":[411,34],"H3":[411,34],"H5":[411,34],"Y1":[210,17],"Y3":[210,17],"Y4":[210,17],"Y2":[120,0],"PK":[501,85],"RM":[330,83],"S1":[381,85],"ST":[381,85],"H4":[364,51],"HS2":[347,68],"HS3":[317,119],"HS1":[407,68],"BS":[407,68]},
 };
+// v2.45: one colour per speaker for both popups: speech bubble outlines and bottom captions
+const SPEAKER_COL = { me: '#5b9bd5', stan: '#e8a23a', chloe: '#b35ad0', friend: '#e8a23a', prisoner: '#5fc46a', trader: '#e6b8ff', korp: '#e2453c', enforcer: '#ff4a3a', drone: '#7fe3ff', tip: '#d9b860' };
 export class Renderer {
   constructor(canvas, sv) {
     this.c = canvas; this.g = canvas.getContext('2d', { alpha: false });
@@ -1313,12 +1315,12 @@ export class Renderer {
         // v2.32: cuffed where they landed, hands behind the back, until you get the cuffs off
         this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, blook, { anim: 'idle', t: t + 1.3, f: sb.facing || 1, dir: 'side', seed: 4, noRacket: true, crouch: 0, crStyle: who }, cd);
         this.cuffs(g, sb.x + sb.w / 2, sb.y + sb.h, sb.facing || 1, 0);
-        if (ST.sayT > 0 && ST.say) this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, 2.4 - ST.sayT), life: 2.4 }] });
+        if (ST.sayT > 0 && ST.say) { const L = talkLife(ST.say); this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, L - ST.sayT), life: L }] }); }
       }
       else {
       const aim = ST.aimT > 0 && !ST.rival;
       this.fig(g, sb.x + sb.w / 2, sb.y + sb.h, aim ? { ...blook, gun: who === 'chloe' ? 'dart' : 'sling' } : blook, { anim: ST.anim, t: t + 1.3, f: sb.facing || 1, swing: ST.swingT > 0 ? ST.swingT / 0.22 : 0, dir: 'side', seed: 4, noRacket: who === 'chloe', crouch: ST.crouch || 0, crStyle: who, gun: aim ? (who === 'chloe' ? 'dart' : 'sling') : false, shoot: aim ? Math.max(0.01, (ST.shootT || 0) / 0.24) : 0, shootUp: aim && !!ST.aimUp }, cd);
-      if (ST.sayT > 0 && ST.say) this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, 2.2 - ST.sayT), life: 2.2 }] });
+      if (ST.sayT > 0 && ST.say) { const L = talkLife(ST.say); this.drawTalk(g, { talks: [{ text: ST.say, x: sb.x + sb.w / 2, y: sb.y - 6, who: who, t: Math.max(0, L - ST.sayT), life: L }] }); }
       if (ST.point) { const P = ST.point, bob = Math.sin(t * 6) * 4; g.save(); g.fillStyle = '#ffc83d'; g.strokeStyle = '#0e0916'; g.lineWidth = 2; g.beginPath(); g.moveTo(P.x - 8, P.y - 18 + bob); g.lineTo(P.x + 8, P.y - 18 + bob); g.lineTo(P.x, P.y - 6 + bob); g.closePath(); g.fill(); g.stroke(); g.restore(); }
       }
     }
@@ -3362,10 +3364,10 @@ export class Renderer {
   // a tail pointing at the speaker, a little pop when it appears, and bubbles stack instead of overlapping.
   // Each speaker has their own theme: Sarah, Stan, Chloe, each trader, prisoners, Korp radio chatter, drones and the Enforcer.
   // v2.23: in a fight, the one line that matters sits low on the screen, clear of the hotbar and hearts
+  // v2.45: one colour per speaker for both popups: the bubble outlines below and the bottom captions here
   drawCaption(g, game) {
     const q = game.captions && game.captions[0]; if (!q || game.scene !== 'round') return;
-    const COL = { tip: '#d9b860', me: '#7fb8ec', stan: '#e8a23a', chloe: '#c77fe0', enforcer: '#ff5a4a', korp: '#e2453c', drone: '#7fe3ff', prisoner: '#5fc46a', trader: '#e6b8ff' };
-    const col = q.col || COL[q.who] || '#f4ead6';
+    const col = SPEAKER_COL[q.who] || '#f4ead6';
     const a = Math.max(0, Math.min(1, q.t / 0.15, (q.life - q.t) / 0.3)); if (a <= 0) return;
     g.save(); g.globalAlpha = a; g.textBaseline = 'middle';
     g.font = '700 13px PopT'; const nw = q.name ? g.measureText(q.name).width + 10 : 0;
@@ -3389,15 +3391,15 @@ export class Renderer {
   drawTalk(g, game) {
     const T = game.talks; if (!T || !T.length) return;
     const THEME = {
-      me: { edge: '#5b9bd5', fill: '#ffffff', ink: '#14111c' },
-      stan: { edge: '#e8a23a', fill: '#fff8ea', ink: '#2a1a08' },
-      chloe: { edge: '#b35ad0', fill: '#fbf3ff', ink: '#2a1236' },
-      friend: { edge: '#e8a23a', fill: '#fff8ea', ink: '#2a1a08' },
-      prisoner: { edge: '#5fc46a', fill: '#f3fff1', ink: '#173a1c' },
-      trader: { edge: '#e6b8ff', fill: '#ffffff', ink: '#1c1424' },
-      korp: { edge: '#e2453c', fill: '#1d2127', ink: '#ffd8d0', radio: 1 },
-      enforcer: { edge: '#ff4a3a', fill: '#2a0d0d', ink: '#ffffff', radio: 1 },
-      drone: { edge: '#7fe3ff', fill: '#0b2230', ink: '#bff4ff', robot: 1 },
+      me: { edge: SPEAKER_COL.me, fill: '#ffffff', ink: '#14111c' },
+      stan: { edge: SPEAKER_COL.stan, fill: '#fff8ea', ink: '#2a1a08' },
+      chloe: { edge: SPEAKER_COL.chloe, fill: '#fbf3ff', ink: '#2a1236' },
+      friend: { edge: SPEAKER_COL.friend, fill: '#fff8ea', ink: '#2a1a08' },
+      prisoner: { edge: SPEAKER_COL.prisoner, fill: '#f3fff1', ink: '#173a1c' },
+      trader: { edge: SPEAKER_COL.trader, fill: '#ffffff', ink: '#1c1424' },
+      korp: { edge: SPEAKER_COL.korp, fill: '#1d2127', ink: '#ffd8d0', radio: 1 },
+      enforcer: { edge: SPEAKER_COL.enforcer, fill: '#2a0d0d', ink: '#ffffff', radio: 1 },
+      drone: { edge: SPEAKER_COL.drone, fill: '#0b2230', ink: '#bff4ff', robot: 1 },
     };
     const INKD = 'rgba(6,4,10,0.75)';
     const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
