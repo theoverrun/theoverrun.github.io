@@ -101,7 +101,13 @@ export function load() {
         mem = { ...def, ...d, look: { ...def.look, ...(d.look || {}) }, settings: { ...def.settings, ...(d.settings || {}) } };
         for (const k of ['abilities', 'owned', 'pages', 'rooms']) if (!Array.isArray(mem[k])) mem[k] = def[k];
         // overnight: a bad saved volume (not a number, out of range) used to crash audio setup and stop the title screen from starting
-        for (const k of ['music', 'sfx']) { const v = mem.settings[k], d = def.settings[k]; mem.settings[k] = typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(1, v)) : d; }
+        for (const k of ['music', 'sfx']) { const v = mem.settings[k], dv = def.settings[k]; mem.settings[k] = typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(1, v)) : dv; }
+        if (typeof mem.settings.shake !== 'boolean') mem.settings.shake = def.settings.shake;
+        if (!['auto', 'on', 'off'].includes(mem.settings.touch)) mem.settings.touch = def.settings.touch;
+        if (!['auto', 'high', 'low'].includes(mem.settings.quality)) mem.settings.quality = def.settings.quality;
+        if (mem.settings.cutscenes === 'never') mem.settings.cutscenes = 'off';   // v2.52: the Settings button saves 'off', so 'Off' used to reset to 'always' on every load
+        if (!['always', 'first', 'off'].includes(mem.settings.cutscenes)) mem.settings.cutscenes = def.settings.cutscenes;
+        { const us = mem.settings.uiScale; mem.settings.uiScale = (typeof us === 'number' && isFinite(us) ? Math.max(0.8, Math.min(1.4, us)) : def.settings.uiScale); }
         mem.chapters = Math.max(1, Math.min(4, mem.chapters | 0));
         mem.scraps = Math.max(0, mem.scraps | 0);
         mem.name = cleanName(mem.name || '');
@@ -132,7 +138,7 @@ export function load() {
 let readOnly = false;
 export function saveLocked() { return readOnly; }
 export function save() {
-  if (readOnly) return;
+  if (readOnly || !mem) return;
   try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* ignore */ }
 }
 export function startTabGuard(onYielded, onTakenOver) {

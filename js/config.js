@@ -1,9 +1,69 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.48.0';
-export const VERSION_LABEL = 'v2.48';
+export const VERSION = '2.53.0';
+export const VERSION_LABEL = 'v2.53';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.53.0', date: '2026-12-25', title: 'Night Ink',
+    summary: 'The whole city has real light now. Every area has its own colour, lamps light up what is under them, and rain falls outside.',
+    items: [
+      'Lamps, drones, the moon and big hits now light up the street, walls and people around them',
+      'Every area has its own light: violet streets, a green scrapyard, blue moonlit rooftops, a red Radio Tower and warm houses',
+      'Rain falls on the highway, the streets, the scrapyard and the rooftops, and wet ground mirrors the lamps',
+      'Pickups, prompts and name labels are drawn on top of the dark, so they stay easy to see',
+      'On Low quality the extra glow is off, to keep the game quick',
+    ],
+  },
+  {
+    version: '2.52.0', date: '2026-12-25', title: 'Gameplay and layout fixes',
+    summary: 'Fixes for real play problems: chapter cutscene settings now stick, the map no longer blocks the next round, chapter openings start on time, and upright phones get a clear turn card.',
+    items: [
+      'Turning chapter cutscenes Off now stays off after you reload the game',
+      'A round that ends while the map is open no longer starts the next round with the map still up and your character frozen',
+      'Chapter openings no longer leave you standing still for four seconds after the cutscene ends or is skipped',
+      'Phones held upright now show a clear \'turn your phone sideways\' card, and turning upright during a solo raid pauses it',
+      'Touch buttons are bigger on phones in landscape, and the restart warning on Scout no longer says you will lose what you found',
+    ],
+  },
+  {
+    version: '2.51.0', date: '2026-12-25', title: 'Keyboard fixes',
+    summary: 'Menus and dialogs now work with the keyboard: Tab moves between controls, dialogs take focus when they open and keep it while open, and closing one returns focus to where you were.',
+    items: [
+      'Tab now moves focus through the title, the home menu and every dialog, instead of being captured by the game: in play, Tab still opens the map',
+      'Dialogs now take keyboard focus when they open, keep Tab and Shift+Tab inside the top dialog, and give focus back to the control that opened them when they close',
+      'Settings opened from the pause dialog now return focus to its Settings button when you close them, and a page opened from the rail returns to the tab you started from',
+      'Escape now closes the stash search and the All Updates search while the search box has focus',
+    ],
+  },
+  {
+    version: '2.50.0', date: '2026-12-24', title: 'Visual Overhaul',
+    summary: 'A big look-and-feel pass: living skies, soft bloom, glass HUD cards, glowing sparks and a brighter, bolder menu and title screen. Gameplay and controls are unchanged, and weaker devices and reduced-motion settings stay calm.',
+    items: [
+      'New soft bloom: lights, beams, sparks and neon smear into gentle glow across the scene, on for high quality and skipped on low',
+      'Living skies: slow aurora bands in each area\'s colours, a breathing moon halo and twinkling stars over every skyline',
+      'The title screen breathes: aurora washes and twinkling stars in the sky, a pulsing red crown on the Korp tower, and a glowing wordmark',
+      'Glass HUD: panels now have rounded glass gradients, a top sheen, a soft shadow and a glowing accent edge; the compass gets a moving sheen and glowing markers',
+      'Health is a row of glossy gel capsules, weapon and item slots are glass tiles with rarity light, and scrap glows warm gold',
+      'Sparks fly hotter with glowing heads and white-hot cores, chips are rounded embers with halos, and out-of-focus light orbs drift through the air',
+      'Pop-ups, status tags and the EXTRACTED card have glass cards and coloured halos; scene shutters get gradient slabs and a glowing edge',
+      'The home menu gets drifting ambient light behind it, glossy gradient mode cards that lift and glow, a lit rail, framed raid art, glass panels and a deploy button with a sheen',
+      'Pop-up pages share the glass panel look, with lit primary buttons and a soft glow on the newest update card',
+      'Every new animation stops under reduced motion, and bloom only runs on high quality',
+    ],
+  },
+  {
+    version: '2.49.0', date: '2026-12-24', title: 'Hardening Pass',
+    summary: 'A broad stability and polish pass: safer audio, tougher input and networking, cleaner saves and menus, and small accessibility fixes.',
+    items: [
+      'Audio no longer errors on missing or closed sound nodes, bad saved volumes are clamped safely, and music stops cleanly if the audio context closes',
+      'Touch buttons no longer get stuck when a pointer leaves or is cancelled, and losing focus clears stuck input state more completely',
+      'Bad network messages are ignored instead of crashing a round, and joining a room handles connection errors more safely',
+      'Saved settings are validated on load (touch, quality, cutscenes, UI scale) so broken saves fall back to safe defaults',
+      'Title/menu listeners clean themselves up safely, and a few UI null/edge cases no longer throw (loading bar, inventory labels, trader cash)',
+      'Small polish: reduced-motion covers title/menu animations, focus outlines are clearer in dialogs, and the page avoids overscroll bounce',
+    ],
+  },
   {
     version: '2.48.0', date: '2026-12-24', title: 'Impact',
     summary: 'Hits, dashes and pickups get a punchy arcade pass: star flashes, spark streaks, dust and afterimages.',

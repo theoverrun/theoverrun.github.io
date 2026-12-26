@@ -125,7 +125,9 @@ export class PeerNet extends Base {
     const peer = await this._clientPeer();
     this.isHost = false;
     return new Promise((resolve, reject) => {
-      const c = peer.connect(NET_PREFIX + roomId, { reliable: true, serialization: 'json' });
+      let c;
+      try { c = peer.connect(NET_PREFIX + roomId, { reliable: true, serialization: 'json' }); }
+      catch (e) { reject('error'); return; }
       let done = false;
       const fail = (why) => { if (done) return; done = true; this._pending = null; clearTimeout(t); try { c.close(); } catch (e) {} reject(why); };
       this._pending = (type) => { if (type === 'peer-unavailable') fail('unavailable'); };
@@ -135,6 +137,7 @@ export class PeerNet extends Base {
         this.hostConn = c; this.code = roomId;
         c.on('data', (d) => { if (d && typeof d === 'object') this.emit('msg', c.peer, d); });
         c.on('close', () => { if (this.hostConn === c && !this.closed) this.emit('lost'); });
+        c.on('error', () => { if (this.hostConn === c && !this.closed) this.emit('lost'); });
         resolve(c.peer);
       });
       c.on('error', () => fail('error'));
@@ -223,7 +226,9 @@ export class LoopHub {
     while (this.queue.length && guard++ < 10000) {
       const [to, from, msg] = this.queue.shift();
       const n = this.nodes.get(to);
-      if (n) n.emit('msg', from, JSON.parse(JSON.stringify(msg)));
+      if (!n) continue;
+      try { n.emit('msg', from, JSON.parse(JSON.stringify(msg))); }
+      catch (e) { try { n.emit('msg', from, msg); } catch (e2) { /* bad test message */ } }
     }
   }
 }

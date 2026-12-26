@@ -25,6 +25,7 @@ export class Input {
     this.usingTouch = false;
     this.listeners = [];
     this.typing = () => false;
+    this.tabUI = () => false;
   }
   attach(target = window) {
     const kd = (e) => {
@@ -32,6 +33,8 @@ export class Input {
       // overnight: Space and Enter on a focused button in the menus or dialogs belong to that button (the game used to swallow Space)
       const t = e.target;
       if ((e.code === 'Space' || e.code === 'Enter') && t && t.closest && t.closest('#screen button, .modal button, .cutscene button, .convo button, .tutbar button, #updnudge button')) return;
+      // v2.51: in menus and dialogs Tab moves focus as usual; only play uses it for the map
+      if (e.code === 'Tab' && this.tabUI()) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
       if (!e.repeat) this.tapped.add(e.code);
       this.keys.add(e.code);
@@ -39,7 +42,7 @@ export class Input {
     };
     const ku = (e) => { this.keys.delete(e.code); };
     // overnight: losing focus also lets go of the mouse buttons and drops queued taps, so attack and shoot never stay stuck down
-    const blur = () => { this.keys.clear(); this.touch = {}; this.touchTap = {}; this.tapped.clear(); this.mouseTap = false; this.mouse.down = false; this.mouse.right = false; this.stick.x = this.stick.y = 0; };
+    const blur = () => { this.keys.clear(); this.touch = {}; this.touchTap = {}; this.tapped.clear(); this.mouseTap = false; this.mouse.down = false; this.mouse.right = false; this.stick.x = this.stick.y = 0; this.prev = {}; this.state = {}; this.pressed = {}; };
     target.addEventListener('keydown', kd);
     target.addEventListener('keyup', ku);
     target.addEventListener('blur', blur);
@@ -127,12 +130,14 @@ export function buildTouchUI(root, input) {
   for (const btn of wrap.querySelectorAll('button[data-a]')) {
     const a = btn.dataset.a;
     const on = (e) => { e.preventDefault(); input.setTouch(a, true); btn.classList.add('on'); };
-    const off = (e) => { e.preventDefault(); input.setTouch(a, false); btn.classList.remove('on'); };
+    const off = (e) => { if (e.cancelable) e.preventDefault(); input.setTouch(a, false); btn.classList.remove('on'); };
     btn.addEventListener('touchstart', on, { passive: false });
     btn.addEventListener('touchend', off, { passive: false });
     btn.addEventListener('touchcancel', off, { passive: false });
     btn.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') on(e); });
     btn.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') off(e); });
+    btn.addEventListener('pointercancel', off);
+    btn.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && btn.classList.contains('on')) off(e); });
   }
   const stick = wrap.querySelector('#t-stick'), knob = stick.querySelector('.knob');
   let sid = null, cx = 0, cy = 0;

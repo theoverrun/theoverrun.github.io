@@ -106,12 +106,70 @@ export class UI {
     this.chip = el('div', { class: 'chip hidden', id: 'roomchip' });
     root.appendChild(this.chip);
     this.typing = false;
+    this.bindFocus();
   }
 
   // ------------------------------------------------------------ helpers
   get game() { return this.app.game(); }
   invOpen() { const w = this.stack[this.stack.length - 1]; return !!(w && w.querySelector('.panel.inv')); }
   modalOpen() { return this.stack.length > 0 || this.screen !== null || !!this.csOn; }
+  // v2.51: keyboard focus for dialogs. Tab stays inside the top dialog, focus moves in when one opens,
+  // and closing a dialog gives focus back to the control that opened it.
+  focusables(w) {
+    return [...w.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((e) => !e.disabled && !e.hidden && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden');
+  }
+  focusIn(w) {
+    const box = w.querySelector('.panel') || w;
+    if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
+    if (!box.style.outline) box.style.outline = 'none';
+    try { box.focus({ preventScroll: true }); } catch (e) { try { box.focus(); } catch (e2) { /* old browser */ } }
+  }
+  restoreFocus(w) {
+    const back = w._back; if (!back) return;
+    const top = this.stack[this.stack.length - 1];
+    const alive = (el) => !!(el && el.isConnected && el.getClientRects().length > 0);
+    if (top) {
+      if (alive(back.el) && top.contains(back.el)) { try { back.el.focus({ preventScroll: true }); } catch (e) { /* ok */ } }
+      else if (alive(back.fallback) && top.contains(back.fallback)) { try { back.fallback.focus({ preventScroll: true }); } catch (e) { /* ok */ } }
+      else if (!top.contains(document.activeElement)) this.focusIn(top);
+      return;
+    }
+    const el = alive(back.el) ? back.el : (alive(back.fallback) ? back.fallback : null);
+    if (el) { try { el.focus({ preventScroll: true }); } catch (e) { /* ok */ } }
+  }
+  bindFocus() {
+    this._press = null;
+    // v2.51: remember which control was pressed, so dialogs return focus to it even where a click does not focus a button
+    document.addEventListener('pointerdown', (e) => {
+      const c = e.target && e.target.closest ? e.target.closest('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') : null;
+      this._press = c ? { el: c, t: performance.now() } : null;
+    }, true);
+    document.addEventListener('click', () => {
+      setTimeout(() => {
+        const top = this.stack[this.stack.length - 1];
+        if (top && !top.contains(document.activeElement)) this.focusIn(top);
+      }, 0);
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') this._press = null;
+      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
+      const top = this.stack[this.stack.length - 1];
+      if (!top) return;
+      const f = this.focusables(top);
+      const a = document.activeElement;
+      if (!top.contains(a)) { e.preventDefault(); (f[0] || top).focus(); return; }
+      if (!f.length) { e.preventDefault(); return; }
+      const i = f.indexOf(a);
+      if (e.shiftKey) { if (i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } }
+      else if (i === -1 || i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    }, true);
+    document.addEventListener('focusin', (e) => {
+      const top = this.stack[this.stack.length - 1];
+      if (!top || top.contains(e.target)) return;
+      this.focusIn(top);
+    });
+  }
   panel(title, cls = '', onX = null) {
     // v2.12: the big menus are full pages with a Back button (like a game's menu pages), small asks stay pop-ups
     const page = /\b(story|guide|wardrobe|inv|pages|settings|controls|chapters)\b/.test(cls);
@@ -134,11 +192,19 @@ export class UI {
     const tabOf = { trade: 'Traders', inv: 'Inventory', wardrobe: 'Wardrobe', pages: 'Comics', story: 'Story', guide: 'Guide', controls: 'Controls', settings: 'Settings' };
     const tabK = Object.keys(tabOf).find((k) => new RegExp('\\b' + k + '\\b').test(cls));
     const withRail = page && this.screen === 'menu' && !(this.game && this.game.scene === 'round');
+    let from = document.activeElement;
+    if (this._press && this._press.el && this._press.el.isConnected && this._press.el.getClientRects().length && performance.now() - this._press.t < 700) from = this._press.el;
+    const host = from && from.closest ? from.closest('.modal') : null;
     const wrap = el('div', { class: 'modal' + (page ? ' pagemode' : '') + (withRail ? ' withrail' : '') }, withRail ? [this.rail(tabK ? tabOf[tabK] : ''), box] : [box]);
     wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap && box.dataset.soft) this.close(); });
     this.root.appendChild(wrap);
     this.stack.push(wrap);
+    wrap._back = { el: from && from !== document.body ? from : null, fallback: host && host._back ? host._back.el : null };
     sfx('uiOpen');
+    // v2.51: put keyboard focus inside the new dialog, unless the caller already did
+    setTimeout(() => {
+      if (wrap.isConnected && this.stack[this.stack.length - 1] === wrap && !wrap.contains(document.activeElement)) this.focusIn(wrap);
+    }, 70);
     return box;
   }
   // v2.36 Signal: the rail of tabs down the left of the home screen and its pages
@@ -168,6 +234,7 @@ export class UI {
     if (w) w.remove();
     if (this.screen === 'menu' && this._pills) this._pills();
     if (!this.stack.length && this.game) this.game.paused = false;
+    if (w) this.restoreFocus(w);
   }
   closeAll() { while (this.stack.length) this.close(); }
   clearScreen() { const s = $('#screen', this.root); if (s) s.remove(); this.screen = null; }
@@ -209,7 +276,7 @@ export class UI {
       } catch (e) { rg.fillStyle = '#05030a'; rg.fillRect(0, 0, 960, 540); }
       if (!ready) {
         const k = Math.min(1, rt / MIN) * (fontsOk || rt > 6 ? 1 : 0.9);
-        bar.firstChild.style.width = Math.round(k * 100) + '%';
+        if (bar.firstChild) bar.firstChild.style.width = Math.round(k * 100) + '%';
         ltxt.textContent = wantGo ? 'Starting...' : LINES[Math.min(LINES.length - 1, Math.floor(k * LINES.length))];
         if (k >= 1) { ready = true; readyAt = rt; s.classList.remove('loading'); s.classList.add('ready'); if (wantGo) go(); }
       }
@@ -220,6 +287,7 @@ export class UI {
     // v2.35: a press while it is still loading is kept and used the moment it is ready (it used to be ignored)
     // overnight: clicks and keys meant for the title's own buttons (and Tab, to reach them) no longer count as "press any key"
     const go = (e) => {
+      if (!s.isConnected) { window.removeEventListener('keydown', go); s.removeEventListener('pointerup', go); return; }
       const t = e && e.target;
       if (t && t.closest && t.closest('button, a, input, select, textarea')) return;
       // v2.46.1: a panel open over the title (What's new, All Updates) keeps the title up, so keys never skip it behind the panel
@@ -259,7 +327,8 @@ export class UI {
       listEl.querySelectorAll('.updday').forEach((sec) => { sec.hidden = ![...sec.querySelectorAll('.upd')].some((u) => !u.hidden); });
       n.textContent = t ? `${c} match${c === 1 ? '' : 'es'}` : '';
     });
-    q.addEventListener('keydown', (e) => e.stopPropagation());
+    // v2.51: Escape still closes the dialog while the search box has focus
+    q.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     box.append(el('div', { class: 'updtools' }, [q, n]), listEl, el('div', { class: 'row' }, [btn('Done', () => this.close(), 'primary')]));
   }
 
@@ -499,7 +568,7 @@ export class UI {
     g.cutscene = true;
     const m = g.me; const hid = m.hidden; if (!g.isSolo() && hid === null) m.hidden = 'cut';
     if (g.R) g.R.introT = Math.max(g.R.introT, 4.2);
-    this.cutscene('ch' + n, () => { g.cutscene = false; if (m.hidden === 'cut') m.hidden = null; });
+    this.cutscene('ch' + n, () => { g.cutscene = false; if (g.R) g.R.introT = Math.min(g.R.introT, 0.6); if (m.hidden === 'cut') m.hidden = null; });   // v2.52: the 4.2s wait ran during the film, so it must not run again after it
   }
   // a small Skip button while the tutorial runs
   tutorialBar(on) {
@@ -572,8 +641,8 @@ export class UI {
       btn('Resume', () => this.close(), 'primary'),
       // v2.15: open the map from here too (handy on touch), and start the chapter over in solo
       g && g.scene === 'round' ? btn('Map', () => { this.close(); g.mapOpen = true; g.mapZoom = false; }) : null,
-      g && g.scene === 'round' && g.isSolo() && g.R && !g.R.ended ? (() => { const rb = btn(g.R.free ? 'Restart this raid' : 'Restart this chapter', () => {
-        if (!rb.dataset.armed) { rb.dataset.armed = '1'; rb.textContent = 'Tap again: you lose what you found this raid'; return; }
+      g && g.scene === 'round' && g.isSolo() && g.R && !g.R.ended ? (() => { const Dr = DIFFS[(g.R.cfg && g.R.cfg.diff) ?? 1], keepR = Dr.id < 1; const rb = btn(g.R.free ? 'Restart this raid' : 'Restart this chapter', () => {
+        if (!rb.dataset.armed) { rb.dataset.armed = '1'; rb.textContent = keepR ? 'Tap again: you keep what you found (Scout)' : 'Tap again: you lose what you found this raid'; return; }   // v2.52: Scout keeps loot, so say so
         const n = g.lobby.chapter; this.closeAll(); g.paused = false; g.hostBackToHQ(); setTimeout(() => { if (g.scene === 'hq') { g.setLobby({ chapter: n }); g.hostStartRound(); } }, 380);
       }); return rb; })() : null,
       g && g.scene ? btn('Inventory', () => this.inventory()) : null,
@@ -1063,7 +1132,7 @@ export class UI {
     side.appendChild(sideHead); side.appendChild(detail); side.appendChild(sideRow);
     box.appendChild(el('div', { class: 'invwrap sgthree' }, [left, right, side]));
     search.addEventListener('input', () => { query = search.value.trim().toLowerCase(); drawGrid(); });
-    search.addEventListener('keydown', (e) => e.stopPropagation());
+    search.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     // the figure turns slowly and swings now and then
     const g2 = cv.getContext('2d'); let t = 0;
     const tick = () => {
@@ -1150,7 +1219,7 @@ export class UI {
     };
     const drawDetail = () => {
       detail.innerHTML = '';
-      sideHead.firstChild.textContent = sel ? sel[1].name : 'Item';
+      if (sideHead.firstChild) sideHead.firstChild.textContent = sel ? sel[1].name : 'Item';
       if (!sel) { detail.appendChild(el('p', { class: 'invhint', text: 'Pick an item to see its stats and equip it.' })); return; }
       { const big = el('canvas', { width: '256', height: '140', class: 'invbig' }); try { paintKit(big, sel[0], sel[1].id, look); } catch (e) { /* decoration */ } detail.appendChild(el('div', { class: 'invbigw', style: `--rc:${rarityOf(sel[1]).col}` }, [big])); }
       const [sl, it] = sel, rar = rarityOf(it), owned = kitOwned(sv, sl, it.id), cur = kitItem(sl, look[sl]), on = cur.id === it.id;
@@ -1350,7 +1419,7 @@ export class UI {
         if (stashFull(sv)) { sfx('deny'); msg.textContent = `Your stash is full (${stashCap(sv)} slots). Scrap something in the inventory to make room, or find Bram the Packer in a raid for more room.`; return; }
         sv.scraps -= price; sv.found = sv.found || []; sv.found.push(slot + ':' + it.id); save();
         sfx('buy'); msg.textContent = `${cur.name}: "Pleasure doing business." The ${it.name} is in your inventory.`;
-        cash.querySelector('b').textContent = fmt(sv.scraps); drawRight();
+        const cb = cash && cash.querySelector ? cash.querySelector('b') : null; if (cb) cb.textContent = fmt(sv.scraps); drawRight();
       }, 'primary');
       const msg = el('p', { class: 'tmsg' });
       detail.appendChild(el('div', { class: 'invdh' }, [el('em', { text: `${rar.name} ${SLOTN[slot]}` }), el('b', { text: it.name }), el('p', { text: it.desc })]));

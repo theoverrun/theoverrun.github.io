@@ -6,6 +6,7 @@ import { itemSprite, drawItem } from './itemart.js';
 import { charDef } from './save.js';
 import { campLevel, campValue, campCount, campRole, ROLE_NAME, HQ_STATIONS, HQ_FOLK_X, hqFolkPos, TUTORIAL, xpNeed, extRise, extDrive, boxKind, TRINKETS, searchTime, lureVel, BEAM, beamOf, droneLamp, beamBlock, lootLife } from './game.js';
 import * as A from './art.js';
+import { Look, LOOKS } from './look.js';
 import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
 import { kitOf, rarityOf, kitItem } from './kit.js';
@@ -20,6 +21,8 @@ const { INK } = A;
 // v2.27: shorten a line to fit a width, ending it with an ellipsis
 const fitTxt = (g, s, w) => { if (g.measureText(s).width <= w) return s; while (s.length > 4 && g.measureText(s + '…').width > w) s = s.slice(0, -1); return s.trimEnd() + '…'; };
 const hexRGB = (h) => { const n = parseInt(h.slice(1), 16); return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; };
+// v2.50: "#rrggbb" + alpha -> "rgba(...)" for glows and tints (falls back to warm white)
+const hexRGBA = (h, a) => (typeof h === 'string' && h[0] === '#' ? `rgba(${hexRGB(h.length === 4 ? '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3] : h)},${a})` : `rgba(241,236,224,${a})`);
 const VW = VIEW_W, VH = VIEW_H, Z = ZOOM, WVW = VIEW_W / ZOOM, WVH = VIEW_H / ZOOM;
 
 const FX_WORDS = new Set(['ACCESS GRANTED', 'BLOCK', 'GUARD BREAK']);
@@ -51,6 +54,70 @@ export class Renderer {
     this.fpsT = 0; this.frames = 0; this.slowFrames = 0;
     this.q = 'high';
     this.banner = null;
+    // v2.50: small scratch canvases for the soft bloom pass and a cache of glow sprites (made once, reused)
+    this.bloomA = null; this.bloomB = null; this._orbs = null;
+  }
+
+  // v2.50: a soft round glow sprite for one "r,g,b" colour, cached. Drawn with 'lighter' for bloom, bokeh and sparks.
+  orb(rgb) {
+    const c = this._orbs || (this._orbs = new Map());
+    let o = c.get(rgb);
+    if (!o) {
+      o = A.makeCanvas(64, 64); const og = o.getContext('2d');
+      const gr = og.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, `rgba(${rgb},0.95)`); gr.addColorStop(0.35, `rgba(${rgb},0.45)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+      og.fillStyle = gr; og.fillRect(0, 0, 64, 64); c.set(rgb, o);
+    }
+    return o;
+  }
+
+  // v2.50: cheap bloom. The frame is shrunk twice (1/4 and 1/16) so the bright parts smear into soft light,
+  // then both are added back on top. Four tiny drawImage calls, high quality only.
+  bloomPass(g) {
+    const A1 = this.bloomA || (this.bloomA = A.makeCanvas(VW >> 2, VH >> 2));
+    const A2 = this.bloomB || (this.bloomB = A.makeCanvas(VW >> 4, VH >> 4));
+    const g1 = A1.getContext('2d'), g2 = A2.getContext('2d');
+    g1.globalCompositeOperation = 'copy'; g1.imageSmoothingEnabled = true; g1.drawImage(this.c, 0, 0, A1.width, A1.height);
+    g2.globalCompositeOperation = 'copy'; g2.imageSmoothingEnabled = true; g2.drawImage(A1, 0, 0, A2.width, A2.height);
+    g1.globalCompositeOperation = 'source-over'; g2.globalCompositeOperation = 'source-over';
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = true;
+    g.globalAlpha = 0.09; g.drawImage(A1, 0, 0, VW, VH);
+    g.globalAlpha = 0.24; g.drawImage(A2, 0, 0, VW, VH);
+    g.restore();
+  }
+
+  // v2.50: living sky: two slow aurora bands in the area's own colours, a breathing moon halo and twinkling stars.
+  // Screen space, drawn over the backdrop and under the rooms, so only the open sky shows it.
+  drawSkyLife(g, theme) {
+    if (!theme || !theme.out) return;
+    const t = this.t, rim = theme.rim || '170,210,230', glow = theme.glow || rim;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const k1 = 0.5 + 0.5 * Math.sin(t * 0.11), py = VH * (0.14 + 0.05 * Math.sin(t * 0.07));
+    const ag = g.createLinearGradient(0, py - 120, VW, py + 200);
+    ag.addColorStop(0, `rgba(${glow},0)`); ag.addColorStop(0.3 + k1 * 0.18, `rgba(${glow},${0.045 + 0.035 * k1})`); ag.addColorStop(0.68, `rgba(${rim},${0.07 - 0.03 * k1})`); ag.addColorStop(1, `rgba(${rim},0)`);
+    g.fillStyle = ag; g.fillRect(0, 0, VW, VH * 0.72);
+    const k2 = 0.5 + 0.5 * Math.sin(t * 0.09 + 2.1);
+    const bg = g.createLinearGradient(VW, VH * 0.08, 0, VH * 0.6);
+    bg.addColorStop(0, `rgba(${rim},0)`); bg.addColorStop(0.28 + k2 * 0.2, `rgba(${rim},${0.03 + 0.035 * k2})`); bg.addColorStop(0.64, `rgba(${glow},${0.04 + 0.03 * (1 - k2)})`); bg.addColorStop(1, `rgba(${glow},0)`);
+    g.fillStyle = bg; g.fillRect(0, 0, VW, VH * 0.62);
+    const M = theme.moon;
+    if (M) {
+      const mx = M.x * VW, my = M.y * VH, mr = (M.r || 44), br = mr * (6 + 0.6 * Math.sin(t * 0.6));
+      const mg = g.createRadialGradient(mx, my, mr * 0.7, mx, my, br);
+      mg.addColorStop(0, `rgba(${rim},${0.1 + 0.05 * Math.sin(t * 0.6)})`); mg.addColorStop(1, `rgba(${rim},0)`);
+      g.fillStyle = mg; g.fillRect(mx - br, my - br, br * 2, br * 2);
+    }
+    // twinkling stars in the open strip of sky above the far skyline
+    for (let i = 0; i < 30; i++) {
+      const x = (i * 211.7 + 37) % VW, y = ((i * 67.3 + 11) % 96) + 4;
+      const tw = 0.5 + 0.5 * Math.sin(t * (1 + (i % 5) * 0.37) + i * 2.1);
+      g.fillStyle = `rgba(225,238,255,${0.12 + 0.5 * tw * tw})`;
+      g.beginPath(); g.arc(x, y, 0.55 + (i % 4) * 0.32, 0, 7); g.fill();
+      if (i % 7 === 0 && tw > 0.72) { g.fillStyle = `rgba(235,245,255,${0.3 * tw})`; g.fillRect(x - 4, y - 0.4, 8, 0.8); g.fillRect(x - 0.4, y - 4, 0.8, 8); }
+    }
+    g.restore();
   }
 
   makeVignette() {
@@ -102,6 +169,7 @@ export class Renderer {
     // backdrop
     if (theme.out) A.drawBackdrop(g, room.theme, { x: cam.x * Z, y: cam.y * Z }, VW, VH, q);
     else { g.fillStyle = '#05060a'; g.fillRect(0, 0, VW, VH); }
+    if (q === 'high' && theme.out) this.drawSkyLife(g, theme); // v2.50: aurora, moon halo and twinkling stars over the sky
     this.rimC = theme.rim || '150,200,225'; this.qNow = q;
 
     // rooms in view
@@ -132,16 +200,22 @@ export class Renderer {
       }
       g.restore();
     }
+    // v2.53: the Night Ink look: wet ground under the lights
+    const look = this.look || (this.look = new Look()), nl = q !== 'off' && look.on(room.theme, game);
+    let nlL = null;
+    this._ui = nl ? [] : null;
+    if (nl) { look.takeFx(game); look.step(dt, w); nlL = []; for (const r of vis) for (const L of this.lightsFor(r)) if (!L.bay) nlL.push(L); if (LOOKS[room.theme].wet) look.reflections(g, game, cam, nlL, this.t); }
     // v2.25: what is off screen is not drawn (people, drones, props): Free Roam used to draw 50 people a frame
     this.vw = { x0: cam.x, y0: cam.y, x1: cam.x + WVW, y1: cam.y + WVH }; this._cullFig = true;
     this.propsPass(g, game, cam, q);
-    if (game.R) this.drawCollectibles(g, game, cam);
+    if (game.R && !nl) this.drawCollectibles(g, game, cam);
     this.drawActors(g, game);
     this._cullFig = false;
     this.drawProjectiles(g, game);
     this.drawParticles(g, game);
     this.drawSmoke(g, game);
     g.restore();
+    if (nl && !(typeof window !== 'undefined' && window.__nlNoLight)) look.light(g, game, cam, nlL, (L) => this.flick(L), theme, room.theme, room.dark || 0, q === 'high');
 
     // darkness
     const dark = room.dark || 0;
@@ -150,15 +224,19 @@ export class Renderer {
     // effects above darkness
     g.save(); g.scale(Z, Z); g.translate(-cam.x, -cam.y);
     // v2.2: no comic sound words on hits; only real messages keep their text, everything else is a clean impact ring
+    // v2.53: in the Night Ink look, things you can pick up or use are drawn after the light pass, so they never sink into the dark
+    if (nl && game.R) { const l0 = this.later, d0 = this.defer; this.later = null; this.defer = null; this.drawCollectibles(g, game, cam); for (const fn of this._ui || []) fn(g); this._ui = null; this.later = l0; this.defer = d0; }
     this.drawReviveFx(g, game);
     for (const fx of game.fx) { if (fx.text === 'Guard break') A.guardBreak(g, fx.x, fx.y, fx.t, fx.life || 1, fx.sx, fx.sy); else if (FX_WORDS.has(fx.text)) A.starburst(g, fx.text, fx.x, fx.y, fx.c, fx.t, fx.rot); else this.impact(g, fx); }
     g.restore();
 
     // ambience particles, drifting fog and a blurred foreground, all in screen space
     this.drawAmbience(g, theme, dt, cam, q);
+    if (nl) look.rain(g, game, cam, dt, q, room.theme);
     if (q === 'high') this.drawFog(g, room.theme, cam, theme.out);
-    // colour grade + vignette
+    // colour grade + bloom + vignette
     if (theme.amb && q === 'high') { g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 0.32; g.fillStyle = theme.amb; g.fillRect(0, 0, VW, VH); g.restore(); }
+    if (q === 'high') this.bloomPass(g); // v2.50: glow from the bright parts of the world (lights, beams, sparks) before the vignette
     g.drawImage(this.vign, 0, 0);
     // v2.23: the old full-screen red flash (tied to invulnerability) is gone; a soft edge glow on real hits is drawn with the HUD
 
@@ -196,15 +274,23 @@ export class Renderer {
       g.beginPath();
       if (dir < 0) { g.moveTo(-VW, 0); g.lineTo(30, 0); g.lineTo(-30, VH); g.lineTo(-VW, VH); }
       else { g.moveTo(30, 0); g.lineTo(VW, 0); g.lineTo(VW, VH); g.lineTo(-30, VH); }
-      g.closePath(); g.fillStyle = '#0e0916'; g.fill();
-      g.strokeStyle = '#ffc83d'; g.lineWidth = 4; g.beginPath(); g.moveTo(30, 0); g.lineTo(-30, VH); g.stroke();
+      g.closePath();
+      // v2.50: a deep gradient on each slab, and a hot glowing edge that trails soft light into the film
+      if (!this._shutGrad) { const sg = g.createLinearGradient(0, 0, 0, VH); sg.addColorStop(0, '#15101f'); sg.addColorStop(0.5, '#0b0812'); sg.addColorStop(1, '#07050c'); this._shutGrad = sg; }
+      g.fillStyle = this._shutGrad; g.fill();
+      g.save(); g.globalCompositeOperation = 'lighter';
+      g.strokeStyle = 'rgba(255,200,61,0.16)'; g.lineWidth = 16; g.beginPath(); g.moveTo(30, 0); g.lineTo(-30, VH); g.stroke();
+      g.restore();
+      g.strokeStyle = '#ffd257'; g.lineWidth = 4; g.shadowColor = '#ffb020'; g.shadowBlur = 14; g.beginPath(); g.moveTo(30, 0); g.lineTo(-30, VH); g.stroke(); g.shadowBlur = 0;
       g.restore();
     };
     slab(-1); slab(1);
     if (u < hold + 0.1) {
       g.globalAlpha = 1 - Math.max(0, (u - hold) / 0.1);
-      g.font = '700 33px Cond'; g.textAlign = 'center'; g.fillStyle = '#f4ead6';
+      g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, VW / 2, VH / 2 + 4, 250, 'rgba(255,200,61,', 0.16); g.restore();
+      g.font = '700 33px Cond'; g.textAlign = 'center'; g.fillStyle = '#fff3d6'; g.shadowColor = 'rgba(255,190,70,0.8)'; g.shadowBlur = 18;
       g.fillText(game.scene === 'hq' ? 'MY HQ' : game.R ? (game.R.free ? 'FREE ROAM' : 'CHAPTER ' + game.R.ch.n) : '', VW / 2, VH / 2 + 14);
+      g.shadowBlur = 0;
     }
     g.restore();
   }
@@ -225,6 +311,8 @@ export class Renderer {
   }
   // draw now, or after the props layer is composited if we are inside it
   after(g, fn) { if (this.later) this.later.push(fn); else fn(g); }
+  // v2.53: labels on things you use are drawn after the Night Ink light pass, so they stay bright
+  afterUI(g, fn) { if (this._ui) this._ui.push(fn); else this.after(g, fn); }
 
   // props are drawn on their own layer, darkened into night silhouettes and edged with moonlight
   propsPass(g, game, cam, q) {
@@ -1038,7 +1126,7 @@ export class Renderer {
       if (done) { g.fillStyle = '#fff4b0'; g.fillRect(x + w - 10, by + 4, 7, 7); g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, x + w + 20, by + 8, 60, 'rgba(255,240,170,', 0.5); g.restore(); }
       else { g.save(); g.globalAlpha = 0.7; this.smokePuff(g, x + w - 20, by - 10, t); g.restore(); }
       g.restore();
-      if (!drv) this.after(g, (gg) => this.slotNeeds(gg, s, x + w / 2, by - 60));
+      if (!drv) this.afterUI(g, (gg) => this.slotNeeds(gg, s, x + w / 2, by - 60));
       return;
     }
     // machines: fusebox, radio, generator, terminal, bank
@@ -1048,7 +1136,7 @@ export class Renderer {
     this.led(g, bx + bw - 10, by + 10, 3.5, done ? '#5aff8a' : (Math.sin(t * 6) > 0 ? '#ff4a4a' : '#7a2020'));
     g.fillStyle = '#16121c'; A.roundRect(g, bx + 8, by + 18, bw - 16, h - 28, 3); g.fill();
     if (done) { g.fillStyle = 'rgba(90,255,140,0.8)'; for (let k = 0; k < 3; k++) g.fillRect(bx + 12, by + 24 + k * 8, (bw - 24) * (0.4 + 0.6 * Math.abs(Math.sin(t * 3 + k))), 4); g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, bx + bw / 2, by + h / 2, 70, 'rgba(90,255,140,', 0.35); g.restore(); }
-    this.after(g, (gg) => this.slotNeeds(gg, s, bx + bw / 2, by - 22));
+    this.afterUI(g, (gg) => this.slotNeeds(gg, s, bx + bw / 2, by - 22));
   }
 
   slotNeeds(g, s, cx, cy) {
@@ -1493,12 +1581,15 @@ export class Renderer {
     g.fillStyle = '#000'; g.fillRect(0, 0, VW, bar); g.fillRect(0, VH - bar, VW, bar);
     const cy = VH * 0.36, slide = (1 - inA) * 40;
     g.globalAlpha = a;
-    // green rule, the word, and a small line under it
-    g.fillStyle = 'rgba(8,12,10,0.72)'; g.fillRect(0, cy - 44, VW, 92);
-    g.fillStyle = '#5dff7a'; g.fillRect(0, cy - 44, VW * inA, 3); g.fillRect(VW * (1 - inA), cy + 45, VW * inA, 3);
+    // v2.50: green rules, a soft radial glow behind the word, and a letter-spaced headline with a green halo
+    const band = g.createLinearGradient(0, cy - 46, 0, cy + 48); band.addColorStop(0, 'rgba(10,20,15,0)'); band.addColorStop(0.2, 'rgba(8,14,11,0.82)'); band.addColorStop(0.8, 'rgba(8,14,11,0.82)'); band.addColorStop(1, 'rgba(10,20,15,0)');
+    g.fillStyle = band; g.fillRect(0, cy - 46, VW, 94);
+    g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, VW / 2, cy - 4, 330, 'rgba(70,255,150,', 0.16 * a); g.restore();
+    g.fillStyle = '#5dff7a'; g.shadowColor = 'rgba(93,255,122,0.9)'; g.shadowBlur = 16; g.fillRect(0, cy - 44, VW * inA, 3); g.fillRect(VW * (1 - inA), cy + 45, VW * inA, 3); g.shadowBlur = 0;
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '800 54px Pop'; g.fillStyle = '#f4ead6';
+    g.font = '800 54px Pop'; g.fillStyle = '#f6fff2'; g.shadowColor = 'rgba(93,255,122,0.75)'; g.shadowBlur = 26;
     g.fillText('EXTRACTED', VW / 2 + slide, cy - 6);
+    g.shadowBlur = 0;
     g.font = '600 15px PopT'; g.fillStyle = '#5dff7a';
     const R = game.R, secs = R && R.t ? Math.floor(R.t) : 0;
     const sub = secs ? `Out in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}  ·  your loot is safe` : 'Your loot is safe';
@@ -2082,9 +2173,23 @@ export class Renderer {
       const a = 1 - p.t / p.life;
       if (p.dust) { const r = 3 + (p.t / p.life) * 7; g.globalAlpha = Math.max(0, a) * 0.45; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y - r * 0.5, r, 0, 7); g.fill(); continue; }
       // v2.48: spark streaks are short hot lines along their velocity
-      if (p.sp) { const k = Math.max(0, a), v = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / v, uy = p.vy / v, L = (p.len || 8) * (0.35 + k * 0.65); g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = k; g.strokeStyle = p.c; g.lineWidth = 2.4 * k + 0.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - ux * L, p.y - uy * L); g.stroke(); g.restore(); continue; }
-      g.globalAlpha = Math.max(0, a); g.fillStyle = p.c;
-      g.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
+      // v2.50: with a hot glow at the head and a white core, drawn additively
+      if (p.sp) {
+        const k = Math.max(0, a), v = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / v, uy = p.vy / v, L = (p.len || 8) * (0.35 + k * 0.65);
+        g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = k; g.strokeStyle = p.c; g.lineWidth = 2.4 * k + 0.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - ux * L, p.y - uy * L); g.stroke();
+        if (typeof p.c === 'string' && p.c[0] === '#') {
+          const hr = 8 + 10 * k; g.globalAlpha = k * 0.75; g.drawImage(this.orb(hexRGB(p.c)), p.x - hr, p.y - hr, hr * 2, hr * 2);
+          g.globalAlpha = k; g.strokeStyle = '#fffaf0'; g.lineWidth = 1.1 * k + 0.3; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - ux * L * 0.55, p.y - uy * L * 0.55); g.stroke();
+        }
+        g.restore(); continue;
+      }
+      // v2.50: every chip is a small rounded ember with a white-hot centre and a soft additive halo
+      const k = Math.max(0, a);
+      if (typeof p.c === 'string' && p.c[0] === '#') {
+        g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = k * 0.55; const hr = 9 + 5 * k; g.drawImage(this.orb(hexRGB(p.c)), p.x - hr, p.y - hr, hr * 2, hr * 2); g.restore();
+        g.globalAlpha = k; g.fillStyle = p.c; this.rr(g, p.x - 2.6, p.y - 2.6, 5.2, 5.2, 1.6); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.78)'; this.rr(g, p.x - 1.2, p.y - 1.4, 2.4, 2, 0.8); g.fill();
+      } else { g.globalAlpha = k; g.fillStyle = p.c; g.fillRect(p.x - 2.5, p.y - 2.5, 5, 5); }
     }
     // v2.48: hot stars that flash where a hit or a pickup lands
     for (const q of game.stars || []) {
@@ -2352,6 +2457,16 @@ export class Renderer {
       if (a.y < -10) { a.y = VH + 10; a.x = Math.random() * VW; }
       if (a.x < -10) a.x = VW + 10; if (a.x > VW + 10) a.x = -10;
     }
+    // v2.50: a few big out-of-focus light orbs drifting through the air (bokeh), from cached glow sprites
+    {
+      const glow = theme.glow || rim, orbA = this.orb(rim), orbB = this.orb(glow), n = q === 'high' ? 7 : 4;
+      for (let i = 0; i < n; i++) {
+        const s = 38 + ((i * 37) % 64), sp = 5 + (i % 3) * 5;
+        const x = ((i * 211.3 + t * sp) % (VW + 220)) - 110, y = VH * (0.2 + 0.6 * (((i * 0.37 + 0.13) % 1))) + Math.sin(t * 0.4 + i * 1.7) * 24;
+        g.globalAlpha = (0.04 + 0.055 * (0.5 + 0.5 * Math.sin(t * 0.5 + i * 2.3))) * (q === 'high' ? 1 : 0.7);
+        g.drawImage(i % 3 === 2 ? orbB : orbA, x - s, y - s, s * 2, s * 2);
+      }
+    }
     g.restore();
   }
 
@@ -2368,11 +2483,33 @@ export class Renderer {
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + w - c, y); g.lineTo(x + w, y + c); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath();
   }
   card(g, x, y, w, h, acc = '#9aa0b8', o = {}) {
-    // v2.36 Signal: flat, square, a thin line, a coloured edge on the left
+    // v2.50: glass slab: rounded corners, a dark vertical gradient, a soft drop shadow, a glassy top sheen,
+    // a thin moonlit rim and a glowing accent rail down the left. Still cheap (one path reused).
+    const r = Math.min(o.r == null ? 10 : o.r, w / 2, h / 2);
     g.save();
-    g.fillStyle = o.bg0 || 'rgba(8,9,12,0.66)'; g.fillRect(x, y, w, h);
-    g.strokeStyle = 'rgba(241,236,224,0.12)'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-    if (acc && !o.noLine) { g.fillStyle = acc; g.fillRect(x, y, 3, h); }
+    if (!o.noShadow) { g.fillStyle = 'rgba(0,0,0,0.26)'; this.rr(g, x + 1.5, y + 3, w, h, r); g.fill(); }
+    this.rr(g, x, y, w, h, r);
+    if (o.bg0) { g.fillStyle = o.bg0; g.fill(); }
+    else {
+      const gr = g.createLinearGradient(0, y, 0, y + h);
+      gr.addColorStop(0, 'rgba(26,29,39,0.84)'); gr.addColorStop(0.45, 'rgba(13,15,22,0.80)'); gr.addColorStop(1, 'rgba(7,8,13,0.86)');
+      g.fillStyle = gr; g.fill();
+    }
+    // glassy highlight across the top third
+    g.save(); this.rr(g, x, y, w, h, r); g.clip();
+    const sh = g.createLinearGradient(0, y, 0, y + Math.min(h, 30));
+    sh.addColorStop(0, 'rgba(255,255,255,0.09)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sh; g.fillRect(x, y, w, Math.min(h, 30));
+    if (acc && !o.noLine) {
+      // accent rail with a soft bleed into the panel
+      const bg = g.createLinearGradient(x, 0, x + 44, 0);
+      bg.addColorStop(0, hexRGBA(acc, 0.22)); bg.addColorStop(1, hexRGBA(acc, 0));
+      g.fillStyle = bg; g.fillRect(x, y, 44, h);
+      g.fillStyle = acc; g.fillRect(x, y, 3.5, h);
+      g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(x, y, 1, h);
+    }
+    g.restore();
+    g.strokeStyle = 'rgba(241,236,224,0.16)'; g.lineWidth = 1; this.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0.5, r - 0.5)); g.stroke();
     g.restore();
   }
   // old name, same look
@@ -2382,11 +2519,14 @@ export class Renderer {
   // a small chip with a coloured dot, like a label on a pop card
   tag(g, text, x, y, acc = '#ff9d3d', fg = '#f4ead6') {
     g.save(); g.font = '700 12px PopT'; g.textBaseline = 'middle';
-    const w = g.measureText(text).width + 24;
-    g.fillStyle = 'rgba(12,14,19,0.92)'; g.fillRect(x, y, w, 19);
-    g.strokeStyle = 'rgba(255,255,255,0.14)'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, 18);
-    g.fillStyle = acc; g.fillRect(x + 7, y + 6.5, 6, 6);
-    g.fillStyle = fg; g.fillText(text, x + 17, y + 10);
+    const w = g.measureText(text).width + 26;
+    const gr = g.createLinearGradient(0, y, 0, y + 20); gr.addColorStop(0, 'rgba(28,31,42,0.95)'); gr.addColorStop(1, 'rgba(9,10,15,0.95)');
+    this.rr(g, x, y, w, 20, 10); g.fillStyle = gr; g.fill();
+    g.save(); this.rr(g, x, y, w, 20, 10); g.clip(); g.fillStyle = hexRGBA(acc, 0.2); g.fillRect(x, y, 34, 20); g.restore();
+    g.strokeStyle = hexRGBA(acc, 0.45); g.lineWidth = 1; this.rr(g, x + 0.5, y + 0.5, w - 1, 19, 9.5); g.stroke();
+    g.fillStyle = acc; g.beginPath(); g.arc(x + 11, y + 10, 3.2, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.arc(x + 10, y + 9, 1, 0, 7); g.fill();
+    g.fillStyle = fg; g.fillText(text, x + 18, y + 10.5);
     g.restore();
     return w;
   }
@@ -2520,13 +2660,20 @@ export class Renderer {
         const sh = H.shake > 0 ? Math.sin(t * 95) * H.shake * 12 : 0;
         const SW = 42, SG = 3, sx0 = px0 + 10, sy0 = py0 + 21;
         this._segAt = (i) => ({ x: sx0 + i * (SW + SG) + SW / 2, y: sy0 + 4 });
+        // v2.50: gel-capsule health segments: a dark rounded socket, a glossy red gradient fill and a soft glow when low
+        const hpGrad = g.createLinearGradient(0, sy0, 0, sy0 + 9);
+        hpGrad.addColorStop(0, '#ff9098'); hpGrad.addColorStop(0.45, '#ff5265'); hpGrad.addColorStop(1, '#c9233a');
+        if (low) { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.22 + 0.16 * (0.5 + 0.5 * Math.sin(t * 4)); g.fillStyle = '#ff3a4a'; this.rr(g, sx0 - 4, sy0 - 3, PW - 74, 15, 7); g.fill(); g.restore(); }
         for (let i = 0; i < m.maxHp; i++) {
           const x = sx0 + i * (SW + SG) + sh, full = i < m.hp;
           const gn = H.gain[i] != null && H.gain[i] < 0.4 ? 1 - H.gain[i] / 0.4 : 0;
           const beat = full && low ? 0.75 + Math.max(0, Math.sin(t * 4)) * 0.25 : 1;
-          g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x, sy0, SW, 8.5);
-          if (full) { g.globalAlpha = beat; g.fillStyle = '#ff5a6a'; g.fillRect(x, sy0, SW, 8.5); g.fillStyle = 'rgba(255,255,255,0.3)'; g.fillRect(x, sy0, SW, 3); g.globalAlpha = 1; }
-          if (gn > 0) { g.fillStyle = `rgba(255,255,255,${gn * 0.7})`; g.fillRect(x, sy0, SW, 8.5); }
+          this.rr(g, x, sy0, SW, 9, 4.5); g.fillStyle = 'rgba(255,255,255,0.08)'; g.fill();
+          if (full) {
+            g.globalAlpha = beat; this.rr(g, x, sy0, SW, 9, 4.5); g.fillStyle = hpGrad; g.fill();
+            g.fillStyle = 'rgba(255,255,255,0.36)'; this.rr(g, x + 3, sy0 + 1.2, SW - 6, 2.4, 1.2); g.fill(); g.globalAlpha = 1;
+          }
+          if (gn > 0) { g.fillStyle = `rgba(255,255,255,${gn * 0.75})`; this.rr(g, x, sy0, SW, 9, 4.5); g.fill(); }
         }
         this.drawShards(g, H);
         // scrap, at the right end of the panel
@@ -2657,10 +2804,14 @@ export class Renderer {
       const rise = (1 - Math.min(1, c.t / 0.25)) * 8;
       g.save(); g.globalAlpha = Math.max(0, a);
       g.translate(x + (right ? 0 : w), y + h / 2 + rise); g.scale(sc, sc); g.translate(right ? 0 : -w, -h / 2);
-      g.fillStyle = 'rgba(0,0,0,0.3)'; this.rr(g, 0, 3, w, h, 9); g.fill();
-      g.fillStyle = 'rgba(14,9,22,0.8)'; this.rr(g, 0, 0, w, h, 9); g.fill();
-      g.strokeStyle = 'rgba(255,240,207,0.08)'; g.lineWidth = 1; this.rr(g, 0.5, 0.5, w - 1, h - 1, 8.5); g.stroke();
-      g.fillStyle = c.col; this.rr(g, 5, 7, 2.5, h - 14, 1.25); g.fill();
+      g.fillStyle = 'rgba(0,0,0,0.3)'; this.rr(g, 0, 3, w, h, 10); g.fill();
+      const pg = g.createLinearGradient(0, 0, 0, h); pg.addColorStop(0, 'rgba(28,31,42,0.9)'); pg.addColorStop(1, 'rgba(9,10,16,0.88)');
+      this.rr(g, 0, 0, w, h, 10); g.fillStyle = pg; g.fill();
+      g.save(); this.rr(g, 0, 0, w, h, 10); g.clip();
+      const pl = g.createLinearGradient(0, 0, Math.min(w, 90), 0); pl.addColorStop(0, hexRGBA(c.col, 0.2)); pl.addColorStop(1, hexRGBA(c.col, 0)); g.fillStyle = pl; g.fillRect(0, 0, Math.min(w, 90), h);
+      g.fillStyle = c.col; g.fillRect(4, 7, 3.5, h - 14);
+      g.restore();
+      g.strokeStyle = hexRGBA(c.col, 0.42); g.lineWidth = 1; this.rr(g, 0.5, 0.5, w - 1, h - 1, 9.5); g.stroke();
       g.font = tf; g.fillStyle = c.col; g.shadowColor = c.col; g.shadowBlur = c.big ? 14 : 8;
       g.fillText(c.title, 16, c.big ? 30 : 23); g.shadowBlur = 0;
       let yy = c.big ? 30 : 23;
@@ -2686,6 +2837,10 @@ export class Renderer {
     g.save();
     this.card(g, X, Y, W, H, null, { noLine: true, r: 12 });
     g.save(); this.rr(g, X, Y, W, H, 12); g.clip();
+    // v2.50: a slow specular sweep across the glass strip
+    { const sw = 90, sx = X - sw + ((t * 70) % (W + sw * 2));
+      const sg = g.createLinearGradient(sx, 0, sx + sw, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.07)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = sg; g.beginPath(); g.moveTo(sx, Y); g.lineTo(sx + sw, Y); g.lineTo(sx + sw - 30, Y + H); g.lineTo(sx - 30, Y + H); g.fill(); }
     // ticks scroll with you
     g.strokeStyle = 'rgba(244,234,214,0.3)'; g.lineWidth = 1.2;
     const step = 160, off = ((px % step) + step) % step;
@@ -2719,13 +2874,14 @@ export class Renderer {
       const d = mk.x - px; const k = Math.max(-1, Math.min(1, d / RANGE));
       const sx = X + W / 2 + k * (W / 2 - 12), sy = Y + 15;
       const edge = Math.abs(d) > RANGE;
-      g.fillStyle = mk.col; g.beginPath();
+      // v2.50: markers glow in their own colour so the important ones (extract, drop here) pop out of the glass
+      g.save(); g.fillStyle = mk.col; g.shadowColor = mk.col; g.shadowBlur = mk.pri >= 2 ? 10 : 4; g.beginPath();
       if (edge) { const dir = Math.sign(d); g.moveTo(sx + dir * 6, sy); g.lineTo(sx - dir * 2, sy - 6); g.lineTo(sx - dir * 2, sy + 6); }
       else if (mk.shape === 'tri') { g.moveTo(sx, sy + 6); g.lineTo(sx - 6, sy - 5); g.lineTo(sx + 6, sy - 5); }
       else if (mk.shape === 'sq') this.rr(g, sx - 4, sy - 4, 8, 8, 2);
       else if (mk.shape === 'dia') { g.moveTo(sx, sy - 5); g.lineTo(sx + 5, sy); g.lineTo(sx, sy + 5); g.lineTo(sx - 5, sy); }
       else { g.arc(sx, sy, 4 + Math.sin(t * 10) * 1, 0, 7); }
-      g.fill();
+      g.fill(); g.restore();
       const nmL = mk.label === 'EXTRACT' ? 'Extract' : mk.label === 'DROP' ? 'Drop here' : mk.label;
       if (mk.label && (mk.pri >= 2 || (mk.label === 'EXTRACT' && R.exitOpen))) mk.lab = { text: nmL + (mk.label === '!' ? '' : ' ' + Math.round(Math.abs(d) / TILE) + ' m'), x: Math.max(X + 40, Math.min(X + W - 40, sx)) };
     }
@@ -2884,19 +3040,22 @@ export class Renderer {
       else if (sl.scrap) this.scrap(g, cx, cy, this.t);
       else if (sl.item) A.drawItemIcon(g, sl.item, cx, cy, sz / 50, ITEMS[sl.item].color);
     };
+    const slotGrad = (y, h) => { const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, 'rgba(30,34,46,0.82)'); gr.addColorStop(1, 'rgba(8,9,14,0.84)'); return gr; };
     const small = (sl, i, x, y, w, h) => {
-      const fl = flash(i, sl), carry = sl.item && sl.key === '1';
+      const fl = flash(i, sl), carry = sl.item && sl.key === '1', rc = sl.kit ? rarityOf(sl.kit[1]).col : null;
       g.save();
-      g.fillStyle = 'rgba(8,9,12,0.6)'; g.fillRect(x, y, w, h);
-      g.strokeStyle = fl > 0 ? '#fff' : carry ? '#d9b860' : 'rgba(241,236,224,0.16)'; g.lineWidth = fl > 0 || carry ? 1.5 : 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-      if (sl.kit) { g.fillStyle = rarityOf(sl.kit[1]).col; g.fillRect(x + 1, y + h - 2, w - 2, 1.5); }
+      this.rr(g, x, y, w, h, 7); g.fillStyle = slotGrad(y, h); g.fill();
+      if (rc) { g.save(); this.rr(g, x, y, w, h, 7); g.clip(); g.fillStyle = hexRGBA(rc, 0.1); g.fillRect(x, y, w, h); g.restore(); }
+      this.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, 6.5);
+      g.strokeStyle = fl > 0 ? '#fff' : carry ? '#ffc83d' : rc ? hexRGBA(rc, 0.5) : 'rgba(241,236,224,0.18)'; g.lineWidth = fl > 0 || carry ? 1.5 : 1; g.stroke();
+      if (rc) { g.save(); this.rr(g, x, y, w, h, 7); g.clip(); g.fillStyle = rc; this.rr(g, x + 3, y + h - 3.5, w - 6, 2.5, 1.25); g.fill(); g.restore(); }
       if (sl.off) g.globalAlpha = 0.4;
       if (sl.item || sl.kit || sl.scrap) drawIcon(sl, x + w / 2 + 3, y + h / 2, Math.min(w, h) * 0.78);
       else { g.font = '600 8.5px PopT'; g.fillStyle = 'rgba(241,236,224,0.32)'; g.textAlign = 'center'; g.fillText('Empty', x + w / 2 + 3, y + h / 2 + 3); }
       g.globalAlpha = 1;
-      if (sl.cd > 0.02) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x + 1, y + 1, (w - 2) * Math.min(1, sl.cd), h - 2); }
-      if (!this.touch) { g.font = '700 8px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.textAlign = 'left'; g.fillText(sl.key, x + 4, y + 10); }
-      if (sl.n != null) { g.font = '700 9.5px PopT'; g.textAlign = 'right'; g.fillStyle = sl.n > 0 ? '#f1ece0' : '#ff6a5e'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(sl.n > 9999 ? Math.floor(sl.n / 1000) + 'k' : String(sl.n), x + w - 4, y + h - 5); }
+      if (sl.cd > 0.02) { g.save(); this.rr(g, x + 1, y + 1, w - 2, h - 2, 6); g.clip(); g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x + 1, y + 1, (w - 2) * Math.min(1, sl.cd), h - 2); g.restore(); }
+      if (!this.touch) { g.font = '700 8px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.textAlign = 'left'; g.fillText(sl.key, x + 5, y + 11); }
+      if (sl.n != null) { g.font = '700 9.5px PopT'; g.textAlign = 'right'; g.fillStyle = sl.n > 0 ? '#f1ece0' : '#ff6a5e'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(sl.n > 9999 ? Math.floor(sl.n / 1000) + 'k' : String(sl.n), x + w - 5, y + h - 6); }
       g.restore();
     };
     if (this.touch) {
@@ -2906,17 +3065,25 @@ export class Renderer {
     }
     const BW = 197, BH = 53, x0 = VW - 14 - BW, y0 = VH - 14 - BH;
     // the weapon card
-    { const sl = slots[1], fl = flash(1, sl), it = sl.kit[1], rc = rarityOf(it).col;
+    { const sl = slots[1], fl = flash(1, sl), it = sl.kit[1], rc = rarityOf(it).col, rgb = hexRGB(rc);
       g.save();
-      g.fillStyle = 'rgba(8,9,12,0.66)'; g.fillRect(x0, y0, BW, BH);
-      g.strokeStyle = fl > 0 ? '#fff' : 'rgba(241,236,224,0.14)'; g.lineWidth = fl > 0 ? 1.5 : 1; g.strokeRect(x0 + 0.5, y0 + 0.5, BW - 1, BH - 1);
-      g.fillStyle = `rgba(${hexRGB(rc)},0.1)`; g.fillRect(x0 + 3, y0 + 3, 49, 47);
-      drawIcon(sl, x0 + 27, y0 + 26, 44);
-      g.font = '700 13px Cond'; g.fillStyle = '#f1ece0'; g.textAlign = 'left'; g.fillText(it.name, x0 + 60, y0 + 22);
-      g.font = '700 8px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.fillText('2', x0 + 60, y0 + 38);
-      g.font = '500 8.5px PopT'; g.fillText(sl.cd > 0.02 ? 'Swinging' : (CHARGE_BASES.has(it.base) ? 'Hold to charge' : 'Tap to swing'), x0 + 70, y0 + 38);
-      g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x0 + 60, y0 + 44, BW - 72, 2.5);
-      g.fillStyle = rc; g.fillRect(x0 + 60, y0 + 44, (BW - 72) * (sl.cd > 0.02 ? 1 - Math.min(1, sl.cd) : 1), 2.5);
+      // v2.50: glass card with a rarity-coloured aura around the weapon art and a glowing rarity rail
+      g.fillStyle = 'rgba(0,0,0,0.28)'; this.rr(g, x0 + 1.5, y0 + 3, BW, BH, 12); g.fill();
+      this.rr(g, x0, y0, BW, BH, 12); g.fillStyle = slotGrad(y0, BH); g.fill();
+      g.save(); this.rr(g, x0, y0, BW, BH, 12); g.clip();
+      const aura = g.createRadialGradient(x0 + 28, y0 + 26, 2, x0 + 28, y0 + 26, 58);
+      aura.addColorStop(0, `rgba(${rgb},${fl > 0 ? 0.42 : 0.26})`); aura.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = aura; g.fillRect(x0, y0, 70, BH);
+      const sh = g.createLinearGradient(0, y0, 0, y0 + 26); sh.addColorStop(0, 'rgba(255,255,255,0.08)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(x0, y0, BW, 26);
+      g.fillStyle = rc; this.rr(g, x0, y0 + 6, 3, BH - 12, 1.5); g.fill();
+      g.restore();
+      this.rr(g, x0 + 0.5, y0 + 0.5, BW - 1, BH - 1, 11.5); g.strokeStyle = fl > 0 ? '#fff' : `rgba(${rgb},0.45)`; g.lineWidth = fl > 0 ? 1.6 : 1; g.stroke();
+      drawIcon(sl, x0 + 28, y0 + 26, 44);
+      g.font = '700 13px Cond'; g.fillStyle = '#f1ece0'; g.textAlign = 'left'; g.fillText(it.name, x0 + 62, y0 + 22);
+      g.font = '700 8px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.fillText('2', x0 + 62, y0 + 38);
+      g.font = '500 8.5px PopT'; g.fillText(sl.cd > 0.02 ? 'Swinging' : (CHARGE_BASES.has(it.base) ? 'Hold to charge' : 'Tap to swing'), x0 + 72, y0 + 38);
+      this.rr(g, x0 + 62, y0 + 44, BW - 74, 3, 1.5); g.fillStyle = 'rgba(255,255,255,0.08)'; g.fill();
+      this.rr(g, x0 + 62, y0 + 44, Math.max(3, (BW - 74) * (sl.cd > 0.02 ? 1 - Math.min(1, sl.cd) : 1)), 3, 1.5); g.fillStyle = rc; g.fill();
       g.restore(); }
     // the small slots above it: carried part, sidearm, gadget, scrap
     const sw = 45, sh = 27, sy = y0 - 4 - sh;
@@ -2931,7 +3098,9 @@ export class Renderer {
     if (pu > 0) { g.translate(x + 68, y + 20); g.scale(1 + pu * 0.12, 1 + pu * 0.12); g.translate(-x - 68, -y - 20); }
     this.card(g, x, y, 136, 40, '#ffc83d', pu > 0 ? { bg0: `rgba(${60 + pu * 40},${44 + pu * 30},12,0.9)` } : {});
     this.scrap(g, x + 28, y + 20, this.t * (1 + pu * 6));
-    g.font = '700 16px Cond'; g.fillStyle = pu > 0 ? '#fff1b8' : '#ffc83d'; g.fillText(String(Math.round(H.scr ?? this.sv.scraps)), x + 46, y + 27);
+    g.font = '700 16px Cond'; g.fillStyle = pu > 0 ? '#fff1b8' : '#ffd257';
+    g.shadowColor = 'rgba(255,180,40,0.75)'; g.shadowBlur = 6 + pu * 12; // v2.50: warm halo on the scrap count
+    g.fillText(String(Math.round(H.scr ?? this.sv.scraps)), x + 46, y + 27); g.shadowBlur = 0;
     g.restore();
     for (const p of H.plus || []) {
       const u = p.t / 1.1; if (u >= 1) continue;

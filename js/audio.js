@@ -4,7 +4,7 @@ let musicOn = false, chase = 0, chaseTarget = 0, musicTimer = null, step = 0, th
 const vol = { sfx: 0.8, music: 0.6 };
 
 export function initAudio() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  if (ctx) { if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) { /* blocked */ } } return; }
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
@@ -15,34 +15,39 @@ export function initAudio() {
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  } catch (e) { ctx = null; }
+  } catch (e) { ctx = null; noiseBuf = null; master = null; sfxGain = null; musGain = null; }
 }
 
 // v2.35: no sound while the game is in a hidden tab (music kept playing, and stuttered, when you switched tabs)
-if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { try { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); } catch (e) { /* no audio */ } });
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { try { if (!ctx) return; if (document.hidden) { if (ctx.state === 'running') ctx.suspend(); } else if (ctx.state === 'suspended') ctx.resume(); } catch (e) { /* no audio */ } });
 
 export function setVolumes(sfx, music) {
-  vol.sfx = sfx; vol.music = music;
-  if (sfxGain) sfxGain.gain.value = sfx;
-  if (musGain) musGain.gain.value = music * 0.35;
+  const clamp01 = (v, d) => (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(1, v)) : d);
+  vol.sfx = clamp01(sfx, 0.8); vol.music = clamp01(music, 0.6);
+  if (sfxGain) sfxGain.gain.value = vol.sfx;
+  if (musGain) musGain.gain.value = vol.music * 0.35;
 }
 
 function tone(freq, dur, type = 'square', v = 0.2, slide = 0, delay = 0, dest = sfxGain) {
-  if (!ctx) return;
-  const t = ctx.currentTime + delay;
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = type; o.frequency.setValueAtTime(freq, t);
-  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
-  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-  o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.02);
+  if (!ctx || !dest) return;
+  try {
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(Math.max(20, freq || 0), t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, (freq || 0) + slide), t + dur);
+    g.gain.setValueAtTime(Math.max(0.0001, v), t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) { /* audio node error */ }
 }
 function noise(dur, v = 0.3, freq = 1200, q = 1, delay = 0, type = 'lowpass', dest = sfxGain) {
-  if (!ctx) return;
-  const t = ctx.currentTime + delay;
-  const s = ctx.createBufferSource(); s.buffer = noiseBuf;
-  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-  const g = ctx.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-  s.connect(f); f.connect(g); g.connect(dest); s.start(t); s.stop(t + dur + 0.02);
+  if (!ctx || !dest || !noiseBuf) return;
+  try {
+    const t = ctx.currentTime + delay;
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain(); g.gain.setValueAtTime(Math.max(0.0001, v), t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    s.connect(f); f.connect(g); g.connect(dest); s.start(t); s.stop(t + dur + 0.02);
+  } catch (e) { /* audio node error */ }
 }
 
 const last = {};
@@ -122,6 +127,7 @@ const THEMES = {
 let verb = null, padBus = null;
 function musicBus() {
   if (padBus) return padBus;
+  if (!ctx || !musGain) return null;
   padBus = ctx.createGain(); padBus.gain.value = 1;
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.Q.value = 0.4;
   padBus.connect(lp); lp.connect(musGain);
@@ -137,27 +143,38 @@ function musicBus() {
 }
 // one soft voice: slow attack and release, two detuned oscillators
 function pad(freq, dur, v, delay, type = 'sawtooth') {
-  const t = ctx.currentTime + delay, bus = musicBus();
-  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(v, t + Math.min(2.2, dur * 0.35));
-  g.gain.setValueAtTime(v, t + dur * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + dur + 1.2);
-  g.connect(bus);
-  for (const dt of [-6, 6]) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq; o.detune.value = dt; o.connect(g); o.start(t); o.stop(t + dur + 1.3); }
+  if (!ctx) return;
+  const bus = musicBus(); if (!bus) return;
+  try {
+    const t = ctx.currentTime + delay;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(v, t + Math.min(2.2, dur * 0.35));
+    g.gain.setValueAtTime(v, t + dur * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + dur + 1.2);
+    g.connect(bus);
+    for (const dt of [-6, 6]) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq; o.detune.value = dt; o.connect(g); o.start(t); o.stop(t + dur + 1.3); }
+  } catch (e) { /* audio */ }
 }
 function bell(freq, v, delay) {
-  const t = ctx.currentTime + delay, bus = musicBus();
-  for (const [m, a, d] of [[1, 1, 2.6], [2.76, 0.35, 1.2], [5.4, 0.12, 0.6]]) {
-    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = freq * m;
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v * a, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(g); g.connect(bus); o.start(t); o.stop(t + d + 0.05);
-  }
+  if (!ctx) return;
+  const bus = musicBus(); if (!bus) return;
+  try {
+    const t = ctx.currentTime + delay;
+    for (const [m, a, d] of [[1, 1, 2.6], [2.76, 0.35, 1.2], [5.4, 0.12, 0.6]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = freq * m;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v * a, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g); g.connect(bus); o.start(t); o.stop(t + d + 0.05);
+    }
+  } catch (e) { /* audio */ }
 }
 function wind(dur, v, delay) {
-  const t = ctx.currentTime + delay;
-  const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
-  const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.8; f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(700 + Math.random() * 500, t + dur * 0.5); f.frequency.linearRampToValueAtTime(260, t + dur);
-  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + dur * 0.4); g.gain.linearRampToValueAtTime(0.0001, t + dur);
-  s.connect(f); f.connect(g); g.connect(musGain); s.start(t); s.stop(t + dur + 0.1);
+  if (!ctx || !musGain || !noiseBuf) return;
+  try {
+    const t = ctx.currentTime + delay;
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.8; f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(700 + Math.random() * 500, t + dur * 0.5); f.frequency.linearRampToValueAtTime(260, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + dur * 0.4); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(musGain); s.start(t); s.stop(t + dur + 0.1);
+  } catch (e) { /* audio */ }
 }
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 export function setMusic(name) { theme = name; }
@@ -168,31 +185,34 @@ export function startMusic() {
   let next = ctx.currentTime + 0.1;
   const tick = () => {
     if (!musicOn || !ctx) return;
+    if (ctx.state === 'closed') { musicOn = false; return; }
     const th = THEMES[theme] || THEMES.hq;
     chase += (chaseTarget - chase) * 0.15;
     const beat = 60 / (th.bpm + chase * 36);
-    while (next < ctx.currentTime + 0.3) {
-      const delay = Math.max(0, next - ctx.currentTime);
-      const bar = Math.floor(step / 8), b = step % 8, ch = th.chords[bar % th.chords.length];
-      if (b === 0) {
-        const len = beat * 8;
-        ch.forEach((m, k) => pad(mtof(m), len, k === 0 ? 0.05 : 0.032, delay, k === 0 ? 'triangle' : 'sawtooth'));
-        tone(mtof(ch[0] - 12), len * 0.95, 'sine', 0.16, 0, delay, musGain); // sub drone
-        if (bar % 2 === 0) wind(len * 1.4, 0.05 + chase * 0.03, delay);
-      }
-      if (chase < 0.55 && b % 2 === 1 && Math.random() < th.bell) bell(mtof(th.scale[Math.floor(Math.random() * th.scale.length)]), 0.07, delay);
-      if (th.pulse && chase < 0.5 && (b === 0 || b === 4)) { tone(52, 0.18, 'sine', 0.2, -8, delay, musGain); tone(48, 0.16, 'sine', 0.15, -6, delay + 0.2, musGain); }
-      if (chase > 0.25) {
-        // chase: low pulsing ostinato on the root and a ticking clock
-        for (let q = 0; q < 4; q++) {
-          const d2 = delay + q * beat / 4;
-          tone(mtof(ch[0] - 12 + (q === 3 ? 1 : 0)), beat / 4 * 0.8, 'sawtooth', 0.07 * chase, 0, d2, musGain);
-          noise(0.025, 0.05 * chase, 7000, 1, d2, 'highpass', musGain);
+    try {
+      while (next < ctx.currentTime + 0.3) {
+        const delay = Math.max(0, next - ctx.currentTime);
+        const bar = Math.floor(step / 8), b = step % 8, ch = th.chords[bar % th.chords.length];
+        if (b === 0) {
+          const len = beat * 8;
+          ch.forEach((m, k) => pad(mtof(m), len, k === 0 ? 0.05 : 0.032, delay, k === 0 ? 'triangle' : 'sawtooth'));
+          tone(mtof(ch[0] - 12), len * 0.95, 'sine', 0.16, 0, delay, musGain); // sub drone
+          if (bar % 2 === 0) wind(len * 1.4, 0.05 + chase * 0.03, delay);
         }
-        if (b % 4 === 0) noise(0.3, 0.16 * chase, 140, 1, delay, 'lowpass', musGain);
+        if (chase < 0.55 && b % 2 === 1 && Math.random() < th.bell) bell(mtof(th.scale[Math.floor(Math.random() * th.scale.length)]), 0.07, delay);
+        if (th.pulse && chase < 0.5 && (b === 0 || b === 4)) { tone(52, 0.18, 'sine', 0.2, -8, delay, musGain); tone(48, 0.16, 'sine', 0.15, -6, delay + 0.2, musGain); }
+        if (chase > 0.25) {
+          // chase: low pulsing ostinato on the root and a ticking clock
+          for (let q = 0; q < 4; q++) {
+            const d2 = delay + q * beat / 4;
+            tone(mtof(ch[0] - 12 + (q === 3 ? 1 : 0)), beat / 4 * 0.8, 'sawtooth', 0.07 * chase, 0, d2, musGain);
+            noise(0.025, 0.05 * chase, 7000, 1, d2, 'highpass', musGain);
+          }
+          if (b % 4 === 0) noise(0.3, 0.16 * chase, 140, 1, delay, 'lowpass', musGain);
+        }
+        next += beat; step++;
       }
-      next += beat; step++;
-    }
+    } catch (e) { /* keep music loop alive */ }
     musicTimer = setTimeout(tick, 80);
   };
   tick();

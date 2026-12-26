@@ -2085,3 +2085,117 @@ html body .panel.results .raid.rdetail .rrow :is(span, b) { font-size: 12px !imp
 html body .panel.results .raid.rdetail .rrow.total { display: none !important; }
 html body .panel.results > .row:last-child { position: sticky; bottom: -1px; padding-top: 10px; margin-top: 12px; background: linear-gradient(180deg, transparent, rgba(16,18,23,.98) 30%); }
 @media (max-width: 700px) { html body .panel.guide :is(.gdloop, .gdgrid) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* v2.49: small polish and accessibility guards */
+html, body { overscroll-behavior: none; }
+canvas, img { -webkit-user-drag: none; }
+#game { display: block; }
+button { -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: default; }
+#ui input:focus-visible, #ui button:focus-visible, #ui select:focus-visible, #ui textarea:focus-visible { outline: 2px solid var(--gY); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .title .press, .title .ver, .title .motto span { animation: none !important; transition: none !important; }
+}
+
+/* ================= v2.50 Visual Overhaul =================
+   A glow-and-glass layer on top of Signal: ambient light drifting behind the home menu, a softer
+   title scene, glass panels with rim light, depth on the mode cards and the raid ticket, a lit
+   deploy stump, and small motion details. Everything here stops under prefers-reduced-motion. */
+@keyframes ovDriftA { 0% { transform: translate3d(-4%, -3%, 0) scale(1); } 50% { transform: translate3d(3%, 2%, 0) scale(1.08); } 100% { transform: translate3d(-2%, 3%, 0) scale(1.02); } }
+@keyframes ovPulse { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
+@keyframes ovSheen { 0% { transform: translateX(-140%) skewX(-18deg); } 55%, 100% { transform: translateX(380%) skewX(-18deg); } }
+
+/* --- title screen --- */
+#screen.title { box-shadow: inset 0 0 170px 24px rgba(3, 2, 7, .7); }
+#screen.title::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(44% 38% at 84% 24%, rgba(226, 40, 52, .18), transparent 70%), radial-gradient(46% 42% at 10% 16%, rgba(70, 110, 210, .12), transparent 72%); }
+#screen.title .ttl.ttlimg { animation: ovPulse 5.5s ease-in-out infinite; filter: drop-shadow(0 10px 26px rgba(0, 0, 0, .72)) drop-shadow(0 0 36px rgba(228, 44, 54, .32)); }
+#screen.title .press { border-radius: 12px !important; padding: 10px 20px 10px 26px !important; background: rgba(10, 11, 16, .76) !important; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: inset 0 0 0 1px rgba(241, 236, 224, .2), 0 8px 26px rgba(0, 0, 0, .5), 0 0 26px rgba(255, 200, 61, .1) !important; text-shadow: 0 1px 10px rgba(255, 200, 61, .35) !important; }
+#screen.title .verbtn { border-radius: 99px; padding: 5px 11px !important; background: rgba(10, 11, 16, .6); box-shadow: inset 0 0 0 1px rgba(241, 236, 224, .12); transition: color .15s, background .15s, box-shadow .15s; }
+#screen.title .verbtn:hover { background: rgba(24, 26, 34, .92); box-shadow: inset 0 0 0 1px rgba(255, 200, 61, .5), 0 0 18px rgba(255, 200, 61, .18); text-decoration: none !important; }
+#screen.title .lbar { box-shadow: 0 0 0 2.5px #0e0916, 0 0 0 4px rgba(255, 240, 207, .13), 0 0 26px rgba(232, 35, 58, .28); }
+#screen.title .lbar i { background: linear-gradient(90deg, #e8233a, #ff7a4a 55%, #ffc531) !important; box-shadow: 0 0 14px rgba(255, 120, 70, .6); }
+
+/* --- home menu: ambient light drifting behind everything --- */
+#screen.menu.home.sg::after { content: ''; position: absolute; inset: -18%; z-index: -1; pointer-events: none;
+  background: radial-gradient(34% 38% at 32% 40%, rgba(232, 35, 58, .26), transparent 70%), radial-gradient(30% 34% at 74% 64%, rgba(255, 197, 49, .15), transparent 70%), radial-gradient(36% 40% at 56% 18%, rgba(110, 160, 255, .13), transparent 72%);
+  animation: ovDriftA 22s ease-in-out infinite alternate; will-change: transform; }
+.home.sg .sgstage::before { content: ''; position: absolute; left: 50%; top: 14px; width: 340px; height: 340px; transform: translateX(-50%); z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 197, 49, .18), rgba(232, 35, 58, .08) 46%, transparent 70%); animation: ovPulse 6s ease-in-out infinite; }
+.home.sg .sgname { text-shadow: 0 2px 12px rgba(0, 0, 0, .85), 0 0 18px rgba(255, 255, 255, .14); }
+
+/* rail: darker glass with a glow on the active tile */
+.sgrail { background: linear-gradient(180deg, rgba(24, 27, 35, .97), rgba(11, 13, 18, .97)) !important; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px rgba(241, 236, 224, .06) !important; }
+.sgtab { transition: background .15s, color .15s, box-shadow .15s, transform .12s; }
+.sgrail .sgtab:hover { background: rgba(241, 236, 224, .08); }
+.sgrail .sgtab.on, .sgrail .sgtab.on:hover { background: linear-gradient(180deg, #ff4a58, #e8233a 55%, #c4192e) !important; color: #fff !important; box-shadow: 0 6px 16px rgba(232, 35, 58, .45), inset 0 1px 0 rgba(255, 255, 255, .3) !important; }
+.sgtab:active { transform: scale(.95); }
+
+/* top chips and the news pill */
+html:not(#_):not(#_) body .home.sg .sgchip { background: linear-gradient(180deg, rgba(30, 34, 45, .94), rgba(12, 14, 19, .94)) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 0 0 1px rgba(241, 236, 224, .08), 0 4px 12px rgba(0, 0, 0, .35) !important; }
+html:not(#_):not(#_) body .home.sg .sgnews { background: linear-gradient(90deg, rgba(30, 27, 24, .94), rgba(14, 15, 20, .94)) !important; box-shadow: inset 3px 0 0 var(--sg-red), 0 6px 18px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .08) !important; transition: transform .14s, box-shadow .14s; }
+html:not(#_):not(#_) body .home.sg .sgnews:hover { transform: translateY(-1px); box-shadow: inset 3px 0 0 #ff5a66, 0 10px 22px rgba(0, 0, 0, .4), 0 0 20px rgba(232, 35, 58, .22), inset 0 1px 0 rgba(255, 255, 255, .1) !important; }
+
+/* mode cards: glossy gradients, sheen on the top edge, coloured light when hovered */
+.home.sg .sgmode { box-shadow: 0 6px 18px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .16) !important; transition: transform .16s cubic-bezier(.2, .9, .3, 1), filter .16s, box-shadow .16s; }
+.home.sg .sgmode.primary { background: linear-gradient(155deg, #ff4757 0%, #e8233a 48%, #b31327 100%) !important; box-shadow: 0 8px 22px rgba(232, 35, 58, .38), inset 0 1px 0 rgba(255, 255, 255, .3) !important; }
+.home.sg .sgmode:nth-child(2):not(.locked) { background: linear-gradient(155deg, #ffda66 0%, #ffc531 55%, #e3a10f 100%) !important; }
+.home.sg .sgmode:nth-child(3):not(.locked) { background: linear-gradient(155deg, #cbe3f7 0%, #a9cbe6 55%, #7fa9ce 100%) !important; }
+.home.sg .sgmode:nth-child(4):not(.locked) { background: linear-gradient(155deg, #fffaf0 0%, #f1ece0 55%, #d8cfbd 100%) !important; }
+.home.sg .sgmode:hover { transform: translateY(-4px); filter: brightness(1.05); box-shadow: 0 14px 30px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .2) !important; }
+.home.sg .sgmode.primary:hover { box-shadow: 0 14px 32px rgba(232, 35, 58, .55), inset 0 1px 0 rgba(255, 255, 255, .35) !important; }
+.home.sg .sgmode:nth-child(2):not(.locked):hover { box-shadow: 0 14px 30px rgba(255, 197, 49, .45), inset 0 1px 0 rgba(255, 255, 255, .5) !important; }
+.home.sg .sgmode:nth-child(3):not(.locked):hover { box-shadow: 0 14px 30px rgba(145, 190, 230, .45), inset 0 1px 0 rgba(255, 255, 255, .5) !important; }
+.home.sg .sgmode:nth-child(4):not(.locked):hover { box-shadow: 0 14px 30px rgba(241, 236, 224, .3), inset 0 1px 0 #fff !important; }
+.home.sg .sgmode:active { transform: translateY(-1px) scale(.98); }
+
+/* raid ticket: glass panel, framed art, lit options, a deploy stump with a sheen */
+.home.sg .sgraid { background: linear-gradient(180deg, rgba(26, 29, 38, .97), rgba(11, 13, 18, .97)) !important; box-shadow: 0 18px 44px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .1) !important; }
+.home.sg .sgraid .sgart { position: relative; box-shadow: 0 6px 18px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(241, 236, 224, .12); }
+.home.sg .sgraid .sgart::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(0, 0, 0, 0) 58%, rgba(11, 13, 18, .55) 100%), radial-gradient(80% 60% at 50% 0%, rgba(255, 255, 255, .08), transparent 70%); }
+.home.sg .sgdiff { background: rgba(241, 236, 224, .055); transition: background .14s, box-shadow .14s, transform .14s; }
+.home.sg .sgdiff:hover { background: rgba(241, 236, 224, .1); }
+.home.sg .sgdiff.on, .home.sg .sgdiff.on:hover { background: linear-gradient(180deg, #fffdf6, #ece5d4) !important; box-shadow: 0 4px 14px rgba(0, 0, 0, .35), inset 0 1px 0 #fff !important; }
+.home.sg .sgdeploy { overflow: hidden; background: linear-gradient(180deg, #f43046 0%, #e8233a 45%, #b8162a 100%) !important; box-shadow: 0 8px 24px rgba(232, 35, 58, .34), inset 0 1px 0 rgba(255, 255, 255, .24) !important; transition: filter .14s, transform .12s, box-shadow .14s; }
+.home.sg .sgdeploy::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 64px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .26), transparent); transform: translateX(-140%) skewX(-18deg); animation: ovSheen 3.8s ease-in-out infinite; pointer-events: none; }
+.home.sg .sgdeploy:hover { filter: brightness(1.08); box-shadow: 0 10px 30px rgba(232, 35, 58, .5), inset 0 1px 0 rgba(255, 255, 255, .3) !important; }
+.home.sg .sgdeploy:active { transform: translateY(1px); }
+
+/* --- every panel: glass gradient, rim light, smoother headers and buttons --- */
+html:not(#_):not(#_) body .panel { background: linear-gradient(180deg, rgba(27, 30, 40, .97), rgba(13, 15, 20, .975) 45%, rgba(9, 10, 15, .98)) !important; box-shadow: 0 24px 60px rgba(0, 0, 0, .65), 0 0 0 1px rgba(241, 236, 224, .08), inset 0 1px 0 rgba(255, 255, 255, .09) !important; }
+html:not(#_):not(#_) body .panel.fullpage { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06) !important; }
+html:not(#_):not(#_) body .panel .phead { background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .035)) !important; box-shadow: inset 0 -1px 0 rgba(241, 236, 224, .08) !important; }
+html:not(#_):not(#_) body .panel .btn, html:not(#_):not(#_) body #screen .row .btn { transition: background .15s, box-shadow .15s, color .15s, transform .1s; }
+html:not(#_):not(#_) body .panel .btn:hover, html:not(#_):not(#_) body #screen .row .btn:hover { background: rgba(241, 236, 224, .12) !important; box-shadow: inset 0 0 0 1px rgba(241, 236, 224, .7), 0 0 18px rgba(241, 236, 224, .12) !important; }
+html:not(#_):not(#_) body .panel .btn:active, html:not(#_):not(#_) body #screen .row .btn:active { transform: translateY(1px) scale(.985); }
+html:not(#_):not(#_) body .panel .btn.primary, html:not(#_):not(#_) body #screen .row .btn.primary { background: linear-gradient(180deg, #fffdf7, #e9e2d2) !important; color: var(--sg-ink) !important; box-shadow: 0 4px 14px rgba(0, 0, 0, .35), inset 0 1px 0 #fff !important; }
+html:not(#_):not(#_) body .panel .btn.primary:hover, html:not(#_):not(#_) body #screen .row .btn.primary:hover { background: linear-gradient(180deg, #ffffff, #f4efe3) !important; box-shadow: 0 6px 20px rgba(0, 0, 0, .4), 0 0 22px rgba(241, 236, 224, .25), inset 0 1px 0 #fff !important; }
+html:not(#_):not(#_) body .panel .btn.danger { box-shadow: inset 0 0 0 1px rgba(232, 35, 58, .55) !important; }
+html:not(#_):not(#_) body .panel .btn.danger:hover { background: rgba(232, 35, 58, .18) !important; box-shadow: inset 0 0 0 1px rgba(255, 120, 130, .85), 0 0 18px rgba(232, 35, 58, .22) !important; }
+html:not(#_):not(#_) body .panel.news .upd { background: linear-gradient(180deg, rgba(32, 35, 47, .92), rgba(15, 17, 23, .94)) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07) !important; }
+html:not(#_):not(#_) body .panel.news .upd.new { border-left-color: var(--t-gold, #ffc531) !important; box-shadow: inset 3px 0 0 var(--t-gold, #ffc531), 0 0 26px rgba(255, 197, 49, .12), inset 0 1px 0 rgba(255, 255, 255, .09) !important; }
+html:not(#_):not(#_) body .panel ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, rgba(241, 236, 224, .34), rgba(241, 236, 224, .16)); border-radius: 8px; }
+html:not(#_):not(#_) body .panel .invtile { transition: transform .12s, box-shadow .12s, background .12s; }
+html:not(#_):not(#_) body .panel .invtile:hover { transform: translateY(-1px); }
+html:not(#_):not(#_) body .panel .seg { overflow: hidden; }
+#ui input[type=range] { accent-color: #e8233a; }
+#ui :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--gY, #ffc531) !important; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  #screen.menu.home.sg::after, #screen.title .ttl.ttlimg, .home.sg .sgstage::before, .home.sg .sgdeploy::before, #screen.title .lbar i { animation: none !important; }
+  .home.sg .sgmode, .home.sg .sgdiff, .home.sg .sgnews, .sgtab, .home.sg .sgdeploy { transition: none !important; }
+}
+
+/* v2.52: upright phones get a clear turn card: the 16:9 stage is unreadable in portrait */
+#rotate { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; background: #0e0c12; color: var(--cream, #fff0cf); text-align: center; font: 600 18px/1.35 'PopT', system-ui, sans-serif; }
+#rotate[hidden] { display: none !important; }
+#rotate .rphone { width: 46px; height: 78px; border: 4px solid currentColor; border-radius: 10px; animation: rturn 1.8s ease-in-out infinite; }
+#rotate b { font: 700 22px/1.1 'Pop', system-ui, sans-serif; color: var(--yellow, #ffcf6a); }
+#rotate small { opacity: .75; font-size: 14px; }
+@keyframes rturn { 0%, 20% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) { #rotate .rphone { animation: none; transform: rotate(-90deg); } }
+/* v2.52: phone-sized touch targets in landscape: the small buttons were only 30-39px on a 390px tall screen */
+@media (pointer: coarse) {
+  #touch .tb { min-width: 44px; min-height: 44px; }
+  #touch .tb.small { min-width: 42px; min-height: 42px; }
+}

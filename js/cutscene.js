@@ -151,13 +151,24 @@ export function drawTitleScene(g, t) {
   const sg = g.createLinearGradient(0, 0, 0, H); sg.addColorStop(0, '#05060c'); sg.addColorStop(0.55, '#10131d'); sg.addColorStop(1, '#1a0c10');
   g.fillStyle = sg; g.fillRect(0, 0, W, H);
   glow(g, 790, 190, 360, '170,30,30', 0.32 + 0.04 * Math.sin(t * 0.7));
+  // v2.50: slow aurora washes and twinkling stars give the night sky some depth behind the logo
+  glow(g, 310 + Math.sin(t * 0.13) * 130, 150, 430, '64,110,205', 0.07 + 0.03 * Math.sin(t * 0.21));
+  glow(g, 650 + Math.cos(t * 0.11) * 110, 110, 360, '200,54,74', 0.06 + 0.03 * Math.sin(t * 0.17 + 1.2));
+  for (let i = 0; i < 46; i++) {
+    const x = (i * 197.3 + 23) % W, y = ((i * 53.9 + 7) % 232) + 6;
+    const tw = 0.5 + 0.5 * Math.sin(t * (1.1 + (i % 5) * 0.33) + i * 1.9);
+    g.fillStyle = `rgba(220,232,255,${0.14 + 0.55 * tw * tw})`; g.beginPath(); g.arc(x, y, 0.6 + (i % 4) * 0.35, 0, 7); g.fill();
+    if (i % 9 === 0 && tw > 0.7) { g.fillStyle = `rgba(235,245,255,${0.3 * tw})`; g.fillRect(x - 4, y - 0.4, 8, 0.8); g.fillRect(x - 0.4, y - 4, 0.8, 8); }
+  }
   // moon behind thin cloud
   g.fillStyle = 'rgba(214,220,232,0.85)'; g.beginPath(); g.arc(170, 104, 34, 0, 7); g.fill();
-  glow(g, 170, 104, 110, '190,205,230', 0.18);
+  glow(g, 170, 104, 110, '190,205,230', 0.18 + 0.05 * Math.sin(t * 0.6));
   for (let i = 0; i < 5; i++) { const y = 60 + i * 34, x = ((i * 260 + t * (6 + i * 2)) % (W + 500)) - 250; g.fillStyle = `rgba(12,14,22,${0.42 + (i % 2) * 0.15})`; g.beginPath(); g.ellipse(x, y, 230, 13 + (i % 3) * 5, 0, 0, 7); g.fill(); }
   // far city, the tower, near city
   skylineBand(g, 420, t * 4, '#0c0e16', 3, 60, 150, true);
   g.save(); g.translate(812, 430); g.scale(0.78, 0.78); tower(g, 0, 0, t); g.restore();
+  // v2.50: the tower's red crown breathes a little
+  { const b = 0.5 + 0.5 * Math.sin(t * 1.2); glow(g, 812, 152, 120 + b * 70, '255,64,48', 0.12 + 0.1 * b); }
   // the tower's searchlight sweeping the sky
   cone(g, 812, 80, -Math.PI / 2 + Math.sin(t * 0.45) * 0.9, 520, 0.05, '255,90,70', 0.13);
   skylineBand(g, 445, t * 9, '#07080d', 11, 30, 95, true);

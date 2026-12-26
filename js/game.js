@@ -247,6 +247,7 @@ export class Game {
   // ---------------------------------------------------------------- messages
   onMsg(from, m) {
     const net = this.net;
+    try {
     if (net.isHost) {
       if (m.t === 'hello') {
         if (this.roster.size >= MAX_PLAYERS && !this.roster.has(from)) { net.sendTo(from, { t: 'full' }); return; }
@@ -279,6 +280,7 @@ export class Game {
       case 'sync': this.startRound(m.cfg, m.state); break;
       default: break;
     }
+    } catch (e) { console.error('net msg', e); }
   }
 
   storeState(pid, s) {
@@ -317,7 +319,7 @@ export class Game {
     // v2.23: a raid you left without extracting (quit, lost the room, closed the tab) settles here
     settlePend(this.sv);
     if (this.sv.lostRaid) { const L = this.sv.lostRaid; delete this.sv.lostRaid; save(); setTimeout(() => this.toast(`You left without extracting, so the Korp kept ${L.sc} scrap${L.n ? ` and ${L.n} item${L.n > 1 ? 's' : ''}` : ''}.`), 600); }
-    this.scene = 'hq'; this.hint = null; this.endConvo && this.endConvo();
+    this.scene = 'hq'; this.hint = null; this.mapOpen = false; this.mapZoom = false; this.endConvo && this.endConvo();   // v2.52: the map must not stay over the next screen
     { const L = campLevel(this.sv), seen = this.sv.campLvSeen | 0; if (seen && L > seen) setTimeout(() => this.toast(`Camp level ${L}! ${CAMP_LEVELS[L - 1].text}.`), 1400); this.sv.campLvSeen = L;
       const H = this.sv.campHaul; if (H && (H.sc || (H.items || []).length)) setTimeout(() => this.toast('The camp found you something: see the camp board on Rescue Row.'), 2600); }
     this.world = this.hqWorld;
@@ -353,6 +355,7 @@ export class Game {
 
   // Build the round from its config. Every machine builds the same thing from the seed.
   startRound(cfg, syncState = null) {
+    this.mapOpen = false; this.mapZoom = false;   // v2.52: a map left open at the end of the last round froze the new one
     this.spar = null; this.sparAsk = null;
     const ch = cfg.chapter === 5 ? FREE_ROAM : CHAPTERS[cfg.chapter - 1];
     const rng = mulberry32(cfg.seed);

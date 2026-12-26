@@ -108,6 +108,7 @@ function makeCode() {
 
 const ui = new UI(uiRoot, app);
 input.typing = () => ui.typing;
+input.tabUI = () => ui.screen !== null || ui.stack.length > 0;
 
 // The HQ runs behind the menus, so the title and menu always have a living scene behind them.
 function start(n, background = false) {
@@ -133,8 +134,9 @@ window.addEventListener('touchstart', () => { if (!input.usingTouch) { input.usi
 
 // Fit the 16:9 stage into the window.
 function fit() {
-  const w = window.innerWidth, h = window.innerHeight;
-  const s = Math.min(w / VIEW_W, h / VIEW_H);
+  if (!stage) return;
+  const w = window.innerWidth || VIEW_W, h = window.innerHeight || VIEW_H;
+  const s = Math.min(w / VIEW_W, h / VIEW_H) || 1;
   stage.style.width = Math.floor(VIEW_W * s) + 'px';
   stage.style.height = Math.floor(VIEW_H * s) + 'px';
   stage.style.setProperty('--s', s.toFixed(3));
@@ -149,6 +151,22 @@ app.fit = fit;
 window.addEventListener('resize', fit);
 fit();
 
+// v2.52: upright phones get a clear turn card instead of a tiny stage hidden under the thumb buttons
+const rotEl = document.getElementById('rotate');
+const rotMq = typeof window.matchMedia === 'function' ? window.matchMedia('(orientation: portrait)') : null;
+function applyRotate() {
+  if (!rotEl) return;
+  const portrait = rotMq ? rotMq.matches : window.innerHeight >= window.innerWidth;
+  const on = COARSE && portrait;
+  if (rotEl.hidden === !on) return;
+  rotEl.hidden = !on;
+  // upright in a solo raid: pause it, so nothing catches you while the screen is covered
+  if (on && game && game.isSolo() && game.scene === 'round' && !game.paused && !ui.modalOpen() && !ui.csOn) { try { ui.pause(); } catch (e) { /* title or menu */ } }
+}
+window.addEventListener('resize', applyRotate);
+window.addEventListener('orientationchange', applyRotate);
+if (rotMq) { if (rotMq.addEventListener) rotMq.addEventListener('change', applyRotate); else if (rotMq.addListener) rotMq.addListener(applyRotate); }
+
 // Loop: fixed-ish steps so physics stays steady on slow laptops.
 let last = performance.now(), acc = 0, csSkip = 0;
 const STEP = 1 / 60;
@@ -159,9 +177,13 @@ function frame(now) {
   acc += dt;
   let n = 0;
   try {
-    while (acc >= STEP && n < 4) { game.update(STEP); acc -= STEP; n++; }
-    if (n === 4) acc = 0;
-    renderer.menuUp = ui.screen !== null;
+    if (game) {
+      while (acc >= STEP && n < 4) { game.update(STEP); acc -= STEP; n++; }
+      if (n === 4) acc = 0;
+    } else {
+      acc = 0;
+    }
+    renderer.menuUp = !!(ui && ui.screen !== null);
     // v2.35: the HUD switches to its touch layout whenever the touch buttons are on (this was never set before)
     // overnight: one touch check for the HUD and the touch buttons, so a coarse-pointer device shows them together
     const touchOn = sv.settings.touch === 'on' || (sv.settings.touch === 'auto' && (input.usingTouch || COARSE));
@@ -169,8 +191,8 @@ function frame(now) {
     { const tc = !!renderer.touch; if (tc !== document.body.classList.contains('tdev')) document.body.classList.toggle('tdev', tc); } // v2.36: menus hide key hints on touch screens
     // v2.30: a cutscene covers the whole game, so the game behind it is only redrawn now and then
     // (it still is, so the picture is fresh when the cutscene fades out)
-    csSkip = ui.csOn ? (csSkip + 1) % 6 : 0;
-    if (!csSkip) renderer.draw(game, dt);
+    csSkip = (ui && ui.csOn) ? (csSkip + 1) % 6 : 0;
+    if (!csSkip && game) renderer.draw(game, dt);
   } catch (e) {
     console.error(e);
   }
@@ -206,6 +228,7 @@ startTabGuard(() => {
   document.body.appendChild(n);
 }, () => { try { if (ui.screen === 'menu') ui.showMenu(false); } catch (e) { /* title */ } });
 applyTouch();
+applyRotate();
 requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
 // v2.39: like Hoop Havoc, the game checks now and then for a newer version and asks you to update. It only asks on
 // the home page: never in a raid, a cutscene, a menu or an online room, so a reload never loses a raid.
