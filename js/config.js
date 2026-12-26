@@ -1,9 +1,20 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.53.0';
-export const VERSION_LABEL = 'v2.53';
+export const VERSION = '2.54.0';
+export const VERSION_LABEL = 'v2.54';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.54.0', date: '2026-12-25', title: 'New bodies, new plates',
+    summary: 'Everyone in the city has been redrawn, and the menus and the in-game display now share one solid, easy to read style.',
+    items: [
+      'Arms and legs have real shape, faces have a jaw and chin, and hands have thumbs',
+      'Sarah wears a sports tee, Stan an open work jacket and Chloe a hoodie, all in the shirt colour you pick',
+      'Korp soldiers and the Enforcer have tall boots, knee pads and heavier arms',
+      'Health, goals, weapon slots and pop-ups are solid cut plates with bigger text',
+      'The home screen, pause, inventory, wardrobe and settings match them',
+    ],
+  },
   {
     version: '2.53.0', date: '2026-12-25', title: 'Night Ink',
     summary: 'The whole city has real light now. Every area has its own colour, lamps light up what is under them, and rain falls outside.',

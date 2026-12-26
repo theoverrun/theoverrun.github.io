@@ -2199,3 +2199,47 @@ html:not(#_):not(#_) body .panel .seg { overflow: hidden; }
   #touch .tb { min-width: 44px; min-height: 44px; }
   #touch .tb.small { min-width: 42px; min-height: 42px; }
 }
+
+/* ================= v2.54: cut plates =================
+   Menus and the in-game display share one shape: solid ink, two cut corners, the logo's red double slash. No glass, no glow. */
+:root { --cp: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); --cps: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px)); --plate: #15141a; --plate2: #211f28; --plate3: #2e2b36; }
+html:not(#_):not(#_):not(#_) body .panel { background: var(--plate) !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+html:not(#_):not(#_):not(#_) body .panel:not(.fullpage) { clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px)) !important; }
+html:not(#_):not(#_):not(#_) body .panel .phead { background: var(--plate2) !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; position: relative; }
+html:not(#_):not(#_):not(#_) body .panel .phead::after { display: block !important; content: '' !important; position: absolute; left: 18px; bottom: 0; width: 74px; height: 5px; background: linear-gradient(112deg, var(--t-red, #e8233a) 0 46px, transparent 46px 51px, var(--t-red, #e8233a) 51px 70px, transparent 70px); }
+html:not(#_):not(#_):not(#_) body .panel .btn, html:not(#_):not(#_):not(#_) body #screen .row .btn { background: var(--plate3) !important; color: #f1ece0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; clip-path: var(--cps) !important; }
+html:not(#_):not(#_):not(#_) body .panel .btn:hover, html:not(#_):not(#_):not(#_) body #screen .row .btn:hover { background: #45404f !important; }
+html:not(#_):not(#_):not(#_) body .panel .btn.primary, html:not(#_):not(#_):not(#_) body #screen .row .btn.primary { background: #f1ece0 !important; color: #15141a !important; }
+html:not(#_):not(#_):not(#_) body .panel .btn.primary:hover, html:not(#_):not(#_):not(#_) body #screen .row .btn.primary:hover { background: #fff !important; }
+html:not(#_):not(#_):not(#_) body .panel .btn.danger { background: #4a1820 !important; color: #ffb3ba !important; }
+html:not(#_):not(#_):not(#_) body .panel .btn.danger:hover { background: #7a1e2c !important; color: #fff !important; }
+/* a clipped button cannot show an outline outside itself, so focus is drawn inside */
+html:not(#_):not(#_):not(#_) body :is(.panel .btn, #screen .row .btn, .panel .invtile, .panel .seg button):focus-visible { outline: 3px solid #ffc531 !important; outline-offset: -4px !important; }
+html:not(#_):not(#_):not(#_) body .panel .seg { border: 0 !important; border-radius: 0 !important; background: var(--plate2) !important; box-shadow: none !important; clip-path: var(--cps) !important; }
+html:not(#_):not(#_):not(#_) body .panel .seg button { border-radius: 0 !important; box-shadow: none !important; }
+html:not(#_):not(#_):not(#_) body .panel .seg button.on { background: #f1ece0 !important; color: #15141a !important; }
+html:not(#_):not(#_):not(#_) body .panel .invtile { border-radius: 0 !important; clip-path: var(--cps) !important; }
+html:not(#_):not(#_):not(#_) body .panel.news .upd { background: var(--plate2) !important; border-radius: 0 !important; box-shadow: none !important; }
+#ui input[type=range] { height: 24px; }
+/* the pause list: big, left aligned, easy to hit */
+html:not(#_):not(#_):not(#_) body .panel.pause .btn { min-height: 46px; font-size: 17px; }
+html:not(#_):not(#_):not(#_) body .panel .pback, html:not(#_):not(#_):not(#_) body .panel button.px, html:not(#_):not(#_):not(#_) body .panel .pagekey, html:not(#_):not(#_):not(#_) body .panel .invsort, html:not(#_):not(#_):not(#_) body .panel .invtab, html:not(#_):not(#_):not(#_) body .panel .invsearch, html:not(#_):not(#_):not(#_) body .panel .opt, html:not(#_):not(#_):not(#_) body .panel .wlock, html:not(#_):not(#_):not(#_) body .panel .sw, html:not(#_):not(#_):not(#_) body .panel .invcash, html:not(#_):not(#_):not(#_) body .panel .invstat, html:not(#_):not(#_):not(#_) body .panel .rk, html:not(#_):not(#_):not(#_) body .panel .rkhead, html:not(#_):not(#_):not(#_) body .panel .invempt, html:not(#_):not(#_):not(#_) body .panel .invbigw, html:not(#_):not(#_):not(#_) body .panel canvas.preview, html:not(#_):not(#_):not(#_) body .panel .sgpanel, html:not(#_):not(#_):not(#_) body .panel .chcard, html:not(#_):not(#_):not(#_) body .panel .lcard, html:not(#_):not(#_):not(#_) body .panel .pick { border-radius: 0 !important; }
+html:not(#_):not(#_):not(#_) body .panel .pback, html:not(#_):not(#_):not(#_) body .panel .invsort, html:not(#_):not(#_):not(#_) body .panel .invtab:not(.on), html:not(#_):not(#_):not(#_) body .panel .opt:not(.on) { background: var(--plate3) !important; color: #f1ece0 !important; box-shadow: none !important; border: 0 !important; clip-path: var(--cps) !important; }
+html:not(#_):not(#_):not(#_) body .panel .invtab.on, html:not(#_):not(#_):not(#_) body .panel .opt.on { box-shadow: none !important; clip-path: var(--cps) !important; }
+html:not(#_):not(#_):not(#_) body .panel .sgpanel { background: #1b1a21 !important; border: 0 !important; box-shadow: none !important; clip-path: var(--cp); }
+html:not(#_):not(#_):not(#_) body .panel .wlock, html:not(#_):not(#_):not(#_) body .panel .rk, html:not(#_):not(#_):not(#_) body .panel .rkhead { background: var(--plate2) !important; border: 0 !important; box-shadow: none !important; clip-path: var(--cp); }
+html:not(#_):not(#_):not(#_) body .panel .rk.here { background: var(--plate3) !important; }
+/* the home screen: the same plates, flat colour, no sheen */
+html:not(#_):not(#_):not(#_) body #screen.home.sg .sgmode, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgpanel, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgdeploy, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgnews, html:not(#_):not(#_):not(#_) body #screen.home.sg .rankbadge, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgchip, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgdiff, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgtab, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgart, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgrail, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgkey { border-radius: 0 !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg .sgmode, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgpanel.sgraid { box-shadow: none !important; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px)) !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg .sgdeploy, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgnews, html:not(#_):not(#_):not(#_) body #screen.home.sg .rankbadge, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgchip, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgdiff, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgtab { box-shadow: none !important; clip-path: var(--cps) !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg .sgmode.primary, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgdeploy { background: #e8233a !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg .sgmode:nth-child(2):not(.locked) { background: #ffc531 !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg .sgmode:nth-child(3):not(.locked) { background: #a9cbe6 !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg .sgmode:nth-child(4):not(.locked) { background: #f1ece0 !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg .sgpanel.sgraid, html:not(#_):not(#_):not(#_) body #screen.home.sg .sgrail { background: var(--plate) !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg .sgdiff { background: var(--plate3) !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg .sgdiff.on { background: #f1ece0 !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg .sgdeploy::before { display: none !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg :is(.sgmode, .sgdeploy, .sgnews, .rankbadge, .sgdiff, .sgtab):focus-visible { outline: 3px solid #14111c !important; outline-offset: -5px !important; }
+html:not(#_):not(#_):not(#_) body #screen.home.sg :is(.sgtab:not(.on), .sgdiff:not(.on), .sgnews, .rankbadge, .sgdeploy):focus-visible { outline-color: #ffc531 !important; }

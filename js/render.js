@@ -2480,36 +2480,19 @@ export class Renderer {
   }
   // v2.7: one plate for the whole HUD: flat and dark with a cut corner, a thin edge and a full-height accent bar
   cutPath(g, x, y, w, h, c) {
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + w - c, y); g.lineTo(x + w, y + c); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath();
+    c = Math.min(c, w / 2, h / 2);
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + w - c, y); g.lineTo(x + w, y + c); g.lineTo(x + w, y + h); g.lineTo(x + c, y + h); g.lineTo(x, y + h - c); g.closePath();
   }
+  // the logo's slash: a leaning bar, used for health, meters and accents
+  slash(g, x, y, w, h, k = h * 0.45) { g.beginPath(); g.moveTo(x + k, y); g.lineTo(x + w, y); g.lineTo(x + w - k, y + h); g.lineTo(x, y + h); g.closePath(); }
   card(g, x, y, w, h, acc = '#9aa0b8', o = {}) {
-    // v2.50: glass slab: rounded corners, a dark vertical gradient, a soft drop shadow, a glassy top sheen,
-    // a thin moonlit rim and a glowing accent rail down the left. Still cheap (one path reused).
-    const r = Math.min(o.r == null ? 10 : o.r, w / 2, h / 2);
+    // v2.54: a solid cut plate, the same shape as the menus. The accent is the logo's double slash on the top edge.
+    const c = o.c == null ? Math.min(10, h * 0.24) : o.c;
     g.save();
-    if (!o.noShadow) { g.fillStyle = 'rgba(0,0,0,0.26)'; this.rr(g, x + 1.5, y + 3, w, h, r); g.fill(); }
-    this.rr(g, x, y, w, h, r);
-    if (o.bg0) { g.fillStyle = o.bg0; g.fill(); }
-    else {
-      const gr = g.createLinearGradient(0, y, 0, y + h);
-      gr.addColorStop(0, 'rgba(26,29,39,0.84)'); gr.addColorStop(0.45, 'rgba(13,15,22,0.80)'); gr.addColorStop(1, 'rgba(7,8,13,0.86)');
-      g.fillStyle = gr; g.fill();
-    }
-    // glassy highlight across the top third
-    g.save(); this.rr(g, x, y, w, h, r); g.clip();
-    const sh = g.createLinearGradient(0, y, 0, y + Math.min(h, 30));
-    sh.addColorStop(0, 'rgba(255,255,255,0.09)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = sh; g.fillRect(x, y, w, Math.min(h, 30));
-    if (acc && !o.noLine) {
-      // accent rail with a soft bleed into the panel
-      const bg = g.createLinearGradient(x, 0, x + 44, 0);
-      bg.addColorStop(0, hexRGBA(acc, 0.22)); bg.addColorStop(1, hexRGBA(acc, 0));
-      g.fillStyle = bg; g.fillRect(x, y, 44, h);
-      g.fillStyle = acc; g.fillRect(x, y, 3.5, h);
-      g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(x, y, 1, h);
-    }
-    g.restore();
-    g.strokeStyle = 'rgba(241,236,224,0.16)'; g.lineWidth = 1; this.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, Math.max(0.5, r - 0.5)); g.stroke();
+    if (!o.noShadow) { g.fillStyle = 'rgba(0,0,0,0.42)'; this.cutPath(g, x + 3, y + 4, w, h, c); g.fill(); }
+    this.cutPath(g, x, y, w, h, c); g.fillStyle = o.bg0 || 'rgba(17,16,22,0.93)'; g.fill();
+    g.strokeStyle = 'rgba(241,236,224,0.3)'; g.lineWidth = 1.5; g.stroke();
+    if (acc && !o.noLine) { g.fillStyle = acc; this.slash(g, x + 10, y - 2, 26, 5, 4); g.fill(); this.slash(g, x + 38, y - 2, 11, 5, 4); g.fill(); }
     g.restore();
   }
   // old name, same look
@@ -2635,8 +2618,7 @@ export class Renderer {
         const pulse = 0.75 + Math.sin(this.t * 4) * 0.25, txt = 'Mission door';
         g.save(); this.uiAt(g, VW, VH / 2); g.font = '700 13px PopT'; const tw = g.measureText(txt).width;
         const x1 = VW - 12, x0 = x1 - tw - 40, y = VH / 2 - 15;
-        g.globalAlpha = 0.9; g.fillStyle = 'rgba(14,9,22,0.85)'; this.rr(g, x0, y, x1 - x0, 30, 8); g.fill();
-        g.fillStyle = '#ffc83d'; this.rr(g, x0 + 5, y + 8, 2, 14, 1); g.fill();
+        this.card(g, x0, y, x1 - x0, 30, null);
         g.fillStyle = '#f4ead6'; g.textAlign = 'left'; g.fillText(txt, x0 + 14, y + 20);
         g.globalAlpha = pulse; g.fillStyle = '#ffc83d'; g.beginPath(); g.moveTo(x1 - 18, y + 9); g.lineTo(x1 - 9, y + 15); g.lineTo(x1 - 18, y + 21); g.closePath(); g.fill();
         g.restore();
@@ -2648,38 +2630,33 @@ export class Renderer {
       // v2.36 Signal: health as one bar of segments with your name over it, scrap beside it. Bottom left,
       // or top left on touch screens where the stick sits bottom left
       const low = m.hp === 1 && !m.isDiboy;
-      const tl = this.touch, PW = m.isDiboy ? 250 : Math.max(204, 26 + m.maxHp * 45 + 66), PH = 39, px0 = 14, py0 = tl ? 12 : VH - 14 - PH;
+      const tl = this.touch, PW = m.isDiboy ? 270 : Math.max(222, 30 + m.maxHp * 45 + 78), PH = 50, px0 = 14, py0 = tl ? 12 : VH - 14 - PH;
       { const u = this.uiS(); this._hpRect = tl ? { x: px0 * u, y: py0 * u, w: PW * u, h: PH * u } : { x: px0 * u, y: VH - (VH - py0) * u, w: PW * u, h: PH * u }; }
       g.save(); this.uiAt(g, 0, tl ? 0 : VH);
       this.card(g, px0, py0, PW, PH, m.isDiboy || low ? '#ff6a5e' : null, { noLine: !(m.isDiboy || low) });
       if (m.isDiboy) {
-        g.font = '700 14px Cond'; g.fillStyle = '#ff6a5e'; g.fillText('You are the Enforcer', px0 + 12, py0 + 17);
-        g.font = '500 10px PopT'; g.fillStyle = 'rgba(241,236,224,0.78)'; g.fillText('Catch them all before they escape', px0 + 12, py0 + 31);
+        g.font = '700 15px Cond'; g.fillStyle = '#ff6a5e'; g.fillText('You are the Enforcer', px0 + 12, py0 + 21);
+        g.font = '600 12px PopT'; g.fillStyle = 'rgba(241,236,224,0.86)'; g.fillText('Catch them all before they escape', px0 + 12, py0 + 39);
       } else {
-        g.font = '700 9px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.fillText(R.free ? `${charDef(m.look.char).name} · Level ${this.sv.level || 1}` : charDef(m.look.char).name, px0 + 10, py0 + 14);
+        g.font = '700 12px PopT'; g.fillStyle = '#d5d2ca'; g.fillText(R.free ? `${charDef(m.look.char).name} · Level ${this.sv.level || 1}` : charDef(m.look.char).name, px0 + 12, py0 + 18);
         const sh = H.shake > 0 ? Math.sin(t * 95) * H.shake * 12 : 0;
-        const SW = 42, SG = 3, sx0 = px0 + 10, sy0 = py0 + 21;
+        const SW = 42, SG = 3, sx0 = px0 + 12, sy0 = py0 + 26;
         this._segAt = (i) => ({ x: sx0 + i * (SW + SG) + SW / 2, y: sy0 + 4 });
-        // v2.50: gel-capsule health segments: a dark rounded socket, a glossy red gradient fill and a soft glow when low
-        const hpGrad = g.createLinearGradient(0, sy0, 0, sy0 + 9);
-        hpGrad.addColorStop(0, '#ff9098'); hpGrad.addColorStop(0.45, '#ff5265'); hpGrad.addColorStop(1, '#c9233a');
-        if (low) { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.22 + 0.16 * (0.5 + 0.5 * Math.sin(t * 4)); g.fillStyle = '#ff3a4a'; this.rr(g, sx0 - 4, sy0 - 3, PW - 74, 15, 7); g.fill(); g.restore(); }
         for (let i = 0; i < m.maxHp; i++) {
           const x = sx0 + i * (SW + SG) + sh, full = i < m.hp;
           const gn = H.gain[i] != null && H.gain[i] < 0.4 ? 1 - H.gain[i] / 0.4 : 0;
           const beat = full && low ? 0.75 + Math.max(0, Math.sin(t * 4)) * 0.25 : 1;
-          this.rr(g, x, sy0, SW, 9, 4.5); g.fillStyle = 'rgba(255,255,255,0.08)'; g.fill();
+          this.slash(g, x, sy0, SW, 13, 6); g.fillStyle = 'rgba(255,255,255,0.13)'; g.fill();
           if (full) {
-            g.globalAlpha = beat; this.rr(g, x, sy0, SW, 9, 4.5); g.fillStyle = hpGrad; g.fill();
-            g.fillStyle = 'rgba(255,255,255,0.36)'; this.rr(g, x + 3, sy0 + 1.2, SW - 6, 2.4, 1.2); g.fill(); g.globalAlpha = 1;
+            g.globalAlpha = beat; g.fillStyle = '#e8233a'; g.fill(); this.slash(g, x + 3, sy0, SW - 3, 4, 2); g.fillStyle = '#ff6b78'; g.fill(); g.globalAlpha = 1;
           }
-          if (gn > 0) { g.fillStyle = `rgba(255,255,255,${gn * 0.75})`; this.rr(g, x, sy0, SW, 9, 4.5); g.fill(); }
+          if (gn > 0) { g.fillStyle = `rgba(255,255,255,${gn * 0.75})`; this.slash(g, x, sy0, SW, 13, 6); g.fill(); }
         }
         this.drawShards(g, H);
         // scrap, at the right end of the panel
-        const n = Math.round(H.scr ?? this.sv.scraps), pu = H.scrPulse > 0 ? H.scrPulse / 0.3 : 0, sxs = px0 + PW - 56;
+        const n = Math.round(H.scr ?? this.sv.scraps), pu = H.scrPulse > 0 ? H.scrPulse / 0.3 : 0, sxs = px0 + PW - 64;
         this.scrap(g, sxs + 8, py0 + PH / 2 + 1, this.t * (1 + pu * 6));
-        g.font = '700 13px PopT'; g.fillStyle = pu > 0 ? '#fff1b8' : '#f1ece0'; g.textBaseline = 'middle'; g.fillText(n.toLocaleString('en-US'), sxs + 20, py0 + PH / 2 + 2); g.textBaseline = 'alphabetic';
+        g.font = '700 15px PopT'; g.fillStyle = pu > 0 ? '#fff1b8' : '#f1ece0'; g.textBaseline = 'middle'; g.fillText(n.toLocaleString('en-US'), sxs + 20, py0 + PH / 2 + 2); g.textBaseline = 'alphabetic';
         for (const pl of H.plus || []) {
           const u = pl.t / 1.1; if (u >= 1) continue;
           g.save(); g.globalAlpha = u < 0.1 ? u / 0.1 : 1 - Math.max(0, u - 0.6) / 0.4;
@@ -2744,12 +2721,11 @@ export class Renderer {
         const a = bt < 0.25 ? bt / 0.25 : bt > 2.1 ? 1 - (bt - 2.1) / 0.5 : 1;
         const sc = bt < 0.12 ? 1.2 - bt * 1.6 : 1;
         g.save(); g.globalAlpha = a; g.translate(VW / 2, 112); g.scale(sc, sc);
-        g.font = '700 11px PopT'; g.textAlign = 'center'; g.fillStyle = `rgba(${this.rimC},0.9)`; g.fillText('NEW AREA', 0, -26);
+        g.font = '700 14px PopT'; g.textAlign = 'center'; g.fillStyle = '#d5d2ca'; g.fillText('New area', 0, -26);
         g.font = '700 25px Cond'; g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = 12;
         g.fillStyle = '#f4ead6'; g.fillText(this.banner.name, 0, 6);
         g.shadowBlur = 0;
-        const lg2 = g.createLinearGradient(-110, 0, 110, 0); lg2.addColorStop(0, `rgba(${this.rimC},0)`); lg2.addColorStop(0.5, `rgba(${this.rimC},0.9)`); lg2.addColorStop(1, `rgba(${this.rimC},0)`);
-        g.fillStyle = lg2; g.fillRect(-110, 16, 220, 2);
+        g.fillStyle = '#e8233a'; this.slash(g, -46, 15, 64, 5, 4); g.fill(); this.slash(g, 22, 15, 24, 5, 4); g.fill();
         g.restore();
       }
     }
@@ -2796,7 +2772,7 @@ export class Renderer {
       const sc = u < 0.1 ? 1.25 - 2.5 * u : 1;
       const tf = c.big ? '700 20px Cond' : '700 14px Cond';
       g.font = tf; const tw = g.measureText(c.title).width;
-      g.font = '600 11.5px PopT'; const sw = c.sub ? g.measureText(c.sub).width : 0;
+      g.font = '600 12.5px PopT'; const sw = c.sub ? g.measureText(c.sub).width : 0;
       const w = Math.max(tw, sw, c.bar ? 120 : 0) + 34;
       const h = (c.big ? 38 : 30) + (c.sub ? 16 : 0) + (c.bar ? 14 : 0);
       y -= h + 8;
@@ -2804,18 +2780,11 @@ export class Renderer {
       const rise = (1 - Math.min(1, c.t / 0.25)) * 8;
       g.save(); g.globalAlpha = Math.max(0, a);
       g.translate(x + (right ? 0 : w), y + h / 2 + rise); g.scale(sc, sc); g.translate(right ? 0 : -w, -h / 2);
-      g.fillStyle = 'rgba(0,0,0,0.3)'; this.rr(g, 0, 3, w, h, 10); g.fill();
-      const pg = g.createLinearGradient(0, 0, 0, h); pg.addColorStop(0, 'rgba(28,31,42,0.9)'); pg.addColorStop(1, 'rgba(9,10,16,0.88)');
-      this.rr(g, 0, 0, w, h, 10); g.fillStyle = pg; g.fill();
-      g.save(); this.rr(g, 0, 0, w, h, 10); g.clip();
-      const pl = g.createLinearGradient(0, 0, Math.min(w, 90), 0); pl.addColorStop(0, hexRGBA(c.col, 0.2)); pl.addColorStop(1, hexRGBA(c.col, 0)); g.fillStyle = pl; g.fillRect(0, 0, Math.min(w, 90), h);
-      g.fillStyle = c.col; g.fillRect(4, 7, 3.5, h - 14);
-      g.restore();
-      g.strokeStyle = hexRGBA(c.col, 0.42); g.lineWidth = 1; this.rr(g, 0.5, 0.5, w - 1, h - 1, 9.5); g.stroke();
-      g.font = tf; g.fillStyle = c.col; g.shadowColor = c.col; g.shadowBlur = c.big ? 14 : 8;
-      g.fillText(c.title, 16, c.big ? 30 : 23); g.shadowBlur = 0;
+      this.card(g, 0, 0, w, h, c.col);
+      g.font = tf; g.fillStyle = c.col;
+      g.fillText(c.title, 16, c.big ? 30 : 23);
       let yy = c.big ? 30 : 23;
-      if (c.sub) { yy += 16; g.font = '600 11.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.72)'; g.fillText(c.sub, 16, yy); }
+      if (c.sub) { yy += 16; g.font = '600 12.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.72)'; g.fillText(c.sub, 16, yy); }
       if (c.bar) {
         const bx = 16, bw = w - 32, by = yy + 8;
         g.fillStyle = 'rgba(255,240,207,0.12)'; this.rr(g, bx, by, bw, 4, 2); g.fill();
@@ -2835,12 +2804,8 @@ export class Renderer {
     const px = b ? b.x + b.w / 2 : game.cam.x + WVW / 2;
     const W = 300, X = VW / 2 - W / 2, Y = 14, H = 38, RANGE = 1400;
     g.save();
-    this.card(g, X, Y, W, H, null, { noLine: true, r: 12 });
-    g.save(); this.rr(g, X, Y, W, H, 12); g.clip();
-    // v2.50: a slow specular sweep across the glass strip
-    { const sw = 90, sx = X - sw + ((t * 70) % (W + sw * 2));
-      const sg = g.createLinearGradient(sx, 0, sx + sw, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.07)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = sg; g.beginPath(); g.moveTo(sx, Y); g.lineTo(sx + sw, Y); g.lineTo(sx + sw - 30, Y + H); g.lineTo(sx - 30, Y + H); g.fill(); }
+    this.card(g, X, Y, W, H, null);
+    g.save(); this.cutPath(g, X, Y, W, H, 9); g.clip();
     // ticks scroll with you
     g.strokeStyle = 'rgba(244,234,214,0.3)'; g.lineWidth = 1.2;
     const step = 160, off = ((px % step) + step) % step;
@@ -2850,10 +2815,6 @@ export class Renderer {
       const big = Math.round((px + wx) / step) % 4 === 0;
       g.beginPath(); g.moveTo(sx, Y + H - 5); g.lineTo(sx, Y + H - (big ? 13 : 9)); g.stroke();
     }
-    // edges fade
-    const fade = g.createLinearGradient(X, 0, X + W, 0);
-    fade.addColorStop(0, 'rgba(14,9,22,0.95)'); fade.addColorStop(0.12, 'rgba(14,9,22,0)'); fade.addColorStop(0.88, 'rgba(14,9,22,0)'); fade.addColorStop(1, 'rgba(14,9,22,0.95)');
-    g.fillStyle = fade; g.fillRect(X, Y, W, H);
     g.restore();
     const marks = [];
     const w0 = game.world, seen = (gx, gy) => this.sv.rooms.includes((w0.roomAt((gx + 0.5) * TILE, (gy + 0.5) * TILE) || {}).id);
@@ -2874,8 +2835,7 @@ export class Renderer {
       const d = mk.x - px; const k = Math.max(-1, Math.min(1, d / RANGE));
       const sx = X + W / 2 + k * (W / 2 - 12), sy = Y + 15;
       const edge = Math.abs(d) > RANGE;
-      // v2.50: markers glow in their own colour so the important ones (extract, drop here) pop out of the glass
-      g.save(); g.fillStyle = mk.col; g.shadowColor = mk.col; g.shadowBlur = mk.pri >= 2 ? 10 : 4; g.beginPath();
+        g.save(); g.fillStyle = mk.col; g.beginPath();
       if (edge) { const dir = Math.sign(d); g.moveTo(sx + dir * 6, sy); g.lineTo(sx - dir * 2, sy - 6); g.lineTo(sx - dir * 2, sy + 6); }
       else if (mk.shape === 'tri') { g.moveTo(sx, sy + 6); g.lineTo(sx - 6, sy - 5); g.lineTo(sx + 6, sy - 5); }
       else if (mk.shape === 'sq') this.rr(g, sx - 4, sy - 4, 8, 8, 2);
@@ -3040,22 +3000,20 @@ export class Renderer {
       else if (sl.scrap) this.scrap(g, cx, cy, this.t);
       else if (sl.item) A.drawItemIcon(g, sl.item, cx, cy, sz / 50, ITEMS[sl.item].color);
     };
-    const slotGrad = (y, h) => { const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, 'rgba(30,34,46,0.82)'); gr.addColorStop(1, 'rgba(8,9,14,0.84)'); return gr; };
+    const INKP = 'rgba(17,16,22,0.93)';
     const small = (sl, i, x, y, w, h) => {
       const fl = flash(i, sl), carry = sl.item && sl.key === '1', rc = sl.kit ? rarityOf(sl.kit[1]).col : null;
       g.save();
-      this.rr(g, x, y, w, h, 7); g.fillStyle = slotGrad(y, h); g.fill();
-      if (rc) { g.save(); this.rr(g, x, y, w, h, 7); g.clip(); g.fillStyle = hexRGBA(rc, 0.1); g.fillRect(x, y, w, h); g.restore(); }
-      this.rr(g, x + 0.5, y + 0.5, w - 1, h - 1, 6.5);
-      g.strokeStyle = fl > 0 ? '#fff' : carry ? '#ffc83d' : rc ? hexRGBA(rc, 0.5) : 'rgba(241,236,224,0.18)'; g.lineWidth = fl > 0 || carry ? 1.5 : 1; g.stroke();
-      if (rc) { g.save(); this.rr(g, x, y, w, h, 7); g.clip(); g.fillStyle = rc; this.rr(g, x + 3, y + h - 3.5, w - 6, 2.5, 1.25); g.fill(); g.restore(); }
+      this.cutPath(g, x, y, w, h, 7); g.fillStyle = INKP; g.fill();
+      g.strokeStyle = fl > 0 ? '#fff' : carry ? '#ffc83d' : 'rgba(241,236,224,0.3)'; g.lineWidth = fl > 0 || carry ? 2 : 1.5; g.stroke();
+      if (rc) { g.fillStyle = rc; g.fillRect(x + 8, y + h - 3, w - 9, 2.5); }
       if (sl.off) g.globalAlpha = 0.4;
       if (sl.item || sl.kit || sl.scrap) drawIcon(sl, x + w / 2 + 3, y + h / 2, Math.min(w, h) * 0.78);
-      else { g.font = '600 8.5px PopT'; g.fillStyle = 'rgba(241,236,224,0.32)'; g.textAlign = 'center'; g.fillText('Empty', x + w / 2 + 3, y + h / 2 + 3); }
+      else { g.font = '600 11px PopT'; g.fillStyle = 'rgba(241,236,224,0.6)'; g.textAlign = 'center'; g.fillText('Empty', x + w / 2 + 3, y + h / 2 + 3); }
       g.globalAlpha = 1;
-      if (sl.cd > 0.02) { g.save(); this.rr(g, x + 1, y + 1, w - 2, h - 2, 6); g.clip(); g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x + 1, y + 1, (w - 2) * Math.min(1, sl.cd), h - 2); g.restore(); }
-      if (!this.touch) { g.font = '700 8px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.textAlign = 'left'; g.fillText(sl.key, x + 5, y + 11); }
-      if (sl.n != null) { g.font = '700 9.5px PopT'; g.textAlign = 'right'; g.fillStyle = sl.n > 0 ? '#f1ece0' : '#ff6a5e'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(sl.n > 9999 ? Math.floor(sl.n / 1000) + 'k' : String(sl.n), x + w - 5, y + h - 6); }
+      if (sl.cd > 0.02) { g.save(); this.cutPath(g, x + 1, y + 1, w - 2, h - 2, 6); g.clip(); g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x + 1, y + 1, (w - 2) * Math.min(1, sl.cd), h - 2); g.restore(); }
+      if (!this.touch) { g.font = '700 11px PopT'; g.fillStyle = '#b9b6ae'; g.textAlign = 'left'; g.fillText(sl.key, x + 5, y + 13); }
+      if (sl.n != null) { g.font = '700 12px PopT'; g.textAlign = 'right'; g.fillStyle = sl.n > 0 ? '#f1ece0' : '#ff6a5e'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(sl.n > 9999 ? Math.floor(sl.n / 1000) + 'k' : String(sl.n), x + w - 5, y + h - 6); }
       g.restore();
     };
     if (this.touch) {
@@ -3063,32 +3021,21 @@ export class Renderer {
       slots.forEach((sl, i) => small(sl, i, x0 + i * (S2 + 4), y0, S2, S2));
       return;
     }
-    const BW = 197, BH = 53, x0 = VW - 14 - BW, y0 = VH - 14 - BH;
+    const BW = 236, BH = 62, x0 = VW - 14 - BW, y0 = VH - 14 - BH;
     // the weapon card
-    { const sl = slots[1], fl = flash(1, sl), it = sl.kit[1], rc = rarityOf(it).col, rgb = hexRGB(rc);
+    { const sl = slots[1], fl = flash(1, sl), it = sl.kit[1], rc = rarityOf(it).col;
       g.save();
-      // v2.50: glass card with a rarity-coloured aura around the weapon art and a glowing rarity rail
-      g.fillStyle = 'rgba(0,0,0,0.28)'; this.rr(g, x0 + 1.5, y0 + 3, BW, BH, 12); g.fill();
-      this.rr(g, x0, y0, BW, BH, 12); g.fillStyle = slotGrad(y0, BH); g.fill();
-      g.save(); this.rr(g, x0, y0, BW, BH, 12); g.clip();
-      const aura = g.createRadialGradient(x0 + 28, y0 + 26, 2, x0 + 28, y0 + 26, 58);
-      aura.addColorStop(0, `rgba(${rgb},${fl > 0 ? 0.42 : 0.26})`); aura.addColorStop(1, `rgba(${rgb},0)`);
-      g.fillStyle = aura; g.fillRect(x0, y0, 70, BH);
-      const sh = g.createLinearGradient(0, y0, 0, y0 + 26); sh.addColorStop(0, 'rgba(255,255,255,0.08)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(x0, y0, BW, 26);
-      g.fillStyle = rc; this.rr(g, x0, y0 + 6, 3, BH - 12, 1.5); g.fill();
-      g.restore();
-      this.rr(g, x0 + 0.5, y0 + 0.5, BW - 1, BH - 1, 11.5); g.strokeStyle = fl > 0 ? '#fff' : `rgba(${rgb},0.45)`; g.lineWidth = fl > 0 ? 1.6 : 1; g.stroke();
-      drawIcon(sl, x0 + 28, y0 + 26, 44);
-      g.font = '700 13px Cond'; g.fillStyle = '#f1ece0'; g.textAlign = 'left'; g.fillText(it.name, x0 + 62, y0 + 22);
-      g.font = '700 8px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.fillText('2', x0 + 62, y0 + 38);
-      g.font = '500 8.5px PopT'; g.fillText(sl.cd > 0.02 ? 'Swinging' : (CHARGE_BASES.has(it.base) ? 'Hold to charge' : 'Tap to swing'), x0 + 72, y0 + 38);
-      this.rr(g, x0 + 62, y0 + 44, BW - 74, 3, 1.5); g.fillStyle = 'rgba(255,255,255,0.08)'; g.fill();
-      this.rr(g, x0 + 62, y0 + 44, Math.max(3, (BW - 74) * (sl.cd > 0.02 ? 1 - Math.min(1, sl.cd) : 1)), 3, 1.5); g.fillStyle = rc; g.fill();
+      this.card(g, x0, y0, BW, BH, fl > 0 ? '#ffffff' : rc);
+      drawIcon(sl, x0 + 34, y0 + 31, 50);
+      g.font = '700 16px Cond'; g.fillStyle = '#f1ece0'; g.textAlign = 'left'; g.fillText(it.name, x0 + 68, y0 + 25);
+      g.font = '600 12px PopT'; g.fillStyle = '#b9b6ae'; g.fillText('2  ' + (sl.cd > 0.02 ? 'Swinging' : (CHARGE_BASES.has(it.base) ? 'Hold to charge' : 'Tap to swing')), x0 + 68, y0 + 42);
+      g.fillStyle = 'rgba(255,255,255,0.13)'; this.slash(g, x0 + 68, y0 + 49, BW - 80, 5, 3); g.fill();
+      g.fillStyle = rc; this.slash(g, x0 + 68, y0 + 49, Math.max(6, (BW - 80) * (sl.cd > 0.02 ? 1 - Math.min(1, sl.cd) : 1)), 5, 3); g.fill();
       g.restore(); }
     // the small slots above it: carried part, sidearm, gadget, scrap
-    const sw = 45, sh = 27, sy = y0 - 4 - sh;
-    [0, 2, 3, 4].forEach((k, j) => small(slots[k], k, x0 + j * (sw + 5.7), sy, sw, sh));
-    g.save(); g.font = '600 8.5px PopT'; g.fillStyle = 'rgba(241,236,224,0.32)'; g.textAlign = 'right'; g.fillText(VERSION_LABEL, VW - 14, 16); g.restore();
+    const sw = 54, sh = 36, sy = y0 - 9 - sh;
+    [0, 2, 3, 4].forEach((k, j) => small(slots[k], k, x0 + j * (sw + 6.66), sy, sw, sh));
+    g.save(); g.font = '600 11px PopT'; g.fillStyle = 'rgba(241,236,224,0.6)'; g.textAlign = 'right'; g.fillText(VERSION_LABEL, VW - 14, 16); g.restore();
   }
 
   scrapCount(g, x, y) {
@@ -3099,7 +3046,6 @@ export class Renderer {
     this.card(g, x, y, 136, 40, '#ffc83d', pu > 0 ? { bg0: `rgba(${60 + pu * 40},${44 + pu * 30},12,0.9)` } : {});
     this.scrap(g, x + 28, y + 20, this.t * (1 + pu * 6));
     g.font = '700 16px Cond'; g.fillStyle = pu > 0 ? '#fff1b8' : '#ffd257';
-    g.shadowColor = 'rgba(255,180,40,0.75)'; g.shadowBlur = 6 + pu * 12; // v2.50: warm halo on the scrap count
     g.fillText(String(Math.round(H.scr ?? this.sv.scraps)), x + 46, y + 27); g.shadowBlur = 0;
     g.restore();
     for (const p of H.plus || []) {
@@ -3369,7 +3315,7 @@ export class Renderer {
     const totalN = allMain.length;
     lines.length = 0; lines.push(...show);
     if (extra) lines.push({ t: extraMain ? `+${extra} more goals (Tab for the map)` : `+${extra} optional goal${extra === 1 ? '' : 's'} (Tab for the map)`, ok: false, small: true, more: true });
-    const w = 236, h = 30 + lines.length * 17;
+    const w = 284, h = 36 + lines.length * 20;
     const x0 = this.touch ? VW - w - 12 : 14;
     const cam = game.cam;
     let behind = false;
@@ -3381,15 +3327,15 @@ export class Renderer {
     this._objA = (this._objA == null ? 1 : this._objA) + ((behind ? 0.3 : 1) - (this._objA == null ? 1 : this._objA)) * 0.15;
     g.save(); g.globalAlpha = this._objA;
     this.card(g, x0, 12, w, h, m.isDiboy || R.exitOpen ? acc : '#d91c34'); this._objBox = { x: x0, y: 12, w, h };
-    g.font = '700 12.5px Cond'; g.fillStyle = m.isDiboy || R.exitOpen ? acc : '#d9b860';
-    g.fillText(m.isDiboy ? 'Hunt' : R.exitOpen ? 'Extract now' : 'To extract', x0 + 13, 29);
+    g.font = '700 15px Cond'; g.fillStyle = m.isDiboy || R.exitOpen ? acc : '#f1ece0';
+    g.fillText(m.isDiboy ? 'Hunt' : R.exitOpen ? 'Extract now' : 'To extract', x0 + 13, 33);
     if (!m.isDiboy && !R.exitOpen) {
-      g.font = '700 9px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.textAlign = 'right'; g.fillText(`${doneN} / ${totalN}`, x0 + w - 11, 28); g.textAlign = 'left';
+      g.font = '700 12.5px PopT'; g.fillStyle = '#d5d2ca'; g.textAlign = 'right'; g.fillText(`${doneN} / ${totalN}`, x0 + w - 14, 33); g.textAlign = 'left';
     }
     const H = this.hud || { obj: {}, objT: {} };
     lines.forEach((l, i) => {
-      const y = 47 + i * 17, cx = x0 + 18;
-      if (l.more) { g.font = '500 9.5px PopT'; g.fillStyle = 'rgba(154,159,168,1)'; g.fillText(l.t, x0 + 28, y); return; }
+      const y = 54 + i * 20, cx = x0 + 18;
+      if (l.more) { g.font = '600 12px PopT'; g.fillStyle = '#b9b6ae'; g.fillText(l.t, x0 + 28, y); return; }
       if (l.ok && H.obj[l.t] === false) H.objT[l.t] = 0;
       H.obj[l.t] = !!l.ok;
       const ot = H.objT[l.t];
@@ -3402,7 +3348,7 @@ export class Renderer {
       else if (l.carry || l.hot) { g.fillStyle = l.hot ? '#5dff7a' : '#ffc83d'; g.beginPath(); g.moveTo(cx - 4, y - 9); g.lineTo(cx + 5, y - 4); g.lineTo(cx - 4, y + 1); g.closePath(); g.fill(); }
       else { g.strokeStyle = 'rgba(241,236,224,0.7)'; g.lineWidth = 1.3; g.strokeRect(cx - 3.5, y - 7.5, 7, 7); }
       if (l.ok && ot != null && ot < 0.3) g.restore();
-      g.font = (l.small ? '500 10px' : '600 10.5px') + ' PopT';
+      g.font = (l.small ? '500 12px' : '600 12.5px') + ' PopT';
       g.fillStyle = l.ok ? 'rgba(244,234,214,0.42)' : l.hot ? '#5dff7a' : l.carry ? '#ffc83d' : 'rgba(244,234,214,0.86)';
       // v2.15: a goal never runs past the edge of the panel
       let lt = l.t; const room = w - 40; if (g.measureText(lt).width > room) { while (lt.length > 4 && g.measureText(lt + '…').width > room) lt = lt.slice(0, -1); lt = lt.trimEnd() + '…'; }
@@ -3577,14 +3523,13 @@ export class Renderer {
     g.font = '700 13px PopT'; const nw = q.name ? g.measureText(q.name).width + 10 : 0;
     g.font = '600 14px PopT';
     // v2.24: long lines wrap onto a second or third line instead of being squeezed
-    const maxW = 390, words = q.text.split(' '), lines = []; let cur = '';
+    const maxW = 360, words = q.text.split(' '), lines = []; let cur = '';
     for (const wd of words) { const t2 = cur ? cur + ' ' + wd : wd; if (g.measureText(t2).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = t2; }
     if (cur) lines.push(cur);
     const tw = Math.max(...lines.map((l) => g.measureText(l).width)), lh = 18;
     // v2.43: kept between the hearts panel (left) and the hotbar (right), so a long tip never covers either
-    const w = nw + tw + 28, h = 12 + lines.length * lh, L0 = 252, R0 = VW - 214, x = Math.max(L0, Math.min(R0 - w, (L0 + R0) / 2 - w / 2)), y = VH - 22 - h;
-    g.fillStyle = 'rgba(8,6,12,0.8)'; A.roundRect(g, x, y, w, h, 6); g.fill();
-    g.fillStyle = col; g.fillRect(x, y + 4, 3, h - 8);
+    const w = nw + tw + 28, h = 12 + lines.length * lh, L0 = 270, R0 = VW - 262, x = Math.max(L0, Math.min(R0 - w, (L0 + R0) / 2 - w / 2)), y = VH - 22 - h;
+    this.card(g, x, y, w, h, col);
     let tx = x + 14;
     if (q.name) { g.font = '700 13px PopT'; g.fillStyle = col; g.fillText(q.name, tx, y + 6 + lh / 2 + 0.5); tx += nw; }
     g.font = '600 14px PopT'; g.fillStyle = '#f4ead6';

@@ -47,8 +47,7 @@ function drawGunInHand(g, id, C, ink, tint = null) {
 }
 
 function shade(hex, f) {
-  const n = parseInt(hex.slice(1), 16);
-  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  let [r, g, b] = toRGB(hex);
   if (f >= 0) { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; } else { r *= 1 + f; g *= 1 + f; b *= 1 + f; }
   return `rgb(${r | 0},${g | 0},${b | 0})`;
 }
@@ -83,6 +82,23 @@ export function nightCol(c, k) {
 const PALE_EYES = { eye: '#eef2f4', glow: 'rgba(190,235,255,', r: 4, a: 0.12, real: 1 };
 const RED_EYES = { eye: '#ffd8c8', glow: 'rgba(255,50,30,', r: 7, a: 0.75 };
 const SOLDIER_EYES = { eye: '#dfe6ea', glow: 'rgba(255,200,160,', r: 3.5, a: 0.18, ew: 1.7, eh: 1.9 };
+// v2.54: limbs have real shape now: a tapered sleeve or trouser leg through any number of joints, thick at the top, slim at the end
+function taperPath(g, pts, rs, grow = 0, dx = 0, dy = 0) {
+  g.beginPath();
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], q = Math.atan2(b.y - a.y, b.x - a.x), r0 = Math.max(0.1, rs[i - 1] + grow), r1 = Math.max(0.1, rs[i] + grow);
+    g.moveTo(a.x + dx - Math.sin(q) * r0, a.y + dy + Math.cos(q) * r0);
+    g.arc(a.x + dx, a.y + dy, r0, q + Math.PI / 2, q + Math.PI * 1.5); g.arc(b.x + dx, b.y + dy, r1, q - Math.PI / 2, q + Math.PI / 2); g.closePath();
+  }
+}
+// ink edge, shaded back, lit front: the light always comes from the side the person faces
+function limb(g, pts, rs, col, ink, C, flat, edge = 0.95) {
+  taperPath(g, pts, rs, edge); g.fillStyle = ink; g.fill();
+  taperPath(g, pts, rs); g.fillStyle = C(flat ? col : shade(col, -0.24)); g.fill();
+  if (flat) return;
+  taperPath(g, pts, rs.map((r) => r * 0.74), 0, 0.75, -0.2); g.fillStyle = C(col); g.fill();
+  taperPath(g, pts, rs.map((r) => r * 0.2), 0, 1.5, -0.35); g.fillStyle = C(shade(col, 0.2)); g.fill();
+}
 // the Enlinement Korp's mark: a red ring cut by a line
 export function corpMark(g, x, y, r, col = '#e2453c', bg = null) {
   g.save();
@@ -226,7 +242,7 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   if (anim === 'search') { lean = 0.42 + Math.sin(t * 4.5) * 0.04; lift = -8.5; }
   // v2.4: human proportions. Longer legs and torso, a real neck, a smaller head (about 1 in 5), slimmer limbs.
   const big = red && (!sold || boss);
-  const SW = big ? 10.4 : sold ? 8.4 : 7.4, HW = big ? 7.8 : sold ? 6.6 : 5.9, TL = big ? 19.5 : 17.5, R = big ? 6.4 : 5.8;
+  const SW = big ? 10.4 : sold ? 8.4 : 7.4, HW = big ? 7.8 : sold ? 6.6 : 5.9, TL = big ? 19.5 : 17.5, R = big ? 6.6 : 6.1;
   const THIGH = big ? 13 : 11.8, SHIN = big ? 12.5 : 11.4, NECK = big ? 2.4 : 2.2;
   // v2.15: shorter arms that end at the hip when they hang, a little thicker, with smaller hands
   const UA = big ? 10.6 : 9.2, FA = big ? 10 : 8.5;
@@ -307,27 +323,37 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
     return { s: s0, e, h, a };
   };
 
-  const stroke2 = (pts, col, w) => {
-    g.strokeStyle = ink; g.lineWidth = w + 3 * LINE_K;
-    g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y); g.stroke();
-    g.strokeStyle = C(col); g.lineWidth = w;
-    g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y); g.stroke();
-  };
   const drawLeg = (L, back) => {
-    const col = back ? shade(pants, -0.22) : pants;
-    stroke2([hip, L.k, L.a], col, big ? 7.2 : sold ? 6.6 : 6.2);
-    if (sold && !flat) { g.fillStyle = C(back ? '#1c1d1a' : '#2a2b27'); g.beginPath(); g.ellipse(L.k.x + 1, L.k.y, 2.8, 2.5, 0, 0, 7); g.fill(); g.strokeStyle = ink; g.lineWidth = 1.4; g.stroke(); }
-    if (!back && !flash) { g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(hip.x + 2, hip.y + 2); g.lineTo(L.k.x + 2, L.k.y); g.stroke(); }
-    // shoe
-    g.save(); g.translate(L.a.x, L.a.y); g.rotate(-L.ang * 0.35 + (anim === 'down' ? 0 : 0));
-    rr(g, -3.6, -2.6, 10.8, 5.4, 2.6); g.fillStyle = C(back ? shade(shoe, -0.2) : shoe); g.fill(); g.lineWidth = 2.4; g.strokeStyle = ink; g.stroke();
-    if (!flat) { g.strokeStyle = C(red ? '#5a5060' : '#f2ede6'); g.lineWidth = 1.6; g.beginPath(); g.moveTo(-2.8, 2.1); g.lineTo(6.4, 2.1); g.stroke(); g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(3.2, -1, 2, 0.8, 0, 0, 7); g.fill(); }
+    const col = back ? shade(pants, -0.24) : pants, sc = back ? shade(shoe, -0.2) : shoe;
+    const at = (k) => ({ x: L.k.x + (L.a.x - L.k.x) * k, y: L.k.y + (L.a.y - L.k.y) * k });
+    if (sold) {   // trousers tucked into tall boots, with a knee pad
+      limb(g, [hip, L.k, at(0.62)], big ? [4.7, 3.7, 3.4] : [4.2, 3.4, 3.2], col, ink, C, flat);
+      limb(g, [at(0.5), L.a], big ? [3.3, 2.9] : [3, 2.6], sc, ink, C, flat);
+      if (!flat) { const q = Math.atan2(L.a.y - hip.y, L.a.x - hip.x) - Math.PI / 2; g.save(); g.translate(L.k.x + 1.3, L.k.y); g.rotate(q); rr(g, -2.4, -3.1, 5, 6, 1.8); g.fillStyle = C(back ? '#1c1d1a' : '#30322d'); g.fill(); g.strokeStyle = ink; g.lineWidth = 1.4; g.stroke(); g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(-0.4, -2, 2, 1.1); g.restore(); }
+    } else {      // jeans: full at the thigh, loose at the hem, a sock and an ankle under them
+      limb(g, [at(0.72), L.a], [1.9, 1.7], back ? '#b9b2a6' : '#e6dfd2', ink, C, flat);
+      limb(g, [hip, L.k, at(0.84)], big ? [4.7, 3.5, 3.2] : [3.9, 3.05, 2.85], col, ink, C, flat);
+      if (!flat) { // the turned-up hem and a crease behind the knee
+        const q = Math.atan2(L.a.y - L.k.y, L.a.x - L.k.x), h = at(0.84); g.save(); g.translate(h.x, h.y); g.rotate(q);
+        g.fillStyle = C(shade(col, 0.16)); rr(g, 0.4, -3.1, 2.1, 6.2, 0.8); g.fill(); g.strokeStyle = ink; g.lineWidth = 1.2; g.stroke(); g.restore();
+        g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(L.k.x - 2.4, L.k.y - 0.8); g.lineTo(L.k.x + 0.6, L.k.y + 0.7); g.stroke();
+      }
+    }
+    // shoe: a heel, a toe, a sole and laces
+    g.save(); g.translate(L.a.x, L.a.y); g.rotate(-L.ang * 0.35);
+    g.beginPath(); g.moveTo(-2.9, -2.5); g.quadraticCurveTo(-4.4, 0.4, -3.8, 2.9); g.lineTo(7.4, 2.9); g.quadraticCurveTo(8.7, 1.4, 6.9, 0.2); g.quadraticCurveTo(4, -0.7, 2.4, -2.7); g.closePath();
+    g.fillStyle = C(sc); g.fill(); g.lineWidth = 2.2; g.strokeStyle = ink; g.stroke();
+    if (!flat) {
+      g.fillStyle = C(sold ? '#0f0d0c' : red ? '#5a5060' : back ? '#b8b2a8' : '#f2ede6'); rr(g, -3.7, 1.55, 11.3, 1.45, 0.7); g.fill();
+      g.fillStyle = C(shade(sc, 0.22)); g.beginPath(); g.ellipse(5.2, 0.7, 1.9, 0.75, 0.15, 0, 7); g.fill();
+      if (!sold) { g.strokeStyle = C(shade(sc, 0.55)); g.lineWidth = 1; g.beginPath(); for (const k of [0, 1.2]) { g.moveTo(1.5 + k * 1.1, -1.9 + k); g.lineTo(3 + k * 1.1, -1.5 + k); } g.stroke(); }
+    }
     g.restore();
   };
   const drawArm = (A, back) => {
     if (sold) {
       const sc = back ? shade(shirt, -0.28) : shirt;
-      stroke2([A.s, A.e, A.h], sc, boss ? 6.8 : 6);
+      limb(g, [A.s, A.e, A.h], boss ? [4, 3.2, 2.6] : [3.5, 2.9, 2.3], sc, ink, C, flat);
       // red Korp armband on the upper arm
       const bx = A.s.x + (A.e.x - A.s.x) * 0.5, by = A.s.y + (A.e.y - A.s.y) * 0.5;
       const dx = A.e.x - A.s.x, dy = A.e.y - A.s.y, L = Math.hypot(dx, dy) || 1;
@@ -340,20 +366,18 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
       return;
     }
     const sk = back ? shade(skin, -0.18) : skin;
-    // v2.22: a slightly thicker upper arm tapering to the wrist, with a rounded elbow so the bend reads
-    stroke2([A.s, A.e], sk, big ? 6 : 5.4);
-    stroke2([A.e, A.h], sk, big ? 5 : 4.5);
-    if (!flat) { g.fillStyle = C(sk); g.beginPath(); g.arc(A.e.x, A.e.y, (big ? 5 : 4.5) / 2 + 0.2, 0, 7); g.fill(); }
-    // short sleeve over the upper arm
-    const mx = A.s.x + (A.e.x - A.s.x) * 0.62, my = A.s.y + (A.e.y - A.s.y) * 0.62;
-    const sc = back ? shade(shirt, -0.3) : shirt;
-    g.strokeStyle = ink; g.lineWidth = (big ? 6.6 : 5.9) + 3 * LINE_K; g.beginPath(); g.moveTo(A.s.x, A.s.y); g.lineTo(mx, my); g.stroke();
-    g.strokeStyle = C(sc); g.lineWidth = big ? 6.6 : 5.9; g.beginPath(); g.moveTo(A.s.x, A.s.y); g.lineTo(mx, my); g.stroke();
-    // v2.22: a rounded shoulder so the sleeve grows out of the body instead of being stuck on
-    g.fillStyle = C(sc); g.beginPath(); g.arc(A.s.x, A.s.y, (big ? 6.6 : 5.9) / 2 + 0.6, 0, 7); g.fill();
-    // hand (mitten)
-    g.fillStyle = C(sk); g.strokeStyle = ink; g.lineWidth = 2.2;
-    g.beginPath(); g.ellipse(A.h.x, A.h.y, big ? 3.2 : 2.75, big ? 3.5 : 3.0, A.a || 0, 0, 7); g.fill(); g.stroke();
+    limb(g, [A.s, A.e, A.h], big ? [3.2, 2.7, 2] : [2.8, 2.35, 1.65], sk, ink, C, flat);
+    // the hand: a palm and a thumb, turned the way the forearm points
+    const ha = Math.atan2(A.h.y - A.e.y, A.h.x - A.e.x), hr = big ? 3 : 2.5;
+    g.save(); g.translate(A.h.x, A.h.y); g.rotate(ha); g.fillStyle = C(sk); g.strokeStyle = ink; g.lineWidth = 2;
+    g.beginPath(); g.ellipse(1.2, 0, hr * 1.12, hr * 0.92, 0, 0, 7); g.fill(); g.stroke();
+    g.beginPath(); g.ellipse(1.5, -hr * 0.8, hr * 0.72, hr * 0.36, 0.45, 0, 7); g.fill(); if (!flat) { g.lineWidth = 1.1; g.stroke(); }
+    g.restore();
+    // the sleeve grows out of the shoulder and ends in a hem
+    const sc = back ? shade(shirt, -0.3) : shirt, k1 = look.char === 'chloe' && !red ? 1.72 : look.char === 'stan' && !red ? 1.5 : 0.7;   // long sleeves on Stan's jacket and Chloe's hoodie
+    const sr = big ? [4, 3.6, 2.8] : [3.5, 3.05, 2.45], cu = k1 > 1 ? { x: A.e.x + (A.h.x - A.e.x) * (k1 - 1), y: A.e.y + (A.h.y - A.e.y) * (k1 - 1) } : { x: A.s.x + (A.e.x - A.s.x) * k1, y: A.s.y + (A.e.y - A.s.y) * k1 };
+    limb(g, k1 > 1 ? [A.s, A.e, cu] : [A.s, cu], k1 > 1 ? sr : [sr[0], sr[1] + 0.25], sc, ink, C, flat);
+    if (!flat) { const from = k1 > 1 ? A.e : A.s, q = Math.atan2(cu.y - from.y, cu.x - from.x), w = (k1 > 1 ? sr[2] : sr[1]) + 0.3; g.strokeStyle = C(shade(sc, -0.42)); g.lineWidth = 1.5; g.beginPath(); g.moveTo(cu.x - Math.sin(q) * w, cu.y + Math.cos(q) * w); g.lineTo(cu.x + Math.sin(q) * w, cu.y - Math.cos(q) * w); g.stroke(); }
     if (red && chase && !back) { g.lineWidth = 1.6; for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(A.h.x + 2, A.h.y + k * 2.2); g.lineTo(A.h.x + 6.5, A.h.y + k * 3); g.stroke(); } }
   };
 
@@ -414,9 +438,10 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   g.translate(hip.x, hip.y); g.rotate(lean);
   const torso = () => {
     // v2.16: side view with the chest forward and a flatter back, so the body reads as facing the way the face does
-    g.beginPath(); g.moveTo(-HW, 2.5); g.lineTo(-HW - 0.2, -4);
-    g.quadraticCurveTo(-SW + 0.2, -TL + 4, -SW + 2.6, -TL - 0.5); g.quadraticCurveTo(0, -TL - 3, SW - 3, -TL - 0.5);
-    g.quadraticCurveTo(SW + 2.6, -TL * 0.55, HW + 0.9, -4); g.lineTo(HW, 2.5); g.quadraticCurveTo(0, 4.5, -HW, 2.5); g.closePath();
+    // v2.54: sloped shoulders, a waist, and a hem that sits over the hips
+    g.beginPath(); g.moveTo(-HW + 0.1, 3); g.quadraticCurveTo(-HW - 0.7, -1.5, -HW + 0.5, -TL * 0.36);
+    g.quadraticCurveTo(-SW - 0.9, -TL * 0.72, -SW + 2, -TL + 0.7); g.quadraticCurveTo(-SW * 0.4, -TL - 1.7, 0, -TL - 2.1); g.quadraticCurveTo(SW * 0.5, -TL - 1.6, SW - 1.7, -TL + 1.5);
+    g.quadraticCurveTo(SW + 1.7, -TL * 0.62, HW + 0.5, -TL * 0.3); g.quadraticCurveTo(HW + 0.1, -1, HW + 0.7, 3); g.quadraticCurveTo(0, 4.9, -HW + 0.1, 3); g.closePath();
   };
   torso();
   if (flat) g.fillStyle = C(shirt);
@@ -443,12 +468,23 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
       g.fillStyle = C('#fafafa'); g.beginPath(); g.arc(2.5, -TL * 0.55, 4.6, 0, 7); g.fill(); g.lineWidth = 1.6; g.strokeStyle = INK; g.stroke();
       g.fillStyle = INK; g.font = 'bold 7px sans-serif'; g.textAlign = 'center'; g.fillText('D', 2.5, -TL * 0.55 + 2.6);
     } else {
-      g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(1, -TL + 1); g.quadraticCurveTo(-1, -TL * 0.5, 0, -2); g.stroke();
-      g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.ellipse(SW * 0.35, -TL * 0.62, 2.4, 4.2, 0.2, 0, 7); g.fill();
+      const dk = C(shade(shirt, -0.3)), lt = C(shade(shirt, 0.3));
+      if (look.char === 'stan') {          // an open work jacket over a pale tee, with a chest pocket
+        g.fillStyle = C('#cfc6b4'); g.beginPath(); g.moveTo(1.2, -TL - 2); g.lineTo(5.6, -TL); g.lineTo(4.4, 5); g.lineTo(1.6, 5); g.closePath(); g.fill();
+        g.strokeStyle = dk; g.lineWidth = 1.6; g.beginPath(); g.moveTo(1.2, -TL - 2); g.lineTo(1.6, 5); g.moveTo(5.6, -TL); g.lineTo(4.4, 5); g.stroke();
+        rr(g, -4.6, -TL * 0.62, 4.4, 4, 0.8); g.fillStyle = dk; g.fill(); g.fillStyle = lt; g.fillRect(-4.6, -TL * 0.62, 4.4, 1);
+      } else if (look.char === 'chloe') {  // a hoodie: front pocket and two drawstrings
+        g.fillStyle = dk; g.beginPath(); g.moveTo(-2.6, -6.4); g.lineTo(5, -6.4); g.lineTo(6.6, -0.8); g.lineTo(-4, -0.8); g.closePath(); g.fill();
+        g.strokeStyle = C('#efe8da'); g.lineWidth = 1.3; g.beginPath(); g.moveTo(2, -TL + 1.4); g.lineTo(2.2, -TL + 6); g.moveTo(4.2, -TL + 1.6); g.lineTo(4.6, -TL + 5.2); g.stroke();
+      } else {                             // a sports tee: a pale side panel and a stripe across the chest
+        g.fillStyle = lt; g.beginPath(); g.moveTo(-SW, -TL * 0.62); g.lineTo(SW + 2, -TL * 0.74); g.lineTo(SW + 2, -TL * 0.58); g.lineTo(-SW, -TL * 0.46); g.closePath(); g.fill();
+      }
+      g.strokeStyle = 'rgba(0,0,0,0.24)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-HW + 1.4, -TL * 0.3); g.quadraticCurveTo(-1.5, -TL * 0.24, 0.4, -TL * 0.32); g.moveTo(HW - 0.4, -2.2); g.quadraticCurveTo(2.2, -1.4, 0.6, -2.6); g.stroke();   // cloth folds at the waist
     }
     g.restore();
   }
   torso(); g.lineWidth = 2.8; g.strokeStyle = ink; g.stroke();
+  if (look.char === 'chloe' && !red && !sold) { g.beginPath(); g.ellipse(-3.4, -TL - 0.6, 5, 3, -0.25, 0, 7); g.fillStyle = C(shade(shirt, -0.16)); g.fill(); g.lineWidth = 2; g.stroke(); }   // the hood, resting on her back
   // armour from the Kit Locker, worn over the shirt
   const arm = !red && !sold ? armorBase(look.armor) : null;
   // v2.34: each armour piece is worn the way its picture looks: same colours, same quilting, plates, stripes and straps
@@ -475,20 +511,20 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   if (anim === 'jump') tilt -= 0.08;
   g.rotate(tilt);
   // neck
-  g.fillStyle = C(shade(skin, -0.22)); g.fillRect(-R * 0.36, R * 0.6, R * 0.72, NECK + R * 0.55);
-  // skull
-  g.beginPath(); g.ellipse(0, 0, R, R * 1.1, 0, 0, 7);
+  limb(g, [{ x: -R * 0.08, y: R * 0.5 }, { x: -R * 0.2, y: R * 1.1 + NECK + 0.6 }], [R * 0.36, R * 0.46], shade(skin, -0.16), ink, C, flat, 0.6);
+  const skull = () => { g.beginPath(); g.moveTo(-R * 0.98, -R * 0.12); g.bezierCurveTo(-R * 1.02, -R * 1.5, R * 1.0, -R * 1.42, R * 0.97, -R * 0.2); g.lineTo(R * 0.93, R * 0.42); g.quadraticCurveTo(R * 0.94, R * 0.98, R * 0.5, R * 1.1); g.quadraticCurveTo(R * 0.08, R * 1.12, -R * 0.34, R * 0.84); g.quadraticCurveTo(-R * 0.94, R * 0.55, -R * 0.98, -R * 0.12); g.closePath(); };
+  skull();
   if (flat) g.fillStyle = C(skin);
   else { const hg = g.createRadialGradient(R * 0.35, -R * 0.4, 1, 0, 0, R * 1.1); hg.addColorStop(0, C(shade(skin, 0.28))); hg.addColorStop(0.6, C(skin)); hg.addColorStop(1, C(shade(skin, -0.14))); g.fillStyle = hg; }
   g.fill();
   if (!flat) {
-    g.save(); g.beginPath(); g.ellipse(0, 0, R, R * 1.1, 0, 0, 7); g.clip();
+    g.save(); skull(); g.clip();
     g.fillStyle = 'rgba(0,0,0,0.1)'; g.beginPath(); g.arc(-R * 1.25, R * 0.15, R * 0.75, 0, 7); g.fill();
     g.fillStyle = 'rgba(0,0,0,0.1)'; g.beginPath(); g.ellipse(R * 0.2, R * 1.05, R * 0.9, R * 0.35, 0, 0, 7); g.fill();
     g.restore();
     g.strokeStyle = rim; g.lineWidth = 2.2; g.beginPath(); g.arc(0, 0, R - 1.4, -1.35, 0.15); g.stroke();
   }
-  g.beginPath(); g.ellipse(0, 0, R, R * 1.1, 0, 0, 7); g.lineWidth = 2.7; g.strokeStyle = ink; g.stroke();
+  skull(); g.lineWidth = 2.7; g.strokeStyle = ink; g.stroke();
   // ear
   // v2.14: a soft ear further back (a dark outlined ear read as an eye at game size and made the face look backwards)
   // v2.15: no ear at all now; the hair covers the back of the head
@@ -534,7 +570,7 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
       }
     }
     // v2.22: the far hand comes round in front of the body to hold the handle too
-    if (grip2 && !flat) { const sk2 = shade(skin, -0.18); stroke2([AB.e, AB.h], sk2, big ? 5 : 4.5); }
+    if (grip2 && !flat) { const lng = look.char === 'chloe' || look.char === 'stan'; limb(g, [AB.e, AB.h], lng ? [2.9, 2.3] : [2.35, 1.65], lng ? shade(shirt, -0.3) : shade(skin, -0.18), ink, C, flat); }
     drawRacket(g, AF.h.x, AF.h.y, st.swing > 0 ? ang : (anim === 'jump' || anim === 'fall' || anim === 'wall' || anim === 'rope' ? -0.55 : 0.45) + (moving ? Math.sin(ph) * 0.12 : 0), st.swing, C, ink, null, look.tool || 'racket', 0.74, tint);
     // v2.22: fingers close over the handle, so the hand holds the grip instead of the handle sitting on top of it
     if (!flat || flash) { if (grip2) drawFist(g, AB.h.x, AB.h.y, wDir, C(shade(skin, -0.18)), ink, big); drawFist(g, AF.h.x, AF.h.y, wDir, C(skin), ink, big); }
