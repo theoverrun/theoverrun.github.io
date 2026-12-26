@@ -42,7 +42,7 @@ function defaults() {
     pages: [],
     rooms: [],
     wins: 0,
-    settings: { music: 0.6, sfx: 0.8, shake: true, touch: 'auto', quality: 'auto', cutscenes: 'always', uiScale: 1 },
+    settings: { music: 0.6, sfx: 0.8, shake: true, touch: 'auto', quality: 'auto', cutscenes: 'always', uiScale: 1, pixel: 'on', fps: 'off' },
     seenVersion: '',
   };
 }
@@ -107,6 +107,7 @@ export function load() {
         if (!['auto', 'high', 'low'].includes(mem.settings.quality)) mem.settings.quality = def.settings.quality;
         if (mem.settings.cutscenes === 'never') mem.settings.cutscenes = 'off';   // v2.52: the Settings button saves 'off', so 'Off' used to reset to 'always' on every load
         if (!['always', 'first', 'off'].includes(mem.settings.cutscenes)) mem.settings.cutscenes = def.settings.cutscenes;
+        if (!['on', 'off'].includes(mem.settings.pixel)) mem.settings.pixel = 'on'; if (!['on', 'off'].includes(mem.settings.fps)) mem.settings.fps = 'off';   // v2.57: the pixel look, on unless you turn it off
         { const us = mem.settings.uiScale; mem.settings.uiScale = (typeof us === 'number' && isFinite(us) ? Math.max(0.8, Math.min(1.4, us)) : def.settings.uiScale); }
         mem.chapters = Math.max(1, Math.min(4, mem.chapters | 0));
         mem.scraps = Math.max(0, mem.scraps | 0);

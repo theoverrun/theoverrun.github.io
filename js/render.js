@@ -7,6 +7,7 @@ import { charDef } from './save.js';
 import { campLevel, campValue, campCount, campRole, ROLE_NAME, HQ_STATIONS, HQ_FOLK_X, hqFolkPos, TUTORIAL, xpNeed, extRise, extDrive, boxKind, TRINKETS, searchTime, lureVel, BEAM, beamOf, droneLamp, beamBlock, lootLife } from './game.js';
 import * as A from './art.js';
 import { Look, LOOKS } from './look.js';
+import { Pixel } from './pixel.js';
 import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
 import { kitOf, rarityOf, kitItem } from './kit.js';
@@ -144,6 +145,7 @@ export class Renderer {
     this.fpsT += dt; this.frames++;
     if (dt > 1 / 50) this.slowFrames++;
     if (this.fpsT > 2) {
+      this.fpsNow = Math.round(this.frames / this.fpsT);
       if (this.frames > 20 && this.slowFrames > this.frames * 0.3 && this.q === 'high') { if (!this.noRim) this.noRim = true; else this.q = 'low'; }
       this.fpsT = 0; this.frames = 0; this.slowFrames = 0;
     }
@@ -212,7 +214,9 @@ export class Renderer {
     this.propsPass(g, game, cam, q);
     if (game.R && !nl) this.drawCollectibles(g, game, cam);
     this.scorches(g, game);
-    this.drawActors(g, game);
+    // v2.57: the pixel look draws people on their own layer, so they can be outlined
+    const px = this.px || (this.px = new Pixel()), pxOn = px.on(game.sv);
+    if (pxOn) { const nr = this.noRim; this.noRim = 'px'; this._mainG = g; this.drawActors(px.begin(cam, Z), game); this._mainG = null; this.noRim = nr; px.blit(g); } else this.drawActors(g, game);
     this._cullFig = false;
     this.drawProjectiles(g, game);
     this.drawParticles(g, game);
@@ -241,6 +245,7 @@ export class Renderer {
     if (theme.amb && q === 'high') { g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 0.32; g.fillStyle = theme.amb; g.fillRect(0, 0, VW, VH); g.restore(); }
     if (q === 'high') this.bloomPass(g); // v2.50: glow from the bright parts of the world (lights, beams, sparks) before the vignette
     g.drawImage(this.vign, 0, 0);
+    if (pxOn) px.compose(g); // v2.57: set the world in chunky pixels; words and the HUD stay sharp on top
     // v2.23: the old full-screen red flash (tied to invulnerability) is gone; a soft edge glow on real hits is drawn with the HUD
 
     // name tags and the hint card sit above the fog so they stay crisp
@@ -258,6 +263,13 @@ export class Renderer {
     // v2.9: chapters open with their cutscene, so only Free Roam and the player Enforcer get the briefing card
     if (game.R && game.R.introT > 0 && (game.R.free || game.me.isDiboy)) this.drawIntro(g, game);
     this.drawShutter(g, game);
+    // v2.57: an optional frame-rate readout (Settings), which also says how the pixel look is being drawn
+    if (this.sv && this.sv.settings && this.sv.settings.fps === 'on') {
+      const how = !pxOn ? 'Smooth look' : px.gl ? 'Pixel look: graphics card' : 'Pixel look: basic';
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.font = '700 12px PopT'; g.textAlign = 'right'; g.fillStyle = 'rgba(7,8,11,0.75)'; g.fillRect(VW - 178, 22, 170, 34);
+      g.fillStyle = (this.fpsNow || 60) >= 55 ? '#8fe39a' : (this.fpsNow || 60) >= 40 ? '#ffd36b' : '#ff7a6b'; g.fillText(`${this.fpsNow || '...'} FPS`, VW - 14, 36);
+      g.fillStyle = 'rgba(244,234,214,0.8)'; g.fillText(how, VW - 14, 51); g.restore();
+    }
   }
 
   // a shutter between places: two dark slabs with a bright edge slide apart when the scene changes
@@ -390,7 +402,7 @@ export class Renderer {
     if (this._cullFig && !this.inView(x, feet - 30, 70, 90)) return;
     // the rim light is a second full pass, so only the people you care about get it (not every soldier in a crowd)
     if (this.qNow === 'high' && !this.noRim && !(st.alpha < 1) && (!st.soldier || st.boss)) drawFigure(g, x + 1.3, feet - 1.2, look, { ...st, sil: { body: `rgba(${this.rimC},0.72)`, eye: '#fff', glow: 'rgba(0,0,0,' }, noShadow: true }, cd);
-    drawFigure(g, x, feet, look, { ...st, night: st.soldier ? 0.42 : st.red ? 0.72 : 0.5 }, cd);
+    drawFigure(g, x, feet, look, { ...st, pix: this.noRim === 'px', night: (st.soldier ? 0.42 : st.red ? 0.72 : 0.5) * (this.noRim === 'px' ? 0.3 : 1) }, cd);
   }
 
   // v2.29: the second fog band, scaled once instead of every frame
@@ -1264,9 +1276,11 @@ export class Renderer {
     const E = game.enemies;
     // drones' spotlight cones first (additive)
     if (E) {
-      g.save(); g.globalCompositeOperation = 'lighter';
-      for (const d of E.drones) { if (d.dead) continue; const P = this.beamPoly(game.world, d); if (P.on) this.beamDraw(g, P, d, t); }
-      g.restore();
+      // v2.57: light (cones and glows) goes on the frame itself, not on the people layer, so the pixel look doesn't outline it
+      const lg = this._mainG || g;
+      lg.save(); lg.globalCompositeOperation = 'lighter';
+      for (const d of E.drones) { if (d.dead) continue; const P = this.beamPoly(game.world, d); if (P.on) this.beamDraw(lg, P, d, t); }
+      lg.restore();
     }
     // v2.11 Ticks
     if (E && E.ticks) for (const tk of E.ticks) this.tick(g, tk, t);
@@ -1314,7 +1328,7 @@ export class Renderer {
       if (game.R && game.R.free && gr.id === game.R.bountyId && !game.R.bountyDone) {
         g.fillStyle = '#ffc83d'; g.fillRect(x - 8, feet - 33, 16, 3);
         const by = feet - 80 + Math.sin(t * 3) * 2;
-        g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, x, by, 18, 'rgba(255,200,60,', 0.35); g.restore();
+        { const lg = this._mainG || g; lg.save(); lg.globalCompositeOperation = 'lighter'; this.glow(lg, x, by, 18, 'rgba(255,200,60,', 0.35); lg.restore(); }
         g.fillStyle = '#ffc83d'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 4 : 9; g.lineTo(x + Math.cos(a) * r, by + Math.sin(a) * r); } g.closePath(); g.stroke(); g.fill();
         g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = '#ffd97a'; g.fillText('CAPTAIN', x, by - 13); g.textAlign = 'left';
       }
@@ -1347,7 +1361,7 @@ export class Renderer {
     if (E) for (const tu of E.turrets || []) if (this.inView(tu.x, tu.y, 320, 320)) this.statusFx(g, tu.x + tu.w / 2, tu.y - 30, tu);
     // drones are drawn with the props; their alarm glow goes here
     if (E) for (const d of E.drones) {
-      if (!d.dead && d.alert) { g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, d.rx, d.ry + 2, 30, 'rgba(255,60,40,', 0.6); g.restore(); }
+      if (!d.dead && d.alert) { const lg = this._mainG || g; lg.save(); lg.globalCompositeOperation = 'lighter'; this.glow(lg, d.rx, d.ry + 2, 30, 'rgba(255,60,40,', 0.6); lg.restore(); }
       // v2.12: a clean tag over a drone that is calling the Korp: CALLING, the seconds left and a bar that fills.
       // When you break its line of sight the tag turns into a short SIGNAL LOST and fades.
       d.cutT = d.cutAt != null ? Math.max(0, 1.6 - (game.time - d.cutAt)) : 0;
@@ -1365,7 +1379,7 @@ export class Renderer {
         const stunned = game.net.isHost ? en.stun > 0 : en.stunned;
         const chase = game.net.isHost ? en.st === 'chase' : en.chase;
         const anim = en.a === 'lift' ? 'lift' : stunned ? 'stun' : en.a === 'laugh' ? 'idle' : en.a || 'idle';
-        if (chase) { g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, x, feet - 50, 70, 'rgba(255,40,30,', 0.25 + Math.sin(t * 10) * 0.08); g.restore(); }
+        if (chase) { const g = this._mainG || this.g; g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, x, feet - 50, 70, 'rgba(255,40,30,', 0.25 + Math.sin(t * 10) * 0.08); g.restore(); }
         this.fig(g, x, feet, {}, { anim, t, f: en.f, scale: 1.2, red: true, soldier: true, boss: true, seed: 3, chase, vx: chase ? en.f * 200 : 0, noRacket: true, laugh: en.a === 'laugh' });
         if (stunned && en.a !== 'lift') this.stars(g, x, feet - 80);
       }
@@ -2268,11 +2282,11 @@ export class Renderer {
     g.strokeStyle = 'rgba(244,234,214,0.14)'; g.lineWidth = 1; g.stroke();
     g.fillStyle = '#ffc83d'; g.fillRect(x, y, 4, h);
     g.textAlign = 'left';
-    g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(`TUTORIAL ${T.i + 1} / ${TUTORIAL.length}`, x + pad, y + 22);
+    g.font = '700 11px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)'; g.fillText(`TUTORIAL ${T.i + 1} / ${TUTORIAL.length}`, x + pad, y + 22);
     g.font = '700 20px Cond'; g.fillStyle = '#ffc83d'; g.fillText(st.title.toUpperCase(), x + pad, y + 48);
     let yy = y + 70;
     g.font = '600 15px PopT'; g.fillStyle = '#f4ead6'; for (const ln of main) { g.fillText(ln, x + pad, yy); yy += 19; }
-    g.font = '600 12.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.62)'; for (const ln of why) { g.fillText(ln, x + pad, yy); yy += 16; }
+    g.font = '600 12.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.8)'; for (const ln of why) { g.fillText(ln, x + pad, yy); yy += 16; }
     if (st.k === 'read') { const p = 0.6 + 0.4 * Math.sin(this.t * 5); g.font = '700 10px Cond'; g.textAlign = 'right'; g.fillStyle = `rgba(255,200,61,${p})`; g.fillText(this.touch ? 'TAP USE OR JUMP' : 'PRESS E OR SPACE', x + w - 20, y + 22); g.textAlign = 'left'; }
     if (st.k === 'crouch' && T.cr > 0) { g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x + pad, y + h - 8, w - pad * 2, 3); g.fillStyle = '#5dff7a'; g.fillRect(x + pad, y + h - 8, (w - pad * 2) * Math.min(1, T.cr / 0.8), 3); }
     for (let i = 0; i < TUTORIAL.length; i++) { g.fillStyle = i < T.i ? '#5dff7a' : i === T.i ? '#ffc83d' : 'rgba(255,255,255,0.15)'; g.fillRect(x + w - 22 - (TUTORIAL.length - 1 - i) * 11, y + 36, 7, 3); }
@@ -2623,7 +2637,7 @@ export class Renderer {
     g.textAlign = 'center';
     // v2.19: no status words: your own whisper from inside the hiding spot
     g.font = 'italic 15px PopT'; g.fillStyle = col; g.fillText(close ? '"He\'s right there. Don\'t breathe."' : near ? '"Footsteps... stay still."' : '"Okay. Nobody saw me."', VW / 2, y + 23);
-    g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.fillText(close || near ? 'Wait for him to pass, or throw a lure to pull him away' : 'Stay as long as you like', VW / 2, y + 41);
+    g.font = '600 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.82)'; g.fillText(close || near ? 'Wait for him to pass, or throw a lure to pull him away' : 'Stay as long as you like', VW / 2, y + 41);
     // v2.21: the controls while hidden, and an arrow for the side your lure goes out of
     const f = b.facing || 1, ay = VH / 2, ax = VW / 2 + f * 170, pulse = 0.55 + 0.45 * Math.sin(t * 4);
     g.save(); g.globalAlpha = m.hideTossT > 0 ? 1 : 0.5 + pulse * 0.35; g.fillStyle = m.hideTossT > 0 ? '#ffc83d' : 'rgba(244,234,214,0.85)'; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 2;
@@ -3058,12 +3072,12 @@ export class Renderer {
       this.cutPath(g, x, y, w, h, 7); g.fillStyle = INKP; g.fill();
       g.strokeStyle = fl > 0 ? '#fff' : carry ? '#ffc83d' : 'rgba(241,236,224,0.3)'; g.lineWidth = fl > 0 || carry ? 2 : 1.5; g.stroke();
       if (rc) { g.fillStyle = rc; g.fillRect(x + 8, y + h - 3, w - 9, 2.5); }
-      if (sl.off) g.globalAlpha = 0.4;
+      if (sl.off) g.globalAlpha = 0.56;
       if (sl.item || sl.kit || sl.scrap) drawIcon(sl, x + w / 2 + 3, y + h / 2, Math.min(w, h) * 0.78);
-      else { g.font = '600 11px PopT'; g.fillStyle = 'rgba(241,236,224,0.6)'; g.textAlign = 'center'; g.fillText('Empty', x + w / 2 + 3, y + h / 2 + 3); }
+      else { g.font = '600 11px PopT'; g.fillStyle = 'rgba(241,236,224,0.82)'; g.textAlign = 'center'; g.fillText('Empty', x + w / 2 + 3, y + h / 2 + 3); }
       g.globalAlpha = 1;
       if (sl.cd > 0.02) { g.save(); this.cutPath(g, x + 1, y + 1, w - 2, h - 2, 6); g.clip(); g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x + 1, y + 1, (w - 2) * Math.min(1, sl.cd), h - 2); g.restore(); }
-      if (!this.touch) { g.font = '700 11px PopT'; g.fillStyle = '#b9b6ae'; g.textAlign = 'left'; g.fillText(sl.key, x + 5, y + 13); }
+      if (!this.touch) { g.font = '700 11px PopT'; g.fillStyle = 'rgba(241,236,224,0.74)'; g.textAlign = 'left'; g.fillText(sl.key, x + 5, y + 13); }
       if (sl.n != null) { g.font = '700 12px PopT'; g.textAlign = 'right'; g.fillStyle = sl.n > 0 ? '#f1ece0' : '#ff6a5e'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(sl.n > 9999 ? Math.floor(sl.n / 1000) + 'k' : String(sl.n), x + w - 5, y + h - 6); }
       g.restore();
     };
@@ -3079,7 +3093,7 @@ export class Renderer {
       this.card(g, x0, y0, BW, BH, fl > 0 ? '#ffffff' : rc);
       drawIcon(sl, x0 + 34, y0 + 31, 50);
       g.font = '700 16px Cond'; g.fillStyle = '#f1ece0'; g.textAlign = 'left'; g.fillText(it.name, x0 + 68, y0 + 25);
-      g.font = '600 12px PopT'; g.fillStyle = '#b9b6ae'; g.fillText('2  ' + (sl.cd > 0.02 ? 'Swinging' : (CHARGE_BASES.has(it.base) ? 'Hold to charge' : 'Tap to swing')), x0 + 68, y0 + 42);
+      g.font = '600 12px PopT'; g.fillStyle = 'rgba(241,236,224,0.82)'; g.fillText('2  ' + (sl.cd > 0.02 ? 'Swinging' : (CHARGE_BASES.has(it.base) ? 'Hold to charge' : 'Tap to swing')), x0 + 68, y0 + 42);
       g.fillStyle = 'rgba(255,255,255,0.13)'; this.slash(g, x0 + 68, y0 + 49, BW - 80, 5, 3); g.fill();
       g.fillStyle = rc; this.slash(g, x0 + 68, y0 + 49, Math.max(6, (BW - 80) * (sl.cd > 0.02 ? 1 - Math.min(1, sl.cd) : 1)), 5, 3); g.fill();
       g.restore(); }
@@ -3240,7 +3254,7 @@ export class Renderer {
       g.save(); g.beginPath(); g.rect(-50, -112, 100, 112); g.clip(); g.translate(0, -up * 112);
       g.fillStyle = '#3d434c'; g.fillRect(-50, -112, 100, 112); g.fillStyle = '#4a515b'; for (let k = 0; k < 4; k++) g.fillRect(-46, -106 + k * 27, 92, 22);
       g.fillStyle = '#2a2e34'; g.beginPath(); g.arc(0, -56, 18, 0, 7); g.fill(); g.strokeStyle = '#6b737e'; g.lineWidth = 3; g.beginPath(); for (let k = 0; k < 3; k++) { const a = k * 2.094 + (V.open ? up * 6 : 0); g.moveTo(0, -56); g.lineTo(Math.cos(a) * 16, -56 + Math.sin(a) * 16); } g.stroke();
-      g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText('KORP VAULT', 0, -14);
+      g.font = '700 9px PopT'; g.textAlign = 'center'; g.fillStyle = 'rgba(244,234,214,0.74)'; g.fillText('KORP VAULT', 0, -14);
       g.restore();
       const lamp = V.open ? '#5dff7a' : ok(0) || ok(1) ? (Math.sin(t * 14) > 0 ? '#ffc83d' : '#7a5a14') : '#e2453c';
       g.fillStyle = lamp; g.beginPath(); g.arc(0, -132, 5, 0, 7); g.fill(); g.save(); g.globalCompositeOperation = 'lighter'; this.glow(g, 0, -132, 22, lamp === '#5dff7a' ? 'rgba(90,255,120,' : lamp === '#e2453c' ? 'rgba(255,70,60,' : 'rgba(255,200,60,', 0.5); g.restore();
@@ -3386,7 +3400,7 @@ export class Renderer {
     const H = this.hud || { obj: {}, objT: {} };
     lines.forEach((l, i) => {
       const y = 54 + i * 20, cx = x0 + 18;
-      if (l.more) { g.font = '600 12px PopT'; g.fillStyle = '#b9b6ae'; g.fillText(l.t, x0 + 28, y); return; }
+      if (l.more) { g.font = '600 12px PopT'; g.fillStyle = 'rgba(241,236,224,0.78)'; g.fillText(l.t, x0 + 28, y); return; }
       if (l.ok && H.obj[l.t] === false) H.objT[l.t] = 0;
       H.obj[l.t] = !!l.ok;
       const ot = H.objT[l.t];
@@ -3400,7 +3414,7 @@ export class Renderer {
       else { g.strokeStyle = 'rgba(241,236,224,0.7)'; g.lineWidth = 1.3; g.strokeRect(cx - 3.5, y - 7.5, 7, 7); }
       if (l.ok && ot != null && ot < 0.3) g.restore();
       g.font = (l.small ? '500 12px' : '600 12.5px') + ' PopT';
-      g.fillStyle = l.ok ? 'rgba(244,234,214,0.42)' : l.hot ? '#5dff7a' : l.carry ? '#ffc83d' : 'rgba(244,234,214,0.86)';
+      g.fillStyle = l.ok ? 'rgba(244,234,214,0.62)' : l.hot ? '#5dff7a' : l.carry ? '#ffc83d' : 'rgba(244,234,214,0.9)';
       // v2.15: a goal never runs past the edge of the panel
       let lt = l.t; const room = w - 40; if (g.measureText(lt).width > room) { while (lt.length > 4 && g.measureText(lt + '…').width > room) lt = lt.slice(0, -1); lt = lt.trimEnd() + '…'; }
       g.fillText(lt, x0 + 28, y);
@@ -3685,7 +3699,7 @@ export class Renderer {
     g.font = '600 12.5px PopT'; py += 6;
     for (const [txt, ok] of lines.slice(0, 5)) {
       g.fillStyle = ok ? '#5dff7a' : 'rgba(244,234,214,0.3)'; g.fillRect(20, py - 8, 6, 6);
-      g.fillStyle = ok ? 'rgba(244,234,214,0.4)' : 'rgba(244,234,214,0.85)';
+      g.fillStyle = ok ? 'rgba(244,234,214,0.62)' : 'rgba(244,234,214,0.88)';
       const tx = fitTxt(g, txt, PW - 54);
       g.fillText(tx, 34, py); py += 19;
     }
@@ -3935,9 +3949,9 @@ export class Renderer {
         g.font = '700 14px Cond'; g.fillStyle = c; g.fillText(a, 78, y + 24);
         g.font = '600 14px PopT'; g.fillStyle = 'rgba(244,234,214,0.72)'; g.fillText(d, 250, y + 23);
       });
-      g.font = '600 14px PopT'; g.fillStyle = 'rgba(244,234,214,0.6)'; g.fillText('Walk up to a station and press E (or tap USE).', 60, 446);
+      g.font = '600 14px PopT'; g.fillStyle = 'rgba(244,234,214,0.78)'; g.fillText('Walk up to a station and press E (or tap USE).', 60, 446);
     }
-    g.font = '700 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.textAlign = 'right'; g.fillText(this.touch ? 'TAP MAP TO CLOSE' : 'TAB  CLOSE', VW - 30, VH - 28);
+    g.font = '700 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.74)'; g.textAlign = 'right'; g.fillText(this.touch ? 'TAP MAP TO CLOSE' : 'TAB  CLOSE', VW - 30, VH - 28);
     g.restore();
   }
 
@@ -3957,10 +3971,10 @@ export class Renderer {
     this.card(g, x, y, w, h, acc, { r: 16 });
     g.textBaseline = 'alphabetic';
     // chapter number column
-    g.font = '700 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.55)'; g.fillText(R.free ? 'MODE' : 'CHAPTER', x + 30, y + 46);
+    g.font = '700 12px PopT'; g.fillStyle = 'rgba(244,234,214,0.74)'; g.fillText(R.free ? 'MODE' : 'CHAPTER', x + 30, y + 46);
     g.font = '700 85px Cond'; g.fillStyle = acc; g.shadowColor = acc; g.shadowBlur = 24;
     g.fillText(R.free ? 'FR' : String(R.ch.n).padStart(2, '0'), x + 22, y + 150); g.shadowBlur = 0;
-    g.font = '700 11.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.5)';
+    g.font = '700 11.5px PopT'; g.fillStyle = 'rgba(244,234,214,0.72)';
     g.fillText(R.ch.place.slice(0, 24), x + 30, y + h - 28);
     g.fillStyle = 'rgba(255,240,207,0.08)'; g.fillRect(x + 176, y + 26, 1, h - 52);
     // title and briefing

@@ -383,7 +383,7 @@ export class UI {
     // v2.36 Signal home, laid out like ARC Raiders' menus: a rail of tabs on the left, counters along the top,
     // your survivor in the middle, the ways to play as four cards along the bottom and the next raid on the right
     const free = !!sv.campaignDone;
-    const counter = (ic, val, label, cls) => el('div', { class: 'sgchip sgcount ' + cls, title: label }, [icon(ic), el('b', { text: val })]);
+    const counter = (ic, val, label, cls) => el('div', { class: 'sgchip sgcount ' + cls, title: label, role: 'img', 'aria-label': `${val} ${label}` }, [icon(ic), el('b', { text: val })]);
     const goDeploy = () => { sfx('uiOpen'); need(); if (free) this.app.startFree(); else this.firstPlay(() => (this.app.deploy || this.app.startSolo)()); };
     const raidBtn = el('button', { class: 'sgdeploy', type: 'button', 'aria-label': free ? 'Free Roam' : 'Deploy', onclick: (e) => { e.preventDefault(); goDeploy(); } }, [el('b', { text: free ? 'Free Roam' : 'Deploy' }), el('span', { class: 'sgkey hidekeys', text: 'Space' })]);
     // difficulty, picked before the raid: three cards with each one's rule written on it
@@ -425,7 +425,7 @@ export class UI {
         el('h1', { text: 'Home' }),
         el('div', { class: 'hcounts' }, [
           // v2.15: how many people have the game open right now, like Hoop Havoc's pill
-          el('div', { class: 'sgchip honline' + (onlineCount() ? '' : ' hidden'), id: 'honline', title: 'Players with The Overrun open right now' }, [el('i', { class: 'hodot' }), el('b', { id: 'honline-n', text: onlineCount() ? String(onlineCount()) : '' }), el('span', { text: 'online' })]),
+          el('div', { class: 'sgchip honline' + (onlineCount() ? '' : ' hidden'), id: 'honline', title: 'Players with The Overrun open right now', role: 'status', 'aria-live': 'polite' }, [el('i', { class: 'hodot' }), el('b', { id: 'honline-n', text: onlineCount() ? String(onlineCount()) : '' }), el('span', { text: 'online' })]),
           counter('scrap', String(sv.scraps), 'Scrap', 'py'),
           counter('flag', `${Math.max(0, Math.min(4, sv.campaignDone ? 4 : (sv.chapters | 0) - 1))}/4`, 'Chapters', 'pg'), // v2.35: chapters you have escaped, not the one you are on
           counter('page', `${sv.pages.length}/${PAGES.length}`, 'Pages', 'po'),
@@ -1488,6 +1488,8 @@ export class UI {
       slider('Sound effects', 'sfx'),
       choice('Screen shake', 'shake', [[true, 'On'], [false, 'Off']]),
       choice('Graphics', 'quality', [['auto', 'Auto'], ['high', 'High'], ['low', 'Fast']]),
+      choice('Look', 'pixel', [['on', 'Pixel'], ['off', 'Smooth']]),
+      choice('Frame rate', 'fps', [['off', 'Hide'], ['on', 'Show']]),
       choice('UI scale', 'uiScale', [[0.85, 'Small'], [1, 'Normal'], [1.12, 'Big'], [1.25, 'Bigger']], () => this.app.fit && this.app.fit()),
       choice('Touch buttons', 'touch', [['auto', 'Auto'], ['on', 'Show'], ['off', 'Hide']], () => this.app.applyTouch()),
       choice('Chapter cutscenes', 'cutscenes', [['first', 'First time'], ['always', 'Always'], ['off', 'Off']]),

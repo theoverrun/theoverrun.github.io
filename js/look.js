@@ -122,6 +122,8 @@ export class Look {
     // drones and their lights, the exit and anything burning
     const E = game.enemies;
     if (E) for (const d of E.drones || []) if (!(d.dead > 0)) this.blob(lg, d.rx ?? d.x, d.ry ?? d.y, 70, d.alert > 0 ? '255,80,70' : '150,220,255', 0.7);
+    // v2.57: the things you fix (your car, the van, the panels) sit in a soft light of their own, so they never sink into the dark
+    if (game.R && game.R.slots) for (const sl of Object.values(game.R.slots)) { const sx = (sl.gx + sl.w / 2) * TILE, sy = sl.gy * TILE - 10; if (sx > cam.x - 200 && sx < cam.x + VW / Z + 200) this.blob(lg, sx, sy, Math.max(120, sl.w * TILE * 0.9), '235,225,205', 0.75); }
     for (const f of this.flashes) this.blob(lg, f.x, f.y, f.r, f.c, 1.4 * (1 - f.t / f.life));
     for (const p of this.sparks) if (p.ramp === 'spark' && p.t < p.life * 0.5) this.blob(lg, p.x, p.y, 14, '255,180,90', 0.5);
     lg.setTransform(1, 0, 0, 1, 0, 0);

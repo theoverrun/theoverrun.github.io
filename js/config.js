@@ -1,9 +1,35 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.55.0';
-export const VERSION_LABEL = 'v2.55';
+export const VERSION = '2.57.0';
+export const VERSION_LABEL = 'v2.57';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.57.0', date: '2026-12-26', title: 'Pixel City',
+    summary: 'Overrun now has a pixel look, like Hoop Havoc: the whole city is set in chunky pixels and every person gets a crisp outline. Gameplay and story are the same.',
+    items: [
+      'Every chapter, Free Roam and your HQ are drawn in chunky pixels, with stepped colours and a fine dither in the light and fog',
+      'Sarah, her friends, the Korp and everyone else are drawn straight into pixels, with a dark outline, a lit top edge and a shaded bottom edge',
+      'Faces keep a solid pixel eye, so they still read at pixel size',
+      'Your car, the van and the other things you fix sit in a soft light of their own, so they are easy to find in the dark',
+      'Words, your list, the hearts and the hotbar stay sharp on top of the pixels',
+      'Settings has a new Look choice (Pixel or Smooth) and an optional frame-rate readout',
+    ],
+  },
+  {
+    version: '2.56.0', date: '2026-12-26', title: 'Overnight UI refinements',
+    summary: 'A polish pass over the title, home screen, menus and raid HUD: text is easier to read, buttons press in when tapped, inner lists keep their own scroll, and phone controls are sized closer to a thumb. Gameplay is unchanged.',
+    items: [
+      'Title screen: the wordmark holds steady while the glow behind it breathes, the tap prompt fades less, and the version link is easier to read',
+      'Home screen: the version button, news subline and locked cards are easier to read, and difficulty rows, the news pill and the rank badge press in when tapped',
+      'Menus and pages: tiles, trader rows, tabs, swatches, option cards and segmented buttons give press feedback, and focus rings on tiles stay inside their own edge',
+      'What\'s New, All Updates, pick-one choices and Marlo\'s Decor: headers line up with the panel edges instead of hanging 6px past them',
+      'Inner lists keep their own scroll: reaching the end of a list, log or grid no longer tugs the panel behind it',
+      'Raid HUD: the health card name, hiding prompts, objective counter, completed goals, hotbar key labels, empty slots, map hints and chapter card labels are brighter and a little larger',
+      'Phones in landscape: Back, inventory tabs, search, sort buttons, settings and controls choices, swatches, sliders, pop-up close buttons, page footers, and the home difficulty and deploy buttons are bigger to tap',
+      'Reduced-motion settings switch off the title glow along with the other menu motion, and the home counters now carry screen reader labels',
+    ],
+  },
   {
     version: '2.55.0', date: '2026-12-25', title: 'Fire in the hole',
     summary: 'Grenades land before they blow, soldiers run from them, and you wait less between moves.',

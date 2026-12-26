@@ -2243,3 +2243,100 @@ html:not(#_):not(#_):not(#_) body #screen.home.sg .sgdiff.on { background: #f1ec
 html:not(#_):not(#_):not(#_) body #screen.home.sg .sgdeploy::before { display: none !important; }
 html:not(#_):not(#_):not(#_) body #screen.home.sg :is(.sgmode, .sgdeploy, .sgnews, .rankbadge, .sgdiff, .sgtab):focus-visible { outline: 3px solid #14111c !important; outline-offset: -5px !important; }
 html:not(#_):not(#_):not(#_) body #screen.home.sg :is(.sgtab:not(.on), .sgdiff:not(.on), .sgnews, .rankbadge, .sgdeploy):focus-visible { outline-color: #ffc531 !important; }
+/* ================= v2.56: Overnight UI refinements =================
+   Readability, press feedback, inner-scroll containment and phone touch sizing in the Signal look.
+   Desktop layout and game rules are unchanged; the title keeps a steady logo with a slower glow behind it. */
+@keyframes ovTitleGlow { 0%, 100% { opacity: .72; } 50% { opacity: 1; } }
+@keyframes ovPress { 0%, 100% { opacity: 1; } 50% { opacity: .78; } }
+
+/* --- title: the wordmark no longer dims with the pulse; the glow behind it breathes instead --- */
+#screen.title .ttl.ttlimg { animation: none !important; opacity: 1 !important;
+  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, .72)) drop-shadow(0 0 28px rgba(217, 28, 52, .24)) !important; }
+#screen.title::after { animation: ovTitleGlow 5.5s ease-in-out infinite; }
+#screen.title .press { animation: ovPress 1.9s ease-in-out infinite !important; }
+#screen.title .ver.verbtn { color: rgba(244, 234, 214, .74) !important; }
+#screen.title .ver.verbtn:hover { color: var(--sg-cream, #f1ece0) !important; text-decoration: underline; }
+
+/* --- home: brighter small print, clearer locked cards, press feedback on the ticket and badge --- */
+html body .sgrail .sgver { font-size: 11px !important; color: #b9bdc6 !important; }
+html body .sgrail .sgver:hover { color: var(--sg-cream) !important; }
+.home.sg .sgnews small { color: #c6c9d1; }
+.home.sg .sgmode.locked b { color: var(--sg-muted); }
+.home.sg .sgmode.locked small { opacity: .85; }
+.home.sg .rankbadge { transition: transform .1s ease, background-color .14s ease, box-shadow .14s ease; }
+.home.sg .rankbadge:active { transform: translateY(1px) scale(.985); }
+.home.sg .sgdiff:active { transform: scale(.985); filter: brightness(.96); }
+.home.sg .sgnews:active { transform: translateY(1px) scale(.99); }
+
+/* --- pages and pop-ups: one shared press language for tiles, rows, tabs and pills --- */
+html body .panel :is(.tdeal, .chopt, .dccard, .invtab, .invsort, .invdrop, .pback, .px, .opt, .sw, .seg > *, .lcard, .pick, .page, .chcard, .tile) {
+  transition: transform .1s ease, background-color .14s ease, box-shadow .14s ease, border-color .14s ease, filter .14s ease; }
+html:not(#_):not(#_) body .panel .invtile:active { transform: translateY(1px) scale(.97) !important; }
+html:not(#_):not(#_) body .panel .opt:active { transform: translateY(1px) scale(.99) !important; }
+html body .panel .tdeal:active { transform: translateY(1px) scale(.99) !important; background: rgba(241, 236, 224, .12) !important; }
+html body .panel :is(.chopt, .dccard, .lcard, .pick, .page, .chcard):active { transform: translateY(1px) scale(.99) !important; }
+html body .panel .invtab:active { transform: scale(.97); }
+html body .panel .invtab:not(.on):active { background: rgba(241, 236, 224, .12) !important; color: var(--sg-cream) !important; box-shadow: inset 0 0 0 1px var(--sg-line2) !important; }
+html body .panel :is(.invsort, .invdrop, .pback):active { transform: translateY(1px); }
+html body .panel .px:active { transform: scale(.9); }
+html body .panel.wardrobe .sw:active { transform: scale(.9) !important; }
+html body .panel .seg > *:active { transform: scale(.97); }
+html body .panel .seg > :not(.on):active { background: rgba(241, 236, 224, .14) !important; color: var(--sg-cream) !important; }
+
+/* --- inner lists keep their own scroll: reaching the end never tugs the panel behind them --- */
+html body .panel, html body .panel :is(.updl, .opts, .log, .lbody, .invgrid, .invdet, .dcgrid, .cityplist, .tlist, .tradel),
+html body #ui > .convo, html body .convo { overscroll-behavior: contain; }
+
+/* --- pop-ups with 18px side padding (What's New, All Updates, pick-one, Marlo): the header lines up with
+       the panel edges instead of hanging 6px past them, and its title clears the round close button --- */
+html:not(#_):not(#_) body :is(.panel.news, .panel.choice, .panel.decor) > .phead { margin: 0 -18px 12px !important; padding: 12px 56px 11px 18px !important; }
+
+/* --- focus rings on tiles that sit against a scroller edge stay inside the tile, so they are never clipped --- */
+html body #ui :is(.invgrid .invtile, .tlist .tdeal, .lbody .lcard):focus-visible { outline-offset: -3px !important; }
+
+/* --- phones in landscape: page controls, tabs, fields and swatches grow toward a real thumb size.
+       Desktop and tablets keep the current proportions; full pages scroll, so nothing is cut off. --- */
+@media (pointer: coarse) and (max-height: 520px) {
+  html body .panel.fullpage .phead.pagehead { height: 62px !important; margin-bottom: 10px !important; }
+  html body .panel.fullpage .pagehead .pback { height: 54px !important; min-width: 92px; padding: 0 16px 0 10px !important; }
+  html body .panel.fullpage .pagehead .pback, html body .panel.fullpage .pagehead .pback b { font-size: 14px !important; }
+  html body .panel.fullpage .pagehead .pback span { font-size: 20px !important; }
+  html body .panel.fullpage .pagehead .pagekey { font-size: 12px !important; padding: 5px 8px !important; }
+  /* inventory and trader pages */
+  html body .panel.inv.fullpage .sgthree .sghead { height: 36px; }
+  html body .panel.inv.fullpage .sgthree .sghead b, html body .panel.inv.fullpage .sgthree .sghead .invtitle { font-size: 15px !important; }
+  html body .panel.inv.fullpage .sgthree .sghead span, html body .panel.inv.fullpage .sgthree .invbaghead span, html body .panel.inv.fullpage .sgthree .invhead .invstash { font-size: 12px !important; }
+  html body .panel.inv.fullpage .sgthree .invhead .invsort, html body .panel.inv.fullpage .sgthree .invhead .invdrop { height: 50px; padding: 0 12px; font-size: 12.5px !important; }
+  html body .panel.inv.fullpage .sgthree .invtab { height: 52px; font-size: 12.5px !important; }
+  html body .panel.inv.fullpage .sgthree .invsearch { height: 52px !important; font-size: 13px !important; margin-bottom: 8px !important; }
+  html body .panel.inv.fullpage .sgthree .invact .btn, html body .panel.inv.fullpage .sgthree .invsrow .row .btn { height: 52px; font-size: 13px !important; }
+  /* settings, controls and wardrobe */
+  html body .panel .seg > * { min-height: 52px; padding-left: 14px; padding-right: 14px; font-size: 12.5px !important; }
+  html body .panel .set input[type=range] { height: 50px; }
+  /* page footers: Done, Start and Reset are full-width-thumb sized instead of 34px slivers */
+  html body .panel.fullpage > .row .btn { min-height: 52px !important; padding: 12px 18px !important; font-size: 13px !important; }
+  html body .panel.wardrobe .sw { width: 46px; height: 46px; }
+  html body .panel.wardrobe .opt { min-height: 58px; padding-top: 10px !important; padding-bottom: 10px !important; }
+  html body .panel.wardrobe .opt b { font-size: 14px !important; }
+  html body .panel.wardrobe .opt span { font-size: 12px !important; }
+  /* pop-ups: bigger close button, fields and action buttons */
+  html body .panel:not(.fullpage) > .px { width: 52px; height: 52px; padding: 14px; right: 8px; top: 8px; }
+  html:not(#_):not(#_) body .panel:not(.fullpage) > .phead { padding-right: 66px !important; }
+  html body .panel:not(.fullpage) .btn { min-height: 48px !important; padding: 10px 18px !important; font-size: 13px !important; }
+  html body .panel .chopt { padding: 14px 14px; }
+  html body .panel.news .updq { min-height: 46px; padding: 10px 14px; font-size: 13.5px; }
+  html body .panel.news .upd summary { padding-top: 6px; padding-bottom: 6px; }
+  /* home: news pill, difficulty rows, the deploy stub and the rank badge are easier to hit */
+  .home.sg .sgnews { height: 48px; }
+  .home.sg .sgdiff { height: 48px; }
+  .home.sg .sgdeploy { height: 60px; }
+  .home.sg .sgdeploy b { font-size: 26px; }
+  .home.sg .rankbadge { padding-top: 10px; padding-bottom: 11px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #screen.title .ttl.ttlimg, #screen.title::after, #screen.title .press { animation: none !important; }
+  #screen.title::after { opacity: .85; }
+  html body .panel :is(.tdeal, .chopt, .dccard, .invtab, .invsort, .invdrop, .pback, .px, .opt, .sw, .seg > *, .lcard, .pick, .page, .chcard, .tile),
+  .home.sg .rankbadge { transition: none !important; }
+}

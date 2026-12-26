@@ -178,7 +178,7 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   // v2.34: the painted item pictures get the same moonlit tint, flash or silhouette as the person holding them
   const tint = flash ? { col: '#ffffff' } : sil ? { col: sil.body } : nk ? { night: nk } : null;
   const sold = !!st.soldier, boss = !!st.boss;
-  const eyes = sil || (nk ? (sold ? SOLDIER_EYES : st.red ? RED_EYES : PALE_EYES) : null);
+  const eyes = sil || (nk && !(st.pix && !sold && !st.red) ? (sold ? SOLDIER_EYES : st.red ? RED_EYES : PALE_EYES) : null);
   const seed = st.seed || 0;
 
   g.save();
@@ -537,6 +537,7 @@ function drawFigure0(g, x, feet, look = {}, st = {}, cdef) {
   { const R = FR;
   if (eyes) drawSilEyes(g, R, eyes, red && !sold, chase, anim, t, seed);
   else if (sold) drawSoldierFace(g, R, anim, chase, st.laugh, t, ink, flash);
+  else if (!red && !flash && st.pix) { if (anim !== 'down') { const e2 = R * 0.5, ey = -R * 0.04; g.fillStyle = '#120e18'; g.fillRect(e2 - 2.2, ey - 3.6, 4.4, 6.8); g.fillStyle = '#ffffff'; g.fillRect(e2 + 0.1, ey - 3.6, 2, 2); } drawMouth(g, R, anim, chase, ink); }
   else if (!red && !flash) { drawSilEyes(g, R, PALE_EYES, false, chase, anim, t, seed); drawMouth(g, R, anim, chase, ink); }
   else drawFace(g, R, st, anim, red, chase, flash, seed, t, look, ink, flat);
   if (sold && eyes && !sil && !flash) drawSoldierFace(g, R, anim, chase, st.laugh, t, 'rgba(0,0,0,0.55)', false, true);
@@ -677,6 +678,9 @@ function drawFace(g, R, st, anim, red, chase, flash, seed, t, look, ink, flat) {
     for (const ex of [e1, e2]) { g.beginPath(); g.moveTo(ex - 2.2, ey - 2.2); g.lineTo(ex + 2.2, ey + 2.2); g.moveTo(ex + 2.2, ey - 2.2); g.lineTo(ex - 2.2, ey + 2.2); g.stroke(); }
   } else if (blink) {
     g.strokeStyle = ink; g.lineWidth = 1.8; g.beginPath(); g.moveTo(e1 - 2.4, ey + 0.5); g.quadraticCurveTo(e1, ey + 1.8, e1 + 2.4, ey + 0.5); g.moveTo(e2 - 2.4, ey + 0.5); g.quadraticCurveTo(e2, ey + 1.8, e2 + 2.4, ey + 0.5); g.stroke();
+  } else if (st.pix) {
+    // v2.57: in the pixel look, eyes are solid blocks with one bright pixel, so they survive at pixel size
+    for (const ex of [e1, e2]) { g.fillStyle = flash ? '#fff' : '#120e18'; g.fillRect(ex - 1.4 + 0.6, ey - 2.4 + look_up, 3.2, 5.2); g.fillStyle = '#ffffff'; g.fillRect(ex + 0.8, ey - 2.4 + look_up, 1.4, 1.4); }
   } else {
     for (const ex of [e1, e2]) {
       g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(ex, ey, 2.9, 3.7, 0, 0, 7); g.fill();
