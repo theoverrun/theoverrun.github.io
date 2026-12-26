@@ -810,7 +810,17 @@ export class Game {
         break;
       }
       // v2.16: a robot blows apart, the blast sized to the robot
-      case 'boom2': { (this.booms = this.booms || []).push({ x: e.x, y: e.y, s: e.s || 1, t: 0, seed: Math.random() * 9 }); if (this.booms.length > 6) this.booms.shift(); sfx('boom', this.hearing(e.x, e.y)); this.addShake(3 + 3 * (e.s || 1), e.x, e.y); this.star(e.x, e.y, 1.3 * (e.s || 1), '#ffe1a8'); this.sparks(e.x, e.y, '#ffd27a', Math.round(8 * (e.s || 1)), 1.1); this.burst(e.x, e.y, '#ffb347', Math.round(10 * (e.s || 1))); this.burst(e.x, e.y, '#3a3d44', Math.round(8 * (e.s || 1))); break; }
+      case 'boom2': { (this.booms = this.booms || []).push({ x: e.x, y: e.y, s: e.s || 1, t: 0, seed: Math.random() * 9, g: e.g }); if (this.booms.length > 6) this.booms.shift(); sfx('boom', this.hearing(e.x, e.y)); this.addShake(3 + 3 * (e.s || 1), e.x, e.y); this.star(e.x, e.y, 1.3 * (e.s || 1), '#ffe1a8'); this.sparks(e.x, e.y, '#ffd27a', Math.round(8 * (e.s || 1)), 1.1); this.burst(e.x, e.y, '#ffb347', Math.round(10 * (e.s || 1))); this.burst(e.x, e.y, '#3a3d44', Math.round(8 * (e.s || 1)));
+        if (e.g) {
+          this.dust(e.x, e.y + 8, 8);
+          if (this.hearing(e.x, e.y) > 0.5) this.hitStop = Math.max(this.hitStop, 0.08);
+          const gy = this.world.groundBelow(e.x, e.y - 6);
+          if (R && gy != null && gy - e.y < 40) { const L = R.scorch = R.scorch || []; L.push({ x: e.x, y: gy, r: 40 * (e.s || 1), at: this.time }); if (L.length > 12) L.shift(); }
+        }
+        break; }
+      case 'chip': this.sparks(e.x, e.y, '#ffe0a0', 4, 0.45); this.dust(e.x, e.y + 2, 2); break;
+      case 'smoke': (this.smokes = this.smokes || []).push({ x: e.x, y: e.y, t: 0, life: 4.6 * Math.min(2.4, e.pw || 1), sz: Math.sqrt(e.pw || 1), seed: Math.random() * 9 }); this.dust(e.x, e.y + 6, 8); sfx('smoke', this.hearing(e.x, e.y)); break;
+      case 'flash': this.addFx('SNAP!', e.x, e.y - 30, '#fff3c4', 0.8); sfx('flash', this.hearing(e.x, e.y)); if (dist(e.x, e.y, m.body.x + 10, m.body.y + 22) < 360) this.flashT = 0.35; this.star(e.x, e.y, 2.2); this.sparks(e.x, e.y, '#fff6d8', 16, 1.2); this.burst(e.x, e.y, '#fff8e0', 8); break;
       case 'hitfx': { this.star(e.x, e.y, e.big ? 1.3 : 0.95); this.sparks(e.x, e.y, '#fff3c4', e.big ? 10 : 6, e.big ? 1 : 0.8); this.hitStop = Math.max(this.hitStop, e.big ? 0.085 : 0.05); break; }
       case 'fx': this.addFx(e.text, e.x, e.y, e.c, e.life || 1); if (e.sx != null && this.fx.length) { const fx = this.fx[this.fx.length - 1]; fx.sx = e.sx; fx.sy = e.sy; } if (e.s) sfx(e.s, this.hearing(e.x, e.y)); if (e.shake) this.addShake(e.shake, e.x, e.y); break;
       default: break;
@@ -903,8 +913,6 @@ export class Game {
       case 'callcut': { const d = this.enemies && this.enemies.drones[e.id]; if (d) { d.call = 0; d.cutAt = this.time; } if (!m.isDiboy && this.hearing(e.x, e.y) > 0.3) sfx('gradeOk'); break; }
       case 'bdrone': { const E2 = this.enemies; if (!E2 || E2.drones.length !== e.id) break; E2.drones.push({ id: e.id, kind: e.baby ? 'baby' : 'wasp', baby: e.baby ? 1 : 0, extra: 1, hx: e.hx, hy: e.hy, x: e.x, y: e.y, rx: e.x, ry: e.y, by: e.hy, hp: e.hp, mhp: e.hp, dead: 0, alert: 0, fireT: 1.5, ph: e.id * 1.7, f: Math.sign(e.hx - e.x) || 1, target: null, bombT: 3 }); sfx('whirr', Math.max(0.25, this.hearing(e.x, e.y))); break; }
       case 'reinf': if (e.n) { sfx('alarm', this.hearing(e.x, e.y)); } else if (this.enemies && this.enemies.enf) this.voice(['That drone gave us away!', 'The drone told them where we are!']); break;
-      case 'smoke': (this.smokes = this.smokes || []).push({ x: e.x, y: e.y, t: 0, life: 4.6 * Math.min(2.4, e.pw || 1), sz: Math.sqrt(e.pw || 1), seed: Math.random() * 9 }); sfx('smoke', this.hearing(e.x, e.y)); break;
-      case 'flash': this.addFx('SNAP!', e.x, e.y - 30, '#fff3c4', 0.8); sfx('flash', this.hearing(e.x, e.y)); if (dist(e.x, e.y, m.body.x + 10, m.body.y + 22) < 360) this.flashT = 0.35; this.burst(e.x, e.y, '#fff8e0', 14); break;
       case 'grade': if (e.pid === m.pid) this.gradeFromHost(e); break;
       case 'ckey': { const c = R && R.camps && R.camps[e.id]; if (!c) break; c.keyAt = { x: e.x, y: e.y }; this.burst(e.x, e.y - 6, '#ffc83d', 8); if (this.hearing(e.x, e.y) > 0.3) { sfx('clink'); this.toast('A guard dropped the cage key'); } break; }
       case 'gsr': {
@@ -1430,7 +1438,7 @@ export class Game {
         else { p.vx = f * 620; p.vy = -40; this.hostEvent({ k: 'fx', text: 'PING!', x: p.x, y: p.y, c: '#5b9bd5', s: 'clink' }); }
         this.hostEvent({ k: 'grade', pid, g: gr, tti: Math.round(Math.min(0.4, tti) * 1000) });
       } else {
-        p.o = pid; p.vx = f * 380; p.vy = -520; p.t = 0;
+        p.o = pid; p.vx = f * 380; p.vy = -520; p.t = 0; p.fz = null; p.b = 0;
         this.hostEvent({ k: 'fx', text: 'PING!', x: p.x, y: p.y, c: '#5b9bd5', s: 'clink' });
       }
     }
@@ -1623,7 +1631,7 @@ export class Game {
     if (isDib && R && !R.released) { m.anim = 'idle'; stepBody(b, {}, w, dt, {}, []); return; }
 
     // lunge (Enforcer player attack)
-    if (isDib && p.attack && m.swingCd <= 0) { m.lungeT = 0.28; m.swingCd = 1.2; sfx('dash'); }
+    if (isDib && p.attack && m.swingCd <= 0) { m.lungeT = 0.28; m.swingCd = 1.2 * COOL; sfx('dash'); }
     const ctrl = {
       left: h.left, right: h.right, jumpPressed: p.jump, jumpHeld: h.jump, dashPressed: p.dash, grapplePressed: p.grapple, downPressed: p.down || (h.down && p.jump),
     };
@@ -1702,7 +1710,7 @@ export class Game {
       if (gun.id === 'none') { if (this.scene !== 'hq') this.toast('No sidearm yet. Search containers for one, then equip it in the inventory (M).'); }
       else if (m.corks <= 0) { sfx('deny'); this.voice([`I'm out of shots for the ${gun.name}.`]); }
       else if (m.shootCd <= 0) {
-        m.shootCd = gun.cd * rarCd(gun); m.shootCdMax = m.shootCd; if (this.scene !== 'hq') m.corks--;
+        m.shootCd = gun.cd * rarCd(gun) * COOL; m.shootCdMax = m.shootCd; if (this.scene !== 'hq') m.corks--;
         const up = h.up && !h.left && !h.right;
         m.lastAtk = this.time; m.shootT = 0.24; m.shootUp = up;
         const sp = gun.spd || 640;
@@ -1719,10 +1727,10 @@ export class Game {
       else if (gdt.base === 'food') {
         // v2.19: foods: eat one for hearts back
         if (m.hp >= m.maxHp || m.downed) { sfx('deny'); this.voice(["I'm not hungry right now."]); }
-        else if (m.throwCd <= 0) { m.throwCd = 1.2; m.throwCdMax = 1.2; if (this.scene !== 'hq') m.grenades--; m.hp = Math.min(m.maxHp, m.hp + gdt.pw); sfx('heal'); this.burst(b.x + b.w / 2, b.y + 10, '#a8ff8f', 8); this.voice([`Mm. ${gdt.name}.`, 'That hit the spot.', 'Much better.']); }
+        else if (m.throwCd <= 0) { m.throwCd = m.throwCdMax = 1.2 * COOL; if (this.scene !== 'hq') m.grenades--; m.hp = Math.min(m.maxHp, m.hp + gdt.pw); sfx('heal'); this.burst(b.x + b.w / 2, b.y + 10, '#a8ff8f', 8); this.voice([`Mm. ${gdt.name}.`, 'That hit the spot.', 'Much better.']); }
       }
       else if (m.throwCd <= 0) {
-        m.throwCd = 0.8 * rarCd(kitOf(m.look).gadget) * 1.6; m.throwCdMax = m.throwCd; if (this.scene !== 'hq') m.grenades--; this.tutFlag('gadget');
+        m.throwCd = 1.28 * rarCd(kitOf(m.look).gadget) * COOL; m.throwCdMax = m.throwCd; if (this.scene !== 'hq') m.grenades--; this.tutFlag('gadget');
         const vx = b.facing * 330 + b.vx * 0.4, vy = -520;
         if (this.scene === 'hq') this.localProj(b, vx, vy, kitOf(m.look).gadget.base); else this.req({ k: 'throw', vx, vy });
       }
@@ -1738,7 +1746,7 @@ export class Game {
   hqAnchors() { return this.hqWorld.objects.filter((o) => o.type === 'anchor').map((o) => ({ x: o.gx * TILE + 16, y: o.gy * TILE + 16 })); }
 
   localProj(b, vx, vy, k = 'cork') {
-    (this.localShots = this.localShots || []).push({ k, x: b.x + b.w / 2, y: b.y + 18, vx, vy, t: 0 });
+    (this.localShots = this.localShots || []).push({ k, pw: FUSE[k] ? kitOf(this.me.look).gadget.pw : 1, x: b.x + b.w / 2, y: b.y + 18, vx, vy, t: 0 });
     if (k === 'cork') { sfx('pop'); this.addFx('POP!', b.x + b.w / 2 + b.facing * 24, b.y + 4, '#ee8a2c'); }
   }
 
@@ -1833,24 +1841,24 @@ export class Game {
     const shots = this.localShots || [];
     for (const s of shots) {
       s.t += dt;
-      const lob = s.k === 'grenade' || s.k === 'smoke' || s.k === 'flash' || s.k === 'bit' || s.k === 'rattle';
+      if (FUSE[s.k]) {
+        if (lobStep(this.world, s, dt)) this.lobLand(s);
+        if (s.fz == null || (s.fz -= dt) > 0) continue;
+        s.t = 99;
+        if (s.k !== 'grenade') { this.applyEvent({ k: s.k, x: s.x, y: s.y, pw: s.pw }); continue; }
+        this.applyEvent({ k: 'boom2', x: s.x, y: s.y, s: Math.min(1.8, 1.1 * Math.sqrt(s.pw || 1)), g: 1 });
+        for (const t of this.targets) if (!t.down && Math.abs(t.x * TILE + 16 - s.x) < 110 && Math.abs(t.y * TILE - 32 - s.y) < 110) this.hitTarget(t);
+        continue;
+      }
+      const lob = s.k === 'bit' || s.k === 'rattle';
       if (lob) s.vy += 1400 * dt;
       s.x += s.vx * dt; s.y += s.vy * dt;
       const tx = Math.floor(s.x / TILE), ty = Math.floor(s.y / TILE);
       if (this.world.solidAt(tx, ty)) { if (lob) { s.vy *= -0.4; s.vx *= 0.6; s.y -= 4; } else s.t = 99; }
-      for (const t of this.targets) if (!t.down && s.x > t.x * TILE && s.x < t.x * TILE + 32 && s.y > t.y * TILE - 64 && s.y < t.y * TILE) { this.hitTarget(t); if (s.k === 'cork') s.t = 99; }
+      if (!lob) for (const t of this.targets) if (!t.down && s.x > t.x * TILE && s.x < t.x * TILE + 32 && s.y > t.y * TILE - 64 && s.y < t.y * TILE) { this.hitTarget(t); s.t = 99; }
       if ((s.k === 'bit' || s.k === 'rattle') && s.t > 0.9) { s.t = 99; if (s.k === 'rattle') this.rattles.push({ x: s.x, y: s.y, t: 3 }); else { sfx('clatter'); this.noiseRings.push({ x: s.x, y: s.y, t: 0 }); } continue; }
-      if (lob && s.t > (s.k === 'grenade' ? 1.1 : 0.9)) {
-        s.t = 99;
-        if (s.k === 'smoke') this.applyEvent({ k: 'smoke', x: s.x, y: s.y });
-        else if (s.k === 'flash') this.applyEvent({ k: 'flash', x: s.x, y: s.y });
-        else {
-          sfx('boom'); this.addFx('BOOM!', s.x, s.y - 20, '#ee8a2c'); this.addShake(8); this.burst(s.x, s.y, '#ee8a2c', 14);
-          for (const t of this.targets) if (!t.down && Math.abs(t.x * TILE + 16 - s.x) < 110 && Math.abs(t.y * TILE - 32 - s.y) < 110) this.hitTarget(t);
-        }
-      }
     }
-    this.localShots = shots.filter((s) => s.t < 2);
+    this.localShots = shots.filter((s) => s.t < (FUSE[s.k] ? 8 : 2));
   }
 
   // what can I interact with right now?
@@ -1968,7 +1976,7 @@ export class Game {
       const hunter = E.grunts.find((gr) => !(gr.ko > 0) && (gr.hunt > 0 || gr.aim > 0) && Math.abs(gr.x + 11 - p.x) < 9 * TILE && Math.abs(gr.y + gr.h - (p.y + p.h)) < 3 * TILE);
       if (hunter) {
         const side = Math.sign(hunter.x + 11 - (p.x + p.w / 2)) || 1, lx = hunter.x + 11 + side * 5 * TILE, ly = this.world.groundBelow(lx, hunter.y) ?? hunter.y + hunter.h;
-        d.lures = (d.lures ?? 3) - 1; d.cd = 12; this.noiseAt('clatter', lx, ly - 2, 1.4);
+        d.lures = (d.lures ?? 3) - 1; d.cd = 12 * COOL; this.noiseAt('clatter', lx, ly - 2, 1.4);
         this.say(dd && dd.id === 'decor' ? 'Ooh, something shiny! ...for them, not me.' : 'I will draw them off. Go!', d.x, d.y - 58, 'trader', 2);
       }
     }
@@ -2124,7 +2132,7 @@ export class Game {
       p.swing = Math.max(0, (p.swing || 0) - dt);
       if (!host) continue;
       if (tgt && p.cd <= 0 && Math.abs(tgt.x + 11 - p.x) < 30) {
-        p.cd = 5; p.f = Math.sign(tgt.x + 11 - p.x) || p.f;
+        p.cd = 5 * COOL; p.f = Math.sign(tgt.x + 11 - p.x) || p.f;
         this.koGrunt(tgt); R.kos = (R.kos || 0) + 1; this.koLoot(tgt);
         this.hostEvent({ k: 'fx', text: 'WHAM!', x: tgt.x + 11, y: tgt.y - 10, c: '#a8ff8f', s: 'hit' });
         this.say(PRISON_LINES.hit[(p.n + (tgt.id | 0)) % 3], p.x, p.y - 58, 'prisoner', 2);
@@ -2138,7 +2146,7 @@ export class Game {
         if (foe) {
           const side = Math.sign(foe.x - (pl.x + pl.w / 2)) || 1, lx = foe.x + side * 5 * TILE;
           const ly = w.groundBelow(lx, foe.y - 40) ?? foe.y;
-          p.uses--; p.cd = 8; p.swing = 0.3;
+          p.uses--; p.cd = 8 * COOL; p.swing = 0.3;
           this.noiseAt('clatter', lx, ly - 2, 1.4);
           this.say(PRISON_LINES.lure[(p.n + p.uses) % 3], p.x, p.y - 58, 'prisoner', 2);
         }
@@ -2363,7 +2371,7 @@ export class Game {
     const m = this.me;
     if (this.scene !== 'hq' && !((this.sv.scraps | 0) >= LURE_COST)) { sfx('deny'); this.voice([`I need ${LURE_COST} scrap to throw a lure.`]); return false; }
     if (m.tossCd > 0) return false;
-    m.tossCd = 0.5; if (this.scene !== 'hq') { this.sv.scraps -= LURE_COST; m.scrapSpent = (m.scrapSpent || 0) + LURE_COST; this.spendPop = (this.spendPop || 0) + LURE_COST; save(); }
+    m.tossCd = 0.5 * COOL; if (this.scene !== 'hq') { this.sv.scraps -= LURE_COST; m.scrapSpent = (m.scrapSpent || 0) + LURE_COST; this.spendPop = (this.spendPop || 0) + LURE_COST; save(); }
     const up = h.up && !h.left && !h.right;
     // v2.33: how far it goes depends on how long you held the button (k from 0 for a tap to 1 for a full throw)
     const { vx, vy } = lureVel(b, up, k);
@@ -2674,7 +2682,7 @@ export class Game {
       if (E.enf) { E.enf.rx += (E.enf.x - E.enf.rx) * k; E.enf.ry += (E.enf.y - E.enf.ry) * k; }
       for (const d of E.drones) { d.rx += (d.x - d.rx) * k; d.ry += (d.y - d.ry) * k; }
       for (const g of E.grunts) { g.rx += (g.x - g.rx) * k; g.ry += (g.y - g.ry) * k; }
-      for (const pj of E.proj) { pj.x += pj.vx * dt; pj.y += pj.vy * dt; if (pj.k === 'grenade' || pj.k === 'bomb') pj.vy += 1400 * dt; }
+      for (const pj of E.proj) { if (FUSE[pj.k]) { lobStep(this.world, pj, dt); if (pj.fz != null) pj.fz -= dt; } else { pj.x += pj.vx * dt; pj.y += pj.vy * dt; } }
     } else if (E) {
       if (E.enf) { E.enf.rx = E.enf.x; E.enf.ry = E.enf.y; }
       for (const d of E.drones) { d.rx = d.x; d.ry = d.y; }
@@ -3538,6 +3546,7 @@ export class Game {
         if (g.burnT <= 0) { g.burnT = 0.55; g.hp = (g.hp ?? this.gruntHp(g)) - 1; g.fl = Math.max(g.fl, 0.08); if (g.hp <= 0) { this.koGrunt(g); this.R.kos = (this.R.kos || 0) + 1; this.koLoot(g); g.hp = this.gruntHp(g); g.burn = 0; this.hostEvent({ k: 'fx', text: 'BURNED!', x: g.x + 11, y: g.y - 10, c: '#ff8a2a', s: 'hit' }); continue; } }
       } else g.burnT = 0;
       if (g.shock > 0) { g.shock = Math.max(0, g.shock - dt); g.daze = Math.max(g.daze || 0, 0.08); }
+      if (this.fleeBlast(g, dt)) continue;
       // v2.13: back on his feet. Rifle and radio first, then a call on the radio
       if (g.woke && !g.radioAt) { g.woke = 0; this.gruntRadio(g); }
       if (g.gunAt || g.radioAt) {
@@ -3785,29 +3794,61 @@ export class Game {
     free.forEach((o, i) => { o.search = { x: x + (i ? 1 : -1) * TILE, y, t: 16 + i * 3, sayT: 0.7 + i * 0.6, line: ['Copy. Moving.', 'On my way.'][i % 2] }; o.wt = 0; o.wx = null; });
   }
 
+  // a thrown thing touches the floor: a clink and a little dust
+  lobLand(p) { sfx('clink', 0.6 * this.hearing(p.x, p.y)); this.dust(p.x, p.y + 8, 4); }
+  // v2.55: a soldier who sees a live grenade or flash runs from it if there is anywhere to go. True while he is busy with that.
+  fleeBlast(g, dt) {
+    if (g.air || g.daze > 0 || g.guardT > 0 || g.cuff) return false;
+    const w = this.world, gx = g.x + g.w / 2, gy = g.y + 14;
+    let hot = null, hd = 1e9;
+    for (const p of this.enemies.proj) {
+      if (p.dead || p.o === 'e' || p.fz == null || p.k === 'smoke') continue;
+      const d = dist(p.x, p.y, gx, g.y + 22); if (d < hd && d < blastR(p) + (g.dodge ? 130 : 30) && (g.dodge || g.hunt > 0 || Math.sign(p.x - gx) === g.f || Math.abs(p.x - gx) < 2 * TILE) && w.los(p.x, p.y - 6, gx, gy)) { hot = p; hd = d; }
+    }
+    if (!hot && g.dodge && g.dodge.p && !g.dodge.p.dead) { g.aim = 0; return true; } // behind cover: stay there until it has gone off
+    if (!hot) { if (g.dodge) { g.dodge = null; g.hunt = Math.max(g.hunt || 0, 4); g.fireT = Math.max(g.fireT, 0.6); } return false; }
+    if (!g.dodge) {
+      g.dodge = { t: 0.2 + Math.random() * 0.25 }; g.f = Math.sign(hot.x - gx) || g.f;
+      if (!(this.time - (this.nadeSaid ?? -9) < 1.5)) { this.nadeSaid = this.time; this.say(['Grenade!', 'Get back!', 'Move, move!'][Math.random() * 3 | 0], gx, g.y - 18, 'korp', 1.4); }
+    }
+    g.dodge.p = hot; g.aim = 0; g.buttT = 0; g.drag = null; g.lastSeenX = hot.x;
+    if ((g.dodge.t -= dt) > 0) return true;
+    if (hd > blastR(hot) + 60) { g.f = Math.sign(hot.x - gx) || g.f; return true; }
+    // (gStep climbs toward where he last saw you, so that is put aside while he runs)
+    const ly = g.lastSeenY; g.lastSeenY = null;
+    this.gStep(g, Math.sign(gx - hot.x) || -g.f, g.type === 'shield' ? 130 : 185, dt, true);
+    g.lastSeenY = ly;
+    return true;
+  }
+
   updateProj(dt, survivors) {
     const E = this.enemies, w = this.world;
     for (const p of E.proj) {
       p.t += dt;
-      if (p.k === 'grenade' || p.k === 'bomb' || p.k === 'smoke' || p.k === 'flash' || p.k === 'bit' || p.k === 'rattle') p.vy += 1400 * dt;
+      // v2.55: anything thrown passes people by, lands, and only then goes off
+      if (FUSE[p.k]) {
+        if (lobStep(this.world, p, dt)) this.lobLand(p);
+        // a drone's bomb you batted back still goes off on a drone
+        if (p.k === 'bomb' && p.o !== 'e' && E.drones.some((d) => !d.dead && Math.abs(p.x - d.x) < droneBox(d).w && Math.abs(p.y - d.y) < droneBox(d).h)) this.explode(p);
+        else if (p.fz != null && (p.fz -= dt) <= 0) this.explode(p);
+        else if (p.t > 8) p.dead = true;
+        continue;
+      }
+      const toss = p.k === 'bit' || p.k === 'rattle';
+      if (toss) p.vy += 1400 * dt;
       const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
-      const hit = w.solidAt(Math.floor(nx / TILE), Math.floor(ny / TILE));
-      if (hit) {
-        if (p.k === 'bit' || p.k === 'rattle') {
-          const wall = w.solidAt(Math.floor(nx / TILE), Math.floor(p.y / TILE));
-          if (wall) p.vx *= -0.4; else { p.y = Math.floor(ny / TILE) * TILE - 2; p.dead = true; this.noiseAt(p.k, p.x, p.y, p.pw); continue; }
-        }
-        else if (p.k === 'grenade' || p.k === 'smoke' || p.k === 'flash') { if (w.solidAt(Math.floor(nx / TILE), Math.floor(p.y / TILE))) p.vx *= -0.5; else { p.vy *= -0.35; p.vx *= 0.7; } }
-        else if (p.k === 'bomb') { this.explode(p); continue; }
-        else { p.dead = true; continue; }
+      if (w.solidAt(Math.floor(nx / TILE), Math.floor(ny / TILE))) {
+        if (toss) {
+          if (w.solidAt(Math.floor(nx / TILE), Math.floor(p.y / TILE))) p.vx *= -0.4;
+          else { p.y = Math.floor(ny / TILE) * TILE - 2; p.dead = true; this.noiseAt(p.k, p.x, p.y, p.pw); continue; }
+        } else { p.dead = true; this.hostEvent({ k: 'chip', x: Math.round(p.x), y: Math.round(p.y) }); continue; }
       } else { p.x = nx; p.y = ny; }
-      if ((p.k === 'grenade' || p.k === 'smoke' || p.k === 'flash') && p.t > (p.k === 'grenade' ? 1.2 : 0.9)) { this.explode(p); continue; }
       if (p.t > 4) { p.dead = true; continue; }
+      if (toss) continue;
       if (p.o === 'e') {
         for (const s of survivors) {
           if (s.dn || s.es || s.out || s.dib || (s.hd !== null && s.hd !== undefined)) continue;
           if (p.x > s.x - 4 && p.x < s.x + s.w + 4 && p.y > s.y && p.y < s.y + s.h) {
-            if (p.k === 'bomb') { this.explode(p); break; }
             this.damagePlayer(s.pid, 1, 'b'); p.dead = true; break;
           }
         }
@@ -3818,14 +3859,12 @@ export class Game {
         const en = E.enf;
         if (p.fr) { for (const d of E.drones) if (!d.dead && Math.abs(p.x - d.x) < droneBox(d).w && Math.abs(p.y - d.y) < droneBox(d).h) { this.damageDrone(d, FRIEND_GUN.dmg); p.dead = true; break; } continue; }
         if (en && p.x > en.x && p.x < en.x + en.w && p.y > en.y && p.y < en.y + en.h) {
-          if (p.k === 'grenade' || p.k === 'bomb' || p.k === 'smoke' || p.k === 'flash') { this.explode(p); continue; }
           if (en.immune <= 0 && en.st !== 'wait') { en.stun = p.stun ? p.stun * 1.3 : 2; en.immune = 4.5; en.st = 'stunned'; en.leap = null; this.hostEvent({ k: 'fx', text: 'OOF!', x: en.x + 14, y: en.y - 10, c: '#ee8a2c', s: 'hit' }); }
           p.dead = true; continue;
         }
-        for (const d of E.drones) if (!d.dead && Math.abs(p.x - d.x) < droneBox(d).w && Math.abs(p.y - d.y) < droneBox(d).h) { if (p.k === 'bomb' || p.k === 'grenade' || p.k === 'smoke' || p.k === 'flash') this.explode(p); else { this.damageDrone(d, p.dmg || 1); p.dead = true; } break; }
+        for (const d of E.drones) if (!d.dead && Math.abs(p.x - d.x) < droneBox(d).w && Math.abs(p.y - d.y) < droneBox(d).h) { this.damageDrone(d, p.dmg || 1); p.dead = true; break; }
         if (p.dead) continue;
         for (const g of E.grunts) if (g.ko <= 0 && p.x > g.x && p.x < g.x + g.w && p.y > g.y && p.y < g.y + g.h) {
-          if (p.k === 'smoke' || p.k === 'flash') { this.explode(p); break; }
           if (g.type === 'shield' && !(g.guardT > 0) && Math.sign(-p.vx) === g.f && !p.par) { p.dead = true; this.hostEvent({ k: 'fx', text: 'BLOCK', x: g.x + 11 + g.f * 14, y: p.y, c: '#9aa0b8', s: 'clink' }); break; }
           const pd = p.dmg || 1; g.hp = (g.hp ?? this.gruntHp(g)) - pd; g.fl = 0.15; g.kx = Math.sign(p.vx || 1) * (p.par ? 240 : 160); g.fireT = Math.max(g.fireT, 0.5); g.aim = 0;
           if (p.stun) g.daze = Math.max(g.daze || 0, Math.min(1.2, p.stun * 0.35));
@@ -3851,7 +3890,7 @@ export class Game {
     if (p.k === 'smoke') { this.hostEvent({ k: 'smoke', x: Math.round(p.x), y: Math.round(p.y), pw: p.pw || 1 }); return; }
     if (p.k === 'flash') {
       this.hostEvent({ k: 'flash', x: Math.round(p.x), y: Math.round(p.y), pw: p.pw || 1 });
-      const pw = p.pw || 1, R3 = 130 * Math.sqrt(pw), en = E.enf, dz = 2.5 * (0.6 + 0.4 * pw);
+      const pw = p.pw || 1, R3 = blastR(p), en = E.enf, dz = 2.5 * (0.6 + 0.4 * pw);
       if (en && en.st !== 'wait' && dist(p.x, p.y, en.x + en.w / 2, en.y + en.h / 2) < R3 + 20 && sees(en.x + en.w / 2, en.y + en.h / 2)) { en.stun = Math.max(en.stun, dz); en.st = 'stunned'; en.leap = null; }
       for (const g of E.grunts) if (g.ko <= 0 && dist(p.x, p.y, g.x + 11, g.y + 22) < R3 && sees(g.x + 11, g.y + 22)) { g.daze = dz; g.aim = 0; g.fireT = Math.max(g.fireT, dz); g.shock = Math.max(g.shock || 0, dz); }
       for (const d of E.drones) if (!d.dead && dist(p.x, p.y, d.x, d.y) < R3 + 20 && sees(d.x, d.y)) { if (pw >= 2) this.damageDrone(d, 2); d.daze = dz; d.alert = 0; d.shock = Math.max(d.shock || 0, dz); if (d.call > 0) this.cutCall(d); }
@@ -3859,10 +3898,10 @@ export class Game {
       for (const v of this.allPlayerViews()) if (v.dib && dist(p.x, p.y, v.x + v.w / 2, v.y + v.h / 2) < R3 + 20 && sees(v.x + v.w / 2, v.y + v.h / 2)) this.hostEvent({ k: 'stun', pid: v.pid, t: dz });
       return;
     }
-    this.hostEvent({ k: 'fx', text: 'BOOM!', x: p.x, y: p.y - 20, c: '#ee8a2c', s: 'boom', shake: Math.round(10 * Math.min(1.6, p.pw || 1)), r: Math.round(90 * Math.sqrt(p.pw || 1)) });
+    this.hostEvent({ k: 'fx', text: 'BOOM!', x: p.x, y: p.y - 20, c: '#ee8a2c', shake: Math.round(10 * Math.min(1.6, p.pw || 1)), r: Math.round(90 * Math.sqrt(p.pw || 1)) });
     // v2.19: a real blast: everyone inside it is hit, the centre hardest
-    const R2 = (p.o === 'e' ? 90 : 140) * Math.sqrt(p.pw || 1);
-    if (p.o !== 'e') this.hostEvent({ k: 'boom2', x: Math.round(p.x), y: Math.round(p.y), s: Math.min(1.8, 1.1 * Math.sqrt(p.pw || 1)) });
+    const R2 = blastR(p);
+    this.hostEvent({ k: 'boom2', x: Math.round(p.x), y: Math.round(p.y), s: p.o === 'e' ? 0.8 : Math.min(1.8, 1.1 * Math.sqrt(p.pw || 1)), g: 1 });
     if (p.o === 'e') {
       for (const s of this.allPlayerViews()) if (!s.dib && !s.dn && !s.es && (s.hd === null || s.hd === undefined) && dist(p.x, p.y, s.x + s.w / 2, s.y + s.h / 2) < R2 && sees(s.x + s.w / 2, s.y + s.h / 2)) this.damagePlayer(s.pid, 1);
       return;
@@ -3903,7 +3942,7 @@ export class Game {
       m.G = E.grunts.map((g) => [Math.round(g.x), Math.round(g.y), g.f, g.ko > 0 ? 1 : 0, g.aim > 0 ? 1 : 0, g.fl > 0 ? 1 : 0, g.hp ?? 3, g.guardT > 0 ? 1 : 0, g.type === 'shield' ? 1 : 0, g.rise > 0 ? Math.max(1, Math.round(g.rise * 10)) : 0]);
       m.T = (E.turrets || []).map((tu) => [Math.round(tu.a * 100), tu.off > 0 ? 1 : 0, tu.st === 'scan' ? 0 : tu.st === 'lock' ? 1 : 2, tu.fl > 0 ? 1 : 0, tu.hp ?? 3]);
       m.K = (E.ticks || []).map((tk) => [Math.round(tk.x), Math.round(tk.y), ['idle', 'hunt', 'leap', 'cling', 'ko'].indexOf(tk.st), tk.f]);
-      m.J = E.proj.map((p) => [p.id, p.k, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy)]);
+      m.J = E.proj.map((p) => [p.id, p.k, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy), ...(FUSE[p.k] ? [p.fz == null ? null : Math.round(p.fz * 100) / 100, p.pw || 1, p.o === 'e' ? 'e' : 0, p.b | 0] : [])]);
       m.I = this.R.items.map((i) => [i.id, Math.round(i.x), Math.round(i.y), i.carrier]);
     }
     this.net.broadcast(m);
@@ -3919,7 +3958,11 @@ export class Game {
     if (m.G) m.G.forEach((a, i) => { if (!E.grunts[i]) E.grunts[i] = { id: i, x: a[0], y: a[1], w: 22, h: 44, f: a[2], ko: 0, fireT: 1.5, home: a[0], aim: 0, rx: a[0], ry: a[1], hp: this.gruntHp(), drop: 1 }; const g = E.grunts[i]; if (g) { g.x = a[0]; g.y = a[1]; g.f = a[2]; g.ko = a[3]; g.aim = a[4]; g.fl = a[5] ? 0.1 : 0; g.hp = a[6] ?? 3; g.guardT = a[7] ? 1 : 0; g.type = a[8] ? 'shield' : 'rifle'; g.rise = (a[9] || 0) / 10; } });
     if (m.K) m.K.forEach((a, i) => { const tk = E.ticks && E.ticks[i]; if (tk) { tk.x = a[0]; tk.y = a[1]; tk.st = ['idle', 'hunt', 'leap', 'cling', 'ko'][a[2]] || 'idle'; tk.f = a[3]; } });
     if (m.T) m.T.forEach((a, i) => { const tu = E.turrets && E.turrets[i]; if (tu) { tu.a = a[0] / 100; tu.off = a[1]; tu.st = ['scan', 'lock', 'fire'][a[2]]; tu.fl = a[3] ? 0.1 : 0; tu.hp = a[4] ?? tu.hp; } });
-    if (m.J) E.proj = m.J.map((a) => ({ id: a[0], k: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5] }));
+    if (m.J) {
+      const was = new Map(E.proj.map((p) => [p.id, p]));
+      E.proj = m.J.map((a) => ({ id: a[0], k: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5], fz: a[6] ?? null, pw: a[7], o: a[8], b: a[9] | 0 }));
+      for (const p of E.proj) { const q = was.get(p.id); if (p.fz != null && !(q && q.landed)) this.lobLand(p); p.landed = p.fz != null; }
+    }
     if (m.I) {
       for (const a of m.I) {
         const it = R.items.find((i) => i.id === a[0]);
@@ -4429,7 +4472,7 @@ export class Game {
       if (T.kind === 'radio' && T.t > 0.6) { const gr = T.g; if (gr.radioAt) { gr.radioAt = null; gr.radioGone = 1; S.say = isChloe ? 'Took his radio. He is not calling anyone.' : 'Pocketed his radio. Nobody is calling for help.'; S.sayT = 2.4; sfx('pickup', 0.5); } S.task = null; }
       else if (T.kind === 'loot' && T.t > 1.4) { const c = T.c; if (!c.open && !this.lootBlock()) { c.open = true; this.lootCache(c); S.say = isChloe ? 'Found you something!' : 'Here, this was in there for you.'; S.sayT = 2.2; } S.task = null; }
     }
-    if (foe) { b.facing = Math.sign(foe.x + 11 - sx) || 1; if (Math.abs(foe.x + 11 - sx) < 46 && S.swingCd <= 0) { S.swingCd = isChloe ? 1.7 : 1.5; /* v2.39: longer melee waits (were 1.2 and 0.9) */ S.swingT = 0.22; sfx('swing', 0.6); this.hostMelee(m.pid, { x: b.x, y: b.y, w: b.w, h: b.h }, { f: b.facing, dir: 'side', noEnf: 1 }); } }
+    if (foe) { b.facing = Math.sign(foe.x + 11 - sx) || 1; if (Math.abs(foe.x + 11 - sx) < 46 && S.swingCd <= 0) { S.swingCd = (isChloe ? 1.7 : 1.5) * COOL; /* v2.39: longer melee waits (were 1.2 and 0.9) */ S.swingT = 0.22; sfx('swing', 0.6); this.hostMelee(m.pid, { x: b.x, y: b.y, w: b.w, h: b.h }, { f: b.facing, dir: 'side', noEnf: 1 }); } }
     // v2.34: a sidearm for drones they can't reach. Only once a drone has spotted you or is attacking, never while you hide or
     // crouch (so they never give you away), only with a clear line, and their shots only ever hit drones
     S.gunCd = Math.max(0, (S.gunCd || 0) - dt); S.aimT = Math.max(0, (S.aimT || 0) - dt); S.shootT = Math.max(0, (S.shootT || 0) - dt);
@@ -4447,7 +4490,7 @@ export class Game {
         if (S.gunCd <= 0 && b.onGround) {
           const G = FRIEND_GUN[isChloe ? 'chloe' : 'stan'], lead = bd / G.spd, ax = tgt.x + (tgt.vx || 0) * lead * 0.5, ay = tgt.y - 4;
           const a = Math.atan2(ay - hy, ax - hx) + (Math.random() - 0.5) * G.spread;
-          S.gunCd = G.cd; S.shootT = 0.24;
+          S.gunCd = G.cd * COOL; S.shootT = 0.24;
           this.enemies.proj.push({ id: projId++, k: 'cork', fr: 1, x: hx + Math.cos(a) * 14, y: hy + Math.sin(a) * 14, vx: Math.cos(a) * G.spd, vy: Math.sin(a) * G.spd, o: m.pid, t: 0, pierce: 0, stun: 0, dmg: FRIEND_GUN.dmg || 1 });
           sfx('pop', 0.5); this.addFx('POP!', hx + b.facing * 20, hy - 8, isChloe ? '#c79bff' : '#ee8a2c');
           if (!(S.sayT > 0) && Math.random() < 0.3) { S.say = isChloe ? 'Out of the sky, you!' : 'Taking the shot!'; S.sayT = 1.4; }
@@ -5139,6 +5182,26 @@ export const DRONE_LINES = LINES['drone.spot'];
 export const WAKE_LINES = LINES['korp.wake'];
 export const HELP_LINES = ['Help! Over here!', 'Please, get me out!', 'Is someone there?'];
 
+// v2.55: every wait on your side (and your friends') is a fifth shorter
+export const COOL = 0.8;
+// v2.55: seconds between touching the floor and going off
+export const FUSE = { grenade: 1.1, bomb: 0.9, flash: 0.6, smoke: 0.35 };
+export const blastR = (p) => (p.k === 'flash' ? 130 : p.o === 'e' ? 90 : 140) * Math.sqrt(p.pw || 1);
+// moves a thrown thing one step: bounces off walls, bounces once on the floor (or a ledge), then lies still. True the first time it lands.
+export function lobStep(w, p, dt) {
+  const r = 8, col = (x) => Math.floor(x / TILE);
+  p.vy = Math.min(900, p.vy + 1400 * dt);
+  const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
+  if (p.vx && w.solidAt(col(nx + Math.sign(p.vx) * r), col(p.y))) p.vx *= -0.45; else p.x = nx;
+  if (p.vy < 0) { if (w.solidAt(col(p.x), col(ny - r))) p.vy = 0; else p.y = ny; return false; }
+  const row = col(ny + r), top = row * TILE;
+  if (!(w.solidAt(col(p.x), row) || (w.tile(col(p.x), row) === T_ONEWAY && p.y + r <= top + 1))) { p.y = ny; return false; }
+  p.y = top - r;
+  if (!p.b && p.vy > 260) { p.vy *= -0.35; p.vx *= 0.55; } else { p.vy = 0; p.vx = 0; }
+  p.b = 1;
+  if (p.fz != null) return false;
+  p.fz = FUSE[p.k]; return true;
+}
 // v2.13: rarer gear recovers faster. Common waits longest, Mythic hardly at all
 export const RAR_CD = [1.4, 1.22, 1.06, 0.92, 0.78, 0.62];
 export function rarCd(it) { return RAR_CD[Math.max(0, Math.min(5, (it && it.r) | 0))]; }
@@ -5148,7 +5211,7 @@ export function rarCd(it) { return RAR_CD[Math.max(0, Math.min(5, (it && it.r) |
 export const MELEE_WAIT = { racket: 0.75, baton: 0.8, stick: 0.9, pan: 1.0, golf: 1.1, wrench: 1.1, bat: 1.3, sledge: 1.7 };
 export function meleeWait(tool, fin) {
   const base = MELEE_WAIT[tool && tool.base] || 1, rk = 1 + (rarCd(tool) - 1) * 0.5;
-  return Math.max(base * 0.7, base * (tool.cd || 1) * rk) * (fin ? 1.4 : 1);
+  return Math.max(base * 0.7, base * (tool.cd || 1) * rk) * (fin ? 1.4 : 1) * COOL;
 }
 // v2.39: after a throw you lie still for PLAYER_FLOOR seconds, then take PLAYER_RISE seconds to get up
 export const PLAYER_FLOOR = 0.5, PLAYER_RISE = 1.1;

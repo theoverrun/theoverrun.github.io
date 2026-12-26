@@ -1,9 +1,22 @@
 // The Overrun — shared constants, version and update log.
-export const VERSION = '2.54.0';
-export const VERSION_LABEL = 'v2.54';
+export const VERSION = '2.55.0';
+export const VERSION_LABEL = 'v2.55';
 
 // What's New / update log. Newest first. Each entry shows in the scrollable log.
 export const UPDATE_LOG = [
+  {
+    version: '2.55.0', date: '2026-12-25', title: 'Fire in the hole',
+    summary: 'Grenades land before they blow, soldiers run from them, and you wait less between moves.',
+    items: [
+      'Grenades, flashes, smoke and lures no longer hit people and vanish: they pass by, land on the floor or a ledge, and then go off',
+      'Soldiers who see a live grenade or flash shout and run if they have somewhere to go. Cornered, dazed or unaware ones still get caught',
+      'Drone bombs land and burn a short fuse too, with a red ring showing how far they reach. You can still knock them away',
+      'New blasts: a white flash, shrapnel, a fireball that cools into smoke, dust along the floor and a burnt mark that fades',
+      'Bullets chip walls, and thrown gadgets roll, clink and shudder before they go',
+      'Every cooldown on your side is a fifth shorter: weapons, sidearms, gadgets, food, lures and dash, and your friends\' attacks too',
+      'Smoke and flash gadgets now work on the camp practice range',
+    ],
+  },
   {
     version: '2.54.0', date: '2026-12-25', title: 'New bodies, new plates',
     summary: 'Everyone in the city has been redrawn, and the menus and the in-game display now share one solid, easy to read style.',
@@ -1150,7 +1163,7 @@ export const PHYS = {
   jumpBuffer: 0.15,
   dashSpeed: 720,
   dashTime: 0.16,
-  dashCooldown: 0.45,
+  dashCooldown: 0.36,
   wallSlide: 115,
   wallJumpVX: 330,
   wallJumpVY: 720,

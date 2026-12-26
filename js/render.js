@@ -10,12 +10,14 @@ import { Look, LOOKS } from './look.js';
 import { drawFigure, corpMark } from './figure.js';
 import { paintKit } from './icons.js';
 import { kitOf, rarityOf, kitItem } from './kit.js';
-import { rarCd, LURE_COST as LURE_COST_R, JOBS as JOBS_REF, CHARGE_BASES, talkLife } from './game.js';
+import { COOL, FUSE, blastR, LURE_COST as LURE_COST_R, JOBS as JOBS_REF, CHARGE_BASES, talkLife } from './game.js';
 import { mapView, MAX_MARKS } from './mapview.js';
 import { RANKS, rankIndex, rankProgress, ensureRep } from './ranks.js';
 import { makeRagdoll, stepRagdoll, drawRagdoll, ragHead, ragPelvis } from './ragdoll.js';
 import { DECOR, decorById, drawDecor } from './decor.js';
 import { DEALERS, dealerById, PRISONERS, PRISON_LINES } from './dealers.js';
+const CALM = matchMedia('(prefers-reduced-motion: reduce)');
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 const { INK } = A;
 // v2.27: shorten a line to fit a width, ending it with an ellipsis
@@ -209,6 +211,7 @@ export class Renderer {
     this.vw = { x0: cam.x, y0: cam.y, x1: cam.x + WVW, y1: cam.y + WVH }; this._cullFig = true;
     this.propsPass(g, game, cam, q);
     if (game.R && !nl) this.drawCollectibles(g, game, cam);
+    this.scorches(g, game);
     this.drawActors(g, game);
     this._cullFig = false;
     this.drawProjectiles(g, game);
@@ -2121,8 +2124,21 @@ export class Renderer {
     }
   }
 
+  // v2.55: where a live one will reach, on the floor it lies on. Red is a drone's, pale is yours
+  fuseRing(g, p) {
+    const k = clamp01(1 - p.fz / FUSE[p.k]), R = blastR(p), foe = p.o === 'e', c = foe ? '255,74,52' : '255,226,170';
+    g.save(); g.translate(p.x, p.y + 8); g.scale(1, 0.16);
+    g.fillStyle = `rgba(${c},${foe ? 0.16 : 0.07})`; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
+    g.strokeStyle = `rgba(${c},${foe ? 0.85 : 0.4})`; g.lineWidth = foe ? 3 : 2; g.beginPath(); g.arc(0, 0, R, 0, 7); g.stroke();
+    g.beginPath(); g.arc(0, 0, R * k, 0, 7); g.stroke();
+    g.restore();
+  }
+
   proj(g, p) {
-    const t = this.t;
+    const t = this.t, live = FUSE[p.k] && p.fz != null;
+    if (live && p.k !== 'smoke') this.fuseRing(g, p);
+    // it rolls as it travels, lies still, and shudders just before it goes
+    const spin = p.x * 0.13, jig = live && p.fz < 0.3 ? Math.sin(t * 90) * 1.4 : 0;
     g.save();
     if (p.k === 'cork') {
       g.translate(p.x, p.y); g.rotate(Math.atan2(p.vy, p.vx));
@@ -2141,19 +2157,54 @@ export class Renderer {
       this.gadget(g, p.k, p.x, p.y, p.k === 'bit' ? 1.1 : 0.9, t * 9);
     } else if (p.k === 'smoke' || p.k === 'flash') {
       if (p.k === 'smoke' && Math.floor(t * 20) % 2) { g.fillStyle = 'rgba(200,205,212,0.35)'; g.beginPath(); g.arc(p.x - p.vx * 0.02, p.y - 6, 6, 0, 7); g.fill(); }
-      this.gadget(g, p.k, p.x, p.y, 0.85, t * 7);
+      this.gadget(g, p.k, p.x + jig, p.y, 0.85, spin);
     } else {
-      const blink = Math.floor(t * (p.t > 0.8 ? 14 : 6)) % 2;
-      g.translate(p.x, p.y); g.rotate(t * 8);
+      const blink = Math.floor(t * (live ? 14 : 6)) % 2;
+      g.translate(p.x + jig, p.y); g.rotate(spin);
       g.fillStyle = p.k === 'bomb' ? '#2b2b2b' : '#4f8a4a'; g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fill(); g.stroke();
       g.fillStyle = blink ? '#ff3a2a' : '#7a2020'; g.beginPath(); g.arc(0, -8, 2.6, 0, 7); g.fill();
     }
     g.restore();
   }
 
+  // v2.55: a grenade going off, in the order PixelFX builds its own: a white frame, shrapnel, a fireball that cools
+  // in hard colour steps into smoke, casing bits, and dust pushed out along the floor
+  blast(g, q) {
+    const t = q.t, s = q.s, R = 46 * s, out = (k) => 1 - Math.pow(1 - clamp01(k), 4), rnd = (i) => { const v = Math.sin(q.seed * 91.7 + i * 47.3) * 43758.5; return v - Math.floor(v); };
+    const puff = (x, y, r, c, lit) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); if (lit) { g.fillStyle = lit; g.beginPath(); g.arc(x - r * 0.24, y - r * 0.28, r * 0.6, 0, 7); g.fill(); } };
+    g.save(); g.translate(q.x, q.y);
+    for (let i = 0; i < 8; i++) { const sd = i % 2 ? 1 : -1, k = t / (0.7 + rnd(i) * 0.4); if (k >= 1) continue; g.globalAlpha = 0.4 * (1 - k); puff(sd * (12 + out(k) * R * (1.2 + rnd(i + 9) * 1.3)), 4 - k * 6, (6 + k * 11) * s, '#a79c90'); }
+    for (let i = 0; i < 6; i++) { const k = (t - 0.12) / (0.9 * s + 0.2); if (k <= 0 || k >= 1) continue; const a = -Math.PI * (0.15 + 0.7 * rnd(i + 20)); g.globalAlpha = 0.5 * (1 - k); puff(Math.cos(a) * R * (0.4 + k * 0.5), Math.sin(a) * R * 0.6 - k * 54 * s, R * (0.3 + k * 0.4), '#4a464c', '#6b666b'); }
+    // every dark side first, then every lit side, so the puffs read as one fireball
+    for (const lit of [0, 1]) for (let i = 0; i < 14; i++) {
+      const k = t / (0.34 + rnd(i + 30) * 0.3); if (k >= 1) continue;
+      const a = -Math.PI * rnd(i + 40), d = R * (0.25 + 0.75 * rnd(i + 50)) * out(k * 1.4), r = R * (0.2 + 0.24 * rnd(i + 60)) * (k < 0.5 ? 1 : 1 - (k - 0.5) * 0.9);
+      const st = k < 0.18 ? ['#ffe26b', '#ffffff'] : k < 0.4 ? ['#ff8a2a', '#ffe26b'] : k < 0.62 ? ['#e2451f', '#ff8a2a'] : k < 0.8 ? ['#7a2418', '#c9381f'] : ['#3b3438', '#5a5054'];
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * 0.85 - 4 - k * 14;
+      g.globalAlpha = 1; if (lit) puff(x - r * 0.2, y - r * 0.24, r * 0.66, st[1]); else puff(x, y, r, st[0]);
+    }
+    g.lineCap = 'round';
+    for (let i = 0; i < 14; i++) { const k = t / (0.16 + rnd(i + 70) * 0.14); if (k >= 1) continue; const a = -Math.PI * (0.03 + 0.94 * rnd(i + 80)), d0 = R * 2.9 * out(k), d1 = Math.max(0, d0 - 26 * s * (1 - k)); g.globalAlpha = 1 - k * k; g.strokeStyle = i % 3 ? '#ffd36b' : '#fffbe8'; g.lineWidth = 2.4 * (1 - k) + 0.6; g.beginPath(); g.moveTo(Math.cos(a) * d1, Math.sin(a) * d1); g.lineTo(Math.cos(a) * d0, Math.sin(a) * d0); g.stroke(); }
+    for (let i = 0; i < 8; i++) { const a = -Math.PI * (0.15 + 0.7 * rnd(i + 90)), v = 190 + 170 * rnd(i + 100), x = Math.cos(a) * v * t, y = Math.min(6, Math.sin(a) * v * t + 450 * t * t); g.globalAlpha = clamp01((1 - t) * 3); g.save(); g.translate(x, y); g.rotate(y >= 6 ? i : t * (9 + i * 2)); g.fillStyle = i % 2 ? '#2e2d34' : '#6e6d78'; g.fillRect(-2.5 * s, -1.5 * s, 5 * s, 3 * s); g.restore(); }
+    if (t < 0.18) { const k = t / 0.18; g.globalAlpha = 0.55 * (1 - k); g.strokeStyle = '#ffeec4'; g.lineWidth = 4 * (1 - k) + 0.5; g.beginPath(); g.arc(0, 0, R * (0.6 + k * 2.2), Math.PI, 0); g.stroke(); }
+    if (t < 0.05 && !CALM.matches) { g.globalAlpha = 1; g.fillStyle = '#ffffff'; g.beginPath(); for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10 + q.seed, r = R * (i % 2 ? 0.85 : 1.35 + 0.35 * rnd(i)); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill(); }
+    g.restore();
+  }
+
+  // burnt marks a blast leaves on the floor for a while
+  scorches(g, game) {
+    for (const q of (game.R && game.R.scorch) || []) {
+      const a = clamp01((16 - (game.time - q.at)) / 4); if (!a) continue;
+      g.save(); g.translate(q.x, q.y + 1); g.scale(1, 0.13); g.globalAlpha = 0.6 * a; g.fillStyle = '#120d10'; g.beginPath();
+      for (let i = 0; i < 22; i++) { const an = i * Math.PI / 11, r = q.r * (i % 2 ? 0.72 : 1.05 + 0.2 * Math.sin(q.x + i * 5)); g.lineTo(Math.cos(an) * r, Math.sin(an) * r); }
+      g.fill(); g.restore();
+    }
+  }
+
   drawParticles(g, game) {
     // v2.16: robot explosions: a flash, a fireball that swells and fades, a shock ring and a puff of smoke
     for (const q of game.booms || []) {
+      if (q.g) { this.blast(g, q); continue; }
       const L = 0.9 * q.s + 0.4, k = q.t / L, R0 = 34 * q.s;
       g.save();
       if (k < 0.12) { g.globalCompositeOperation = 'lighter'; this.glow(g, q.x, q.y, R0 * 2.4, 'rgba(255,240,200,', 0.9 * (1 - k / 0.12)); g.globalCompositeOperation = 'source-over'; }
@@ -2989,7 +3040,7 @@ export class Renderer {
       { key: '2', label: 'WEAPON', kit: ['tool', kit.tool], cd: (m.swingCd || 0) / Math.max(0.1, m.swingCdMax || 0.5) },
       { key: '3', label: 'SIDEARM', kit: ['gun', kit.gun], n: kit.gun.id === 'none' ? null : m.corks, cd: kit.gun.id === 'none' ? 0 : (m.shootCd || 0) / Math.max(0.1, m.shootCdMax || kit.gun.cd), off: kit.gun.id === 'none' },
       { key: '4', label: 'GADGET', kit: ['gadget', kit.gadget], n: m.grenades, cd: (m.throwCd || 0) / Math.max(0.1, m.throwCdMax || 0.8), off: !(m.grenades > 0) },
-      { key: '5', label: 'SCRAP', scrap: true, n: this.sv.scraps, cd: (m.tossCd || 0) / 0.5, off: !(this.sv.scraps > 0) },
+      { key: '5', label: 'SCRAP', scrap: true, n: this.sv.scraps, cd: (m.tossCd || 0) / (0.5 * COOL), off: !(this.sv.scraps > 0) },
     ];
     H.hotUse = H.hotUse || {};
     // v2.36 Signal: the weapon you swing is a big card, the other slots sit small above it.
